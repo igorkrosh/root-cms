@@ -8,8 +8,11 @@ binary serves the admin API and the agent API, and a second role runs background
 jobs. Stack: Go 1.27 + Gin + pgx + sqlc + goose + templ + river + Redis.
 API: REST/JSON, contract in `api/openapi.yaml`. Module: `root-cms`.
 
-Status: nothing implemented yet; this file describes the target state. Update
-this section as soon as code lands.
+Status: the API skeleton exists in `cmd/api` — config, a pgx pool under the
+application role, a Redis client, `/healthz`, the on-demand TLS ask endpoint and
+a placeholder public page (host, path, Postgres and Redis status). The feature
+packages, the schema (sqlc, goose, templ), river, `cmd/worker` and `cmd/mcp` are
+planned; this file describes their target state.
 
 ## Target structure
 
@@ -146,6 +149,11 @@ Rules:
 - Host resolution middleware normalizes the `Host` header (lowercase, strip
   port, punycode), looks it up in `site_domains.host`, and puts the site in the
   request context. Unknown host → 404.
+- On-demand TLS: Caddy asks `GET /api/internal/tls/allow?secret=…&domain=…`
+  (`site.TLSPermission`). In dev every syntactically valid host is allowed,
+  because certificates come from Caddy's internal CA and are not publicly
+  trusted; in prod every host is denied until the `site_domains` lookup exists.
+  The decision is marked `shortcut:` and upgraded with the schema.
 - Every repository function takes `siteID` as its first argument. There is no
   "all sites" content query outside platform administration.
 - RLS is enabled on every site-scoped table (`pages`, `page_revisions`,
