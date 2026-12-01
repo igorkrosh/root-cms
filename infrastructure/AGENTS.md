@@ -11,13 +11,16 @@ file describes the target state.
 
 ## Target structure
 
-- `caddy/` — `Caddyfile` (one file for dev and prod) and `entrypoint.sh` that
-  turns `BUILD_ENV` into Caddy variables (TLS, logs, placeholder text).
-- `db/` — Postgres: `init/` (extensions on first volume initialization),
-  `backup.sh`, `restore.sh`, `backups/` (dumps, not committed).
+- `caddy/` — `Caddyfile` (one file for dev and prod), `entrypoint.sh` that
+  turns `BUILD_ENV` into Caddy variables (TLS, logs, placeholder text), and
+  `scripts/` with host-side helpers (`trust-caddy-ca.sh`, `.ps1`).
+- `db/` — Postgres: `init/` (extensions and roles on first volume
+  initialization), `scripts/` (`backup.sh`, `restore.sh`), `backups/` (dumps,
+  not committed).
 - `redis/` — configuration for the cache instance (no persistence: it holds
   rendered pages and counters only).
-- `scripts/` — host-side helpers: trust the local CA, map dev domains, backup.
+- `scripts/` — host-side helpers for the whole environment: `map-local-domain.sh`
+  and `.ps1` (dev hosts to loopback).
 
 ## Routing and TLS
 
@@ -35,8 +38,8 @@ file describes the target state.
   shared secret from env; without it Caddy could be used to issue certificates
   for arbitrary domains. A failed ask fails closed: no backend, no new
   certificate.
-- Dev uses Caddy's internal CA (`local_certs`). `scripts/trust-caddy-ca.sh` (and
-  `.ps1`) installs it on the host, `scripts/map-local-domain.sh` maps dev hosts
+- Dev uses Caddy's internal CA (`local_certs`). `caddy/scripts/trust-caddy-ca.sh`
+  (and `.ps1`) installs it on the host, `scripts/map-local-domain.sh` maps dev hosts
   to `127.0.0.1` (`APP_DOMAIN`, `admin.APP_DOMAIN` and extra hosts from
   arguments). Dev `APP_DOMAIN` is `root-cms.localhost`; `admin.<APP_DOMAIN>` and
   site hosts such as `site-a.localhost` resolve to loopback in modern browsers.
@@ -83,7 +86,7 @@ file describes the target state.
   create tables after init, the script also sets `ALTER DEFAULT PRIVILEGES` for
   tables, sequences and functions, so new tables are usable by the app role
   without another grant — RLS still filters every row.
-- Backups: `db/backup.sh` and `db/restore.sh` run through
+- Backups: `db/scripts/backup.sh` and `db/scripts/restore.sh` run through
   `docker compose exec db`; dumps go to `db/backups/` and are gitignored.
   Restore drops existing objects, runs in one transaction and needs `--yes`
   when not interactive.

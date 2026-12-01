@@ -33,8 +33,8 @@ Dev certificates are issued by Caddy's internal CA. Install its root certificate
 on the host (the container must be running):
 
 ```bash
-infrastructure/scripts/trust-caddy-ca.sh      # Linux, macOS, WSL
-infrastructure/scripts/trust-caddy-ca.ps1     # Windows, as administrator
+infrastructure/caddy/scripts/trust-caddy-ca.sh    # Linux, macOS, WSL
+infrastructure/caddy/scripts/trust-caddy-ca.ps1   # Windows, as administrator
 ```
 
 Without this a browser shows `ERR_CERT_AUTHORITY_INVALID` and `curl` needs
@@ -87,9 +87,9 @@ migrations. `docker compose down -v` empties the volume, so they run again.
 Backup and restore:
 
 ```bash
-infrastructure/db/backup.sh                  # → infrastructure/db/backups/<UTC timestamp>.dump
-infrastructure/db/restore.sh <dump>          # destructive, asks for confirmation
-infrastructure/db/restore.sh <dump> --yes
+infrastructure/db/scripts/backup.sh           # → infrastructure/db/backups/<UTC timestamp>.dump
+infrastructure/db/scripts/restore.sh <dump>   # destructive, asks for confirmation
+infrastructure/db/scripts/restore.sh <dump> --yes
 ```
 
 ## Commands

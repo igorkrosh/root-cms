@@ -3,7 +3,7 @@
 # The dump is custom-format; restore it with restore.sh.
 set -euo pipefail
 
-cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
 
 BACKUPS_DIR=infrastructure/db/backups
 mkdir -p "$BACKUPS_DIR"

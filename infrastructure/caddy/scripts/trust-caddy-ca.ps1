@@ -2,7 +2,7 @@
 # Run as administrator; the caddy container must be running.
 $ErrorActionPreference = 'Stop'
 
-Set-Location (Join-Path $PSScriptRoot '..\..')
+Set-Location (Join-Path $PSScriptRoot '..\..\..')
 
 $service = 'caddy'
 $remoteCert = '/data/caddy/pki/authorities/local/root.crt'

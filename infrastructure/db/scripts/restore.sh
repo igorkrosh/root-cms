@@ -3,7 +3,7 @@
 # dropped first. Usage: restore.sh <dump> [--yes]
 set -euo pipefail
 
-cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
 
 dump="${1:-}"
 if [ -z "$dump" ] || [ ! -f "$dump" ]; then

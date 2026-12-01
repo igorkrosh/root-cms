@@ -118,7 +118,7 @@ SECURITY` on every site-scoped table, policies comparing `site_id` with
 nothing. A superuser connection skips all of this silently, so the runtime pool
 must never use `DATABASE_USER` — that would be an incident, not a bug.
 
-Backups go through compose (`infrastructure/db/backup.sh`, `restore.sh`) and
+Backups go through compose (`infrastructure/db/scripts/backup.sh`, `restore.sh`) and
 land in `infrastructure/db/backups/`, which is gitignored. A restore drops
 existing objects, runs in a single transaction and asks for confirmation unless
 `--yes` is given. `docker compose down -v` empties the volume; the init scripts
