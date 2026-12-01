@@ -8,11 +8,12 @@ binary serves the admin API and the agent API, and a second role runs background
 jobs. Stack: Go 1.27 + Gin + pgx + sqlc + goose + templ + river + Redis.
 API: REST/JSON, contract in `api/openapi.yaml`. Module: `root-cms`.
 
-Status: the API skeleton exists in `cmd/api` — config, a pgx pool under the
-application role, a Redis client, `/healthz`, the on-demand TLS ask endpoint and
-a placeholder public page (host, path, Postgres and Redis status). The feature
-packages, the schema (sqlc, goose, templ), river, `cmd/worker` and `cmd/mcp` are
-planned; this file describes their target state.
+Status: `cmd/api` runs with embedded goose migrations, sqlc queries and
+generated OpenAPI stubs. Admin authentication works: users, roles,
+permissions, sessions, login/logout/me and the bootstrap of the first admin.
+`/healthz`, the on-demand TLS ask endpoint and a placeholder public page are
+there too. The remaining features (sites, pages, media, renderer), river,
+`cmd/worker` and `cmd/mcp` are planned; this file describes their target state.
 
 ## Target structure
 
@@ -60,6 +61,7 @@ backend/
 ├── Dockerfile
 ├── .dockerignore
 ├── sqlc.yaml
+├── oapi-codegen.yaml
 ├── .golangci.yml       # linter + depguard (dependency direction)
 └── go.mod
 ```
@@ -197,10 +199,19 @@ Rules:
 
 - Admin: httpOnly cookie `cms_session` (opaque token, sha256 in `sessions`),
   Argon2id passwords, rate-limited login.
+- Session cookie: 32 random bytes, `Secure`, `SameSite=Lax`, `Path=/`, 7 days.
+  Logout deletes the row and clears the cookie; the cookie never reaches JS.
+- Argon2id parameters: 64 MiB memory, 3 iterations, 4 threads, 32-byte key.
+- Login: `POST /api/auth/login` → `200` + cookie; `401 invalid_credentials`;
+  `403 no_access` when the user has no `admin:access` (no session is created);
+  `429 too_many_attempts` with `Retry-After` (Redis counter, 20 attempts per 15
+  minutes per client IP). `GET /api/auth/me` reads permissions from the database
+  on every request; `POST /api/auth/logout` is idempotent.
 - Agents: `Authorization: Bearer <token>`, scope check plus site membership
   check.
-- RBAC: `roles`, `permissions`, `role_permissions`; permission names are
-  `<resource>:<action>`.
+- RBAC: `roles`, `permissions`, `role_permissions`, `user_roles`; permission
+  names are `<resource>:<action>`. Migration `0001` seeds `admin:access` and the
+  `admin` role.
 - Permissions: `admin:access` (enter the admin), `site:manage`,
   `content:write`, `content:publish`, `media:manage`, `tokens:manage`,
   `users:manage`.
@@ -208,11 +219,14 @@ Rules:
   superadmin sees all sites but still acts explicitly per site.
 - Anti-lockout rules mirror the sibling project: you cannot remove your own
   admin access, and the system cannot be left without an active `admin:access`
-  user → `409 self_protected` / `409 last_admin`.
+  user → `409 self_protected` / `409 last_admin` (arrives with the users API).
 - Bootstrap of the first admin from `ADMIN_EMAIL`/`ADMIN_PASSWORD` runs only
-  when no active `admin:access` user exists.
+  when no active `admin:access` user exists. Changing the variables later has no
+  effect.
 - Roles and permissions are read from the database on every protected request;
   a token or session carries only identity.
+- Migrations run at startup as the schema owner (`DATABASE_USER`); the runtime
+  pool connects as `DATABASE_APP_USER` and never owns the schema.
 
 ## Commands (from backend/)
 
@@ -225,9 +239,14 @@ Rules:
 | Linter | `golangci-lint run` |
 | Format | `gofmt -w .` |
 | Generate OpenAPI stubs | `go generate ./...` |
-| Generate from SQL | `sqlc generate` |
+| Generate from SQL | `docker run --rm -v "$PWD":/src -w /src sqlc/sqlc:1.31.1 generate` |
 | Generate templates | `templ generate` |
 | Migrations up/down | `goose up` / `goose down` (the app applies them at startup) |
+
+When Go is not installed on the host, run these in the build image:
+`docker run --rm -v "$PWD":/src -w /src golang:1.27.4-alpine <command>` with the
+matching `go` invocation. `sqlc` and `oapi-codegen` versions are pinned by the
+Docker tag and the `go:generate` directive.
 
 ## Image and runtime
 

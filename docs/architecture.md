@@ -5,18 +5,18 @@ Postgres as the source of truth. The content model and the agent guide are
 planned (`content-model.md`, `agents.md`); decisions and their reasoning live in
 [adr/](adr/).
 
-Status: Caddy, Postgres, Redis, the admin placeholder and the compose skeleton
-are implemented; the backend runs as a stub (`cmd/api`). Everything else marked
-"planned" appears with the implementation.
+Status: Caddy, Postgres, Redis, admin authentication and the admin panel run;
+the content API is still a stub (`cmd/api`). Everything else marked "planned"
+appears with the implementation.
 
 ## Containers
 
 | Container | Role | Status |
 |---|---|---|
 | `caddy` | The only exposed entry point: TLS and host routing | implemented |
-| `backend` | `cmd/api` — REST API and public renderer; `cmd/mcp` is built from the same image | stub |
+| `backend` | `cmd/api` — REST API and public renderer; `cmd/mcp` is built from the same image | stub, auth |
 | `worker` | `cmd/worker` — background jobs (river, Postgres) | planned |
-| `frontend` | Admin panel (Next.js) | placeholder |
+| `frontend` | Admin panel (Next.js) | auth + placeholder |
 | `db` | Postgres 18, the source of truth | implemented |
 | `redis` | Rendered pages, rate limits, invalidation | implemented |
 
@@ -50,6 +50,32 @@ client ──► caddy :80/:443
   placeholder page (host, path, Postgres and Redis status). Unknown `/api`
   paths return `404` with `{"code": "not_found", "message": "..."}`; `/healthz`
   stays dependency-free liveness.
+
+## Admin authentication
+
+The admin panel is one more API client, and only users with `admin:access` enter
+it.
+
+1. `POST /api/auth/login` on `admin.<APP_DOMAIN>` is proxied to the backend. The
+   password is checked against an Argon2id hash; a user without `admin:access`
+   gets `403` and no session is created.
+2. The backend sets the opaque `cms_session` cookie (httpOnly, Secure,
+   SameSite=Lax, 7 days); only its sha256 is stored in `sessions`.
+3. Every later `/api` request carries the cookie. The backend resolves the
+   session and reads roles and permissions from Postgres on that request, so a
+   revoked permission takes effect immediately.
+4. `GET /api/auth/me` answers the session for the panel. `proxy.ts` only checks
+   that a cookie exists — optimistic, it proves nothing — and `SessionGate`
+   decides; a live session that lost `admin:access` gets "No access".
+5. `POST /api/auth/logout` deletes the session row and clears the cookie. It is
+   idempotent.
+
+Login attempts are counted in Redis: 20 per 15 minutes per client IP, then
+`429` with `Retry-After`. The first admin is created at startup from
+`ADMIN_EMAIL`/`ADMIN_PASSWORD` while no active `admin:access` user exists;
+changing the variables later has no effect. The schema is applied at startup by
+the embedded goose migrations, which connect as the schema owner; the runtime
+pool uses the application role.
 
 ## Host resolution (planned)
 

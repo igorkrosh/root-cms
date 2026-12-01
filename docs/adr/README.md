@@ -9,9 +9,10 @@ rules, an ADR explains the reasoning behind them.
 | ADR | Decision | Status |
 |---|---|---|
 | [0001](0001-apache-2-0-license.md) | Apache-2.0 license | accepted |
+| [0002](0002-admin-authentication.md) | Admin authentication: opaque cookie sessions, Argon2id, RBAC | accepted |
 
-Planned, written together with the implementation: `0002` stack, `0003` content
-model, `0004` multi-site and RLS, `0005` admin frontend, `0006` agent API.
+Planned, written together with the implementation: `0003` stack, `0004` content
+model, `0005` multi-site and RLS, `0006` admin frontend, `0007` agent API.
 
 ## Rules
 

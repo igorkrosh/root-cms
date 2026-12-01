@@ -33,6 +33,19 @@ func (c *Cache) Ping(ctx context.Context) error {
 	return c.rdb.Ping(ctx).Err()
 }
 
+// Hit counts a rate-limited event in a sliding window.
+func (c *Cache) Hit(ctx context.Context, key string, window time.Duration) (int64, error) {
+	pipe := c.rdb.TxPipeline()
+	count := pipe.Incr(ctx, key)
+	pipe.Expire(ctx, key, window)
+
+	if _, err := pipe.Exec(ctx); err != nil {
+		return 0, fmt.Errorf("counting %s: %w", key, err)
+	}
+
+	return count.Val(), nil
+}
+
 // Close releases the client.
 func (c *Cache) Close() error {
 	return c.rdb.Close()

@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 )
 
 // Config is the validated runtime configuration of the API.
@@ -16,24 +17,38 @@ type Config struct {
 	Database          Database
 	RedisAddr         string
 	InternalAPISecret string
+	AdminEmail        string
+	AdminPassword     string
 }
 
-// Database describes the application connection to Postgres. The API always
-// connects with the application role, never with the schema owner.
+// Database describes the Postgres connections. The runtime pool uses the
+// application role; migrations use the schema owner.
 type Database struct {
-	Host     string
-	Port     int
-	Name     string
-	User     string
-	Password string
+	Host          string
+	Port          int
+	Name          string
+	User          string
+	Password      string
+	OwnerUser     string
+	OwnerPassword string
 }
 
-// DSN returns the pgx connection string. There is no TLS inside the compose
-// network; a public deployment has to revisit this.
+// DSN returns the pgx connection string of the application role. There is no
+// TLS inside the compose network; a public deployment has to revisit this.
 func (d Database) DSN() string {
+	return d.dsn(d.User, d.Password)
+}
+
+// MigrationDSN returns the connection string of the schema owner. Only the
+// startup migration step may use it.
+func (d Database) MigrationDSN() string {
+	return d.dsn(d.OwnerUser, d.OwnerPassword)
+}
+
+func (d Database) dsn(user, password string) string {
 	u := url.URL{
 		Scheme:   "postgres",
-		User:     url.UserPassword(d.User, d.Password),
+		User:     url.UserPassword(user, password),
 		Host:     net.JoinHostPort(d.Host, strconv.Itoa(d.Port)),
 		Path:     "/" + d.Name,
 		RawQuery: "sslmode=disable",
@@ -57,12 +72,16 @@ func Load() (Config, error) {
 		APIPort:           apiPort,
 		RedisAddr:         env("REDIS_ADDR", "redis:6379"),
 		InternalAPISecret: os.Getenv("INTERNAL_API_SECRET"),
+		AdminEmail:        strings.ToLower(strings.TrimSpace(os.Getenv("ADMIN_EMAIL"))),
+		AdminPassword:     os.Getenv("ADMIN_PASSWORD"),
 		Database: Database{
-			Host:     env("DATABASE_HOST", "db"),
-			Port:     dbPort,
-			Name:     env("DATABASE_NAME", "root_cms"),
-			User:     os.Getenv("DATABASE_APP_USER"),
-			Password: os.Getenv("DATABASE_APP_PASSWORD"),
+			Host:          env("DATABASE_HOST", "db"),
+			Port:          dbPort,
+			Name:          env("DATABASE_NAME", "root_cms"),
+			User:          os.Getenv("DATABASE_APP_USER"),
+			Password:      os.Getenv("DATABASE_APP_PASSWORD"),
+			OwnerUser:     os.Getenv("DATABASE_USER"),
+			OwnerPassword: os.Getenv("DATABASE_PASSWORD"),
 		},
 	}
 
@@ -76,12 +95,23 @@ func Load() (Config, error) {
 	}{
 		{"DATABASE_APP_PASSWORD", cfg.Database.Password},
 		{"DATABASE_APP_USER", cfg.Database.User},
+		{"DATABASE_PASSWORD", cfg.Database.OwnerPassword},
+		{"DATABASE_USER", cfg.Database.OwnerUser},
 		{"INTERNAL_API_SECRET", cfg.InternalAPISecret},
+		{"ADMIN_EMAIL", cfg.AdminEmail},
+		{"ADMIN_PASSWORD", cfg.AdminPassword},
 	}
 	for _, r := range required {
 		if r.value == "" {
 			return Config{}, fmt.Errorf("missing required env: %s", r.name)
 		}
+	}
+
+	if !strings.Contains(cfg.AdminEmail, "@") {
+		return Config{}, fmt.Errorf("ADMIN_EMAIL: want an email address, got %q", cfg.AdminEmail)
+	}
+	if len(cfg.AdminPassword) < 12 {
+		return Config{}, fmt.Errorf("ADMIN_PASSWORD: want at least 12 characters")
 	}
 
 	return cfg, nil

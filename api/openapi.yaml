@@ -1,0 +1,158 @@
+openapi: 3.0.3
+info:
+  title: Root CMS API
+  version: 0.1.0
+  description: >
+    The REST contract of Root CMS. The admin panel is one client of this API and
+    has no capability that is missing here.
+
+tags:
+  - name: auth
+    description: Admin sessions. The session is an httpOnly cookie `cms_session`.
+
+paths:
+  /api/auth/login:
+    post:
+      operationId: loginAdmin
+      tags: [auth]
+      summary: Start an admin session
+      description: >
+        Verifies the credentials and creates a session. Only a user with the
+        `admin:access` permission receives a session; everyone else gets `403`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Session created; the cookie is set in `Set-Cookie`.
+          headers:
+            Set-Cookie:
+              description: The `cms_session` cookie.
+              schema:
+                type: string
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          description: Missing or malformed credentials.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Wrong email or password.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The account exists but cannot enter the admin panel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Too many attempts from this address.
+          headers:
+            Retry-After:
+              description: Seconds until another attempt is allowed.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/auth/logout:
+    post:
+      operationId: logoutAdmin
+      tags: [auth]
+      summary: End the current session
+      description: Idempotent. Always clears the cookie.
+      responses:
+        "204":
+          description: Session ended; the cookie is cleared in `Set-Cookie`.
+          headers:
+            Set-Cookie:
+              description: The `cms_session` cookie with an empty value.
+              schema:
+                type: string
+  /api/auth/me:
+    get:
+      operationId: getSession
+      tags: [auth]
+      summary: The current session
+      description: >
+        Returns the user and the permissions read from the database on every
+        request. A session without `admin:access` still answers `200`: the panel
+        shows "No access" instead of dropping the session.
+      responses:
+        "200":
+          description: The current session.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "401":
+          description: No valid session or cookie.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+components:
+  schemas:
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, email]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+    Session:
+      type: object
+      additionalProperties: false
+      required: [user, permissions]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        permissions:
+          type: array
+          items:
+            type: string
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        pointer:
+          type: string

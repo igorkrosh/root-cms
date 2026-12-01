@@ -18,11 +18,14 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"root-cms/internal/auth"
 	"root-cms/internal/render"
 	"root-cms/internal/shared/cache"
 	"root-cms/internal/shared/config"
 	"root-cms/internal/shared/database"
+	"root-cms/internal/shared/migrate"
 	"root-cms/internal/site"
+	"root-cms/internal/user"
 )
 
 func main() {
@@ -46,6 +49,11 @@ func run(logger *slog.Logger) error {
 	startCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
+	// Schema owner: only this step may use it, the runtime pool never does.
+	if err := migrate.Run(startCtx, cfg.Database.MigrationDSN()); err != nil {
+		return err
+	}
+
 	pool, err := database.Open(startCtx, cfg.Database.DSN())
 	if err != nil {
 		return err
@@ -58,7 +66,25 @@ func run(logger *slog.Logger) error {
 	}
 	defer cacheClient.Close()
 
-	router := newRouter(cfg, logger, pool, cacheClient)
+	authService, err := auth.NewService(
+		user.NewRepository(pool),
+		auth.NewSessionStore(pool),
+		cacheClient,
+		auth.Config{},
+	)
+	if err != nil {
+		return fmt.Errorf("wiring auth: %w", err)
+	}
+
+	created, err := authService.Bootstrap(startCtx, cfg.AdminEmail, cfg.AdminPassword)
+	if err != nil {
+		return fmt.Errorf("bootstrapping first admin: %w", err)
+	}
+	if created {
+		logger.Info("bootstrapped the first admin", "email", cfg.AdminEmail)
+	}
+
+	router := newRouter(cfg, logger, pool, cacheClient, authService)
 
 	srv := &http.Server{
 		Addr:              ":" + strconv.Itoa(cfg.APIPort),
@@ -89,13 +115,26 @@ func run(logger *slog.Logger) error {
 	return nil
 }
 
-func newRouter(cfg config.Config, logger *slog.Logger, db render.Pinger, redis render.Pinger) *gin.Engine {
+func newRouter(
+	cfg config.Config,
+	logger *slog.Logger,
+	db render.Pinger,
+	redis render.Pinger,
+	authService *auth.Service,
+) *gin.Engine {
 	if cfg.BuildEnv == "prod" {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
 	router := gin.New()
 	router.Use(gin.Recovery(), requestLogger(logger))
+
+	// The API is reachable only through Caddy on the internal network; trusting
+	// its X-Forwarded-For keeps rate limits per client instead of per proxy.
+	_ = router.SetTrustedProxies([]string{"0.0.0.0/0", "::/0"})
+	// Strict handlers receive *gin.Context as context.Context; without this
+	// fallback Value() would not see the request context set by middleware.
+	router.ContextWithFallback = true
 
 	// Liveness: no dependency of the API is involved.
 	router.GET("/healthz", func(c *gin.Context) {
@@ -117,6 +156,8 @@ func newRouter(cfg config.Config, logger *slog.Logger, db render.Pinger, redis r
 			c.String(http.StatusForbidden, "denied")
 		}
 	})
+
+	auth.Register(router, authService, logger)
 
 	page := render.Placeholder{Database: db, Cache: redis}
 	router.NoRoute(func(c *gin.Context) {

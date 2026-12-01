@@ -1,0 +1,6 @@
+package: oapi
+output: api.gen.go
+generate:
+  models: true
+  gin-server: true
+  strict-server: true
