@@ -124,6 +124,10 @@ Boundaries are enforced by `eslint-plugin-boundaries`.
 - Markup is JSX/TSX; classes are Tailwind utilities inline in `className`.
 - Tailwind v4 is configured in CSS: tokens live in `@theme` inside
   `app/globals.css`; no `tailwind.config.js`.
+- Base font — Inter via `next/font/google` (`--font-inter` in `app/layout.tsx`),
+  wired into Tailwind as `--font-sans` in `app/globals.css`; no webfont `<link>`
+  and no runtime request to Google. The font is downloaded during `next build`,
+  so the build needs network access.
 - Import order in `globals.css`: `@import "tailwindcss";` then
   `@import "@heroui/styles";`.
 - No SCSS.
