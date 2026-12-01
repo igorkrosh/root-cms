@@ -42,3 +42,11 @@ Nothing is implemented yet. The design is recorded as decisions in the
 The non-negotiables live in [AGENTS.md](AGENTS.md#invariants): API parity,
 content is never code, tenant isolation with fail-closed RLS, explicit
 publishing with revisions, and attribution of every mutation.
+
+## License
+
+Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Copyright 2026 Igor Kroshkin.
+
+The license does not grant permission to use the Root CMS name or logo: a fork
+is welcome to the code, but must ship under its own branding.
