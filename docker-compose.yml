@@ -20,7 +20,7 @@ services:
       - "${BIND_IP:-0.0.0.0}:${HTTP_PORT:-80}:${HTTP_PORT:-80}"
       - "${BIND_IP:-0.0.0.0}:${HTTPS_PORT:-443}:${HTTPS_PORT:-443}"
     extra_hosts:
-      # Healthcheck ходит на домен админки через локальный Caddy.
+      # The healthcheck goes to the admin host through the local Caddy.
       - "admin.${APP_DOMAIN:-root-cms.localhost}:127.0.0.1"
     volumes:
       - ./infrastructure/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
@@ -36,9 +36,34 @@ services:
       retries: 5
       start_period: 10s
 
+  db:
+    image: postgres:18-alpine
+    container_name: ${APP_NAME:-root-cms}-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DATABASE_USER:-root_cms}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?set DATABASE_PASSWORD in .env}
+      POSTGRES_DB: ${DATABASE_NAME:-root_cms}
+      # Role the backend runs as: it does not own the schema and cannot bypass RLS.
+      DATABASE_APP_USER: ${DATABASE_APP_USER:-root_cms_app}
+      DATABASE_APP_PASSWORD: ${DATABASE_APP_PASSWORD:?set DATABASE_APP_PASSWORD in .env}
+    volumes:
+      # 18+ images keep the data in a major-version subdirectory of this path.
+      - db_data:/var/lib/postgresql
+      - ./infrastructure/db/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
 networks:
   internal:
 
 volumes:
   caddy_data:
   caddy_config:
+  db_data:

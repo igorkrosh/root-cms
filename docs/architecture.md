@@ -5,8 +5,8 @@ Postgres as the source of truth. The content model and the agent guide are
 planned (`content-model.md`, `agents.md`); decisions and their reasoning live in
 [adr/](adr/).
 
-Status: only Caddy and the compose skeleton are implemented. Everything marked
-"planned" appears with the implementation.
+Status: Caddy, Postgres and the compose skeleton are implemented. Everything
+marked "planned" appears with the implementation.
 
 ## Containers
 
@@ -16,7 +16,7 @@ Status: only Caddy and the compose skeleton are implemented. Everything marked
 | `backend` | `cmd/api` — REST API and public renderer; `cmd/mcp` is built from the same image | planned |
 | `worker` | `cmd/worker` — background jobs (river, Postgres) | planned |
 | `frontend` | Admin panel (Next.js) | planned |
-| `db` | Postgres 18, the source of truth | planned |
+| `db` | Postgres 18, the source of truth | implemented |
 | `redis` | Rendered pages, rate limits, invalidation | planned |
 
 `backend`, `worker` and `mcp` share one image and differ only by command.
@@ -92,6 +92,37 @@ only on the `internal` network, and compares `secret` with
 `INTERNAL_API_SECRET`. Without the secret Caddy could be used to issue
 certificates for arbitrary domains. A failed ask fails closed: no backend, no
 new certificate.
+
+## Database
+
+Postgres is the source of truth, including background jobs. The container
+(`postgres:18-alpine`) keeps data in the `db_data` volume at
+`/var/lib/postgresql` and publishes no port: only the `internal` network
+reaches it.
+
+Two roles, and the difference matters:
+
+| Role | Env | Rights |
+|---|---|---|
+| `root_cms` | `DATABASE_USER` / `DATABASE_PASSWORD` | owns the schema, image superuser, runs goose migrations |
+| `root_cms_app` | `DATABASE_APP_USER` / `DATABASE_APP_PASSWORD` | the backend's runtime role: `NOSUPERUSER NOBYPASSRLS`, owns nothing |
+
+`infrastructure/db/init/` runs once per empty volume: extensions (`pgcrypto`,
+`citext`), then the app role with `ALTER DEFAULT PRIVILEGES` for tables,
+sequences and functions, so tables created later by migrations are reachable by
+the app role without another grant.
+
+RLS belongs to the backend's migrations: `ENABLE` and `FORCE ROW LEVEL
+SECURITY` on every site-scoped table, policies comparing `site_id` with
+`current_setting('app.site_id', true)`; with no setting the policies match
+nothing. A superuser connection skips all of this silently, so the runtime pool
+must never use `DATABASE_USER` — that would be an incident, not a bug.
+
+Backups go through compose (`infrastructure/db/backup.sh`, `restore.sh`) and
+land in `infrastructure/db/backups/`, which is gitignored. A restore drops
+existing objects, runs in a single transaction and asks for confirmation unless
+`--yes` is given. `docker compose down -v` empties the volume; the init scripts
+run again on the next start.
 
 ## Health checks
 

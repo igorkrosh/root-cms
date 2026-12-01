@@ -1,6 +1,6 @@
 # Local development
 
-Runs the compose environment on a development machine. Only `caddy` exists so
+Runs the compose environment on a development machine. `caddy` and `db` exist so
 far: the admin panel and the backend appear with their implementation, until
 then their hosts answer `503` with a placeholder.
 
@@ -17,14 +17,15 @@ From the repository root:
 
 ```bash
 cp .env.example .env
-# put a shared secret into .env, the environment does not start without it:
+# fill in the required secrets, the environment does not start without them:
+#   INTERNAL_API_SECRET, DATABASE_PASSWORD, DATABASE_APP_PASSWORD
 openssl rand -hex 32
 docker compose up -d
 docker compose logs -f caddy
 ```
 
-`INTERNAL_API_SECRET` is required by design: `docker compose config` and
-`docker compose up` fail while it is empty.
+The three secrets are required by design: `docker compose config` and
+`docker compose up` fail while any of them is empty.
 
 ## Trust the local CA
 
@@ -66,6 +67,31 @@ frontend and backend are missing. A public (non-admin) host needs the backend:
 the certificate is issued on demand only after the backend allows the host, so
 until the backend exists the TLS handshake for `site-a.localhost` fails.
 
+## Database
+
+Postgres is reachable only inside the compose network; use the container:
+
+```bash
+# owner: migrations and maintenance (image superuser)
+docker compose exec db psql -U root_cms -d root_cms
+
+# application role: what the backend runs as, RLS applies to it
+docker compose exec db sh -c \
+  'PGPASSWORD="$DATABASE_APP_PASSWORD" psql -h 127.0.0.1 -U "$DATABASE_APP_USER" -d "$POSTGRES_DB"'
+```
+
+The init scripts run once per empty volume: extensions `pgcrypto` and `citext`,
+the app role `root_cms_app` and the grants for tables created later by
+migrations. `docker compose down -v` empties the volume, so they run again.
+
+Backup and restore:
+
+```bash
+infrastructure/db/backup.sh                  # → infrastructure/db/backups/<UTC timestamp>.dump
+infrastructure/db/restore.sh <dump>          # destructive, asks for confirmation
+infrastructure/db/restore.sh <dump> --yes
+```
+
 ## Commands
 
 | Task | Command |
@@ -100,3 +126,8 @@ must stay 80 and 443, otherwise ACME cannot validate the domain.
 | `API_PORT` | `8080` | Backend upstream port |
 | `FRONTEND_PORT` | `3000` | Admin frontend upstream port |
 | `INTERNAL_API_SECRET` | — | Required; shared secret for `/api/internal/tls/allow` |
+| `DATABASE_USER` | `root_cms` | Schema owner and migration role (image superuser) |
+| `DATABASE_PASSWORD` | — | Required; password of `DATABASE_USER` |
+| `DATABASE_NAME` | `root_cms` | Database name |
+| `DATABASE_APP_USER` | `root_cms_app` | Backend runtime role, RLS applies to it |
+| `DATABASE_APP_PASSWORD` | — | Required; password of `DATABASE_APP_USER` |

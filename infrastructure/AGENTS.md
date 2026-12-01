@@ -5,9 +5,9 @@
 Environment for Root CMS: Caddy, Postgres, Redis, helper scripts.
 `docker-compose.yml` lives in the repository root.
 
-Status: Caddy, its scripts and the compose skeleton are implemented
-(`docker compose up -d`); Postgres, Redis and their scripts are planned. The
-rest of this file describes the target state.
+Status: Caddy, Postgres, their scripts and the compose skeleton are implemented
+(`docker compose up -d`); Redis and its scripts are planned. The rest of this
+file describes the target state.
 
 ## Target structure
 
@@ -65,18 +65,30 @@ rest of this file describes the target state.
 - Image `postgres:18-alpine`; data in the `db_data` volume mounted at
   `/var/lib/postgresql` (18+ images keep data in a major-version subdirectory).
 - The port is not published: access only from the `internal` network.
-- Project variables are `DATABASE_USER/PASSWORD/NAME/PORT` (role and database
-  `root_cms`); compose maps them to the image's required `POSTGRES_*` variables.
+- Project variables are `DATABASE_USER/PASSWORD/NAME` (role and database
+  `root_cms`) and `DATABASE_APP_USER/PASSWORD` (role `root_cms_app`); compose
+  maps the first three to the image's required `POSTGRES_*` variables.
+  `DATABASE_PORT` is for the backend only, the container has no published port.
 - Schema lives only in goose migrations under `backend/db/migrations`; here are
-  extensions (`pgcrypto`, `citext`) and backups.
+  extensions (`pgcrypto`, `citext`, `db/init/001_extensions.sql`) and backups.
 - Tenancy: RLS is enabled by the backend's migrations on every site-scoped
   table. Two roles are required: the migration role owns the schema, the
   application role is neither owner nor `BYPASSRLS`, and the tables use
   `FORCE ROW LEVEL SECURITY`. The application sets `app.site_id` per
   transaction; with no setting the policies match nothing. A single
   superuser connection would silently bypass tenancy — treat that as a bug.
+  `root_cms` (the image superuser) runs migrations; the backend's runtime pool
+  connects as `root_cms_app`, which the init script creates with
+  `NOSUPERUSER NOBYPASSRLS` (`db/init/002_app_role.sql`). Because migrations
+  create tables after init, the script also sets `ALTER DEFAULT PRIVILEGES` for
+  tables, sequences and functions, so new tables are usable by the app role
+  without another grant — RLS still filters every row.
 - Backups: `db/backup.sh` and `db/restore.sh` run through
   `docker compose exec db`; dumps go to `db/backups/` and are gitignored.
+  Restore drops existing objects, runs in one transaction and needs `--yes`
+  when not interactive.
+- `docker compose down -v` empties the data volume, so the init scripts run
+  again on the next start.
 - RLS has to be verified from the application role, not from the owner.
 
 ## Cache
