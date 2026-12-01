@@ -5,7 +5,9 @@
 Environment for Root CMS: Caddy, Postgres, Redis, helper scripts.
 `docker-compose.yml` lives in the repository root.
 
-Status: nothing implemented yet; this file describes the target state.
+Status: Caddy, its scripts and the compose skeleton are implemented
+(`docker compose up -d`); Postgres, Redis and their scripts are planned. The
+rest of this file describes the target state.
 
 ## Target structure
 
@@ -20,23 +22,37 @@ Status: nothing implemented yet; this file describes the target state.
 ## Routing and TLS
 
 - Caddy is the only exposed entry point; `admin.<APP_DOMAIN>` proxies to the
-  frontend, every other host proxies to the backend. `Host` is passed through
-  unchanged: the backend resolves the site from it.
+  frontend (and its `/api` to the backend), every other host proxies to the
+  backend. `Host` is passed through unchanged: the backend resolves the site
+  from it.
+- `/api/internal/*` answers `404` on the public side; only Caddy reaches the
+  internal API directly at `backend:<API_PORT>`.
 - Custom domains: `on_demand_tls` with an `ask` endpoint
-  (`http://backend:8080/api/internal/tls/allow?domain=...`). The backend answers
-  only for hosts present in `site_domains`. The endpoint is on the internal
-  network only and requires a shared secret from env; without it Caddy could be
-  used to issue certificates for arbitrary domains.
-- Dev uses Caddy's internal CA. `scripts/trust-caddy-ca.sh` (and `.ps1`)
-  installs it on the host, `scripts/map-local-domain.sh` maps dev hosts to
-  `127.0.0.1`. `APP_DOMAIN` and site hosts such as `site-a.localhost` resolve to
-  loopback in modern browsers.
+  (`http://backend:<API_PORT>/api/internal/tls/allow?secret=<INTERNAL_API_SECRET>`,
+  Caddy appends `&domain=<host>`; `2xx` allows, anything else denies and the
+  handshake fails). The backend answers only for hosts present in
+  `site_domains`. The endpoint is on the internal network only and requires a
+  shared secret from env; without it Caddy could be used to issue certificates
+  for arbitrary domains. A failed ask fails closed: no backend, no new
+  certificate.
+- Dev uses Caddy's internal CA (`local_certs`). `scripts/trust-caddy-ca.sh` (and
+  `.ps1`) installs it on the host, `scripts/map-local-domain.sh` maps dev hosts
+  to `127.0.0.1` (`APP_DOMAIN`, `admin.APP_DOMAIN` and extra hosts from
+  arguments). Dev `APP_DOMAIN` is `root-cms.localhost`; `admin.<APP_DOMAIN>` and
+  site hosts such as `site-a.localhost` resolve to loopback in modern browsers.
+- The admin certificate is managed automatically in both modes, so the admin
+  panel and `/healthz` work while the backend is down. Certificates live in the
+  `caddy_data` volume: in prod it must persist, in dev `down -v` creates a new
+  CA and the trust script has to run again.
 - External ports are `HTTP_PORT`/`HTTPS_PORT` (default `80`/`443`) so the
   environment can run next to other projects. Caddy listens on those ports and
-  the HTTP→HTTPS redirect is explicit (`auto_https disable_redirects`):
-  the automatic redirect loses a non-standard `HTTPS_PORT`.
+  the HTTP→HTTPS redirect is explicit (`auto_https disable_redirects`) and
+  `308`: the automatic redirect loses a non-standard `HTTPS_PORT`, and a `301`
+  would turn a POST into a GET.
 - `/healthz` is answered by the proxy itself; when the upstream is unavailable
-  (502–504) it returns `503` with placeholder text.
+  (502–504) it returns `503` with placeholder text. The compose healthcheck
+  requests `https://admin.$APP_DOMAIN:$HTTPS_PORT/healthz`, which does not
+  depend on upstreams.
 - `GET /api/healthz` is rewritten to the backend's `/healthz`; everything else
   under `/api` goes to the backend as is.
 - Trusting the local CA inside the container is disabled

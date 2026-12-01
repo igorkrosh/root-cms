@@ -19,24 +19,30 @@ driven by agents as much as by people.
 
 - `backend/` — Go API, public renderer, component library, worker (planned).
 - `frontend/` — admin panel on React/Next.js (planned).
-- `infrastructure/` — Caddy, Postgres, Redis, scripts (planned).
-- `docs/` — architecture, content model, agent guide, ADRs (planned).
+- `infrastructure/` — Caddy, helper scripts (Postgres and Redis planned).
+- `docs/` — architecture, local setup, ADRs (content model and agent guide
+  planned).
 - `api/openapi.yaml` — the REST contract (planned).
-- `docker-compose.yml` — the whole environment (planned).
+- `docker-compose.yml` — the environment; Caddy now, other services follow.
 
 ## Status
 
-Nothing is implemented yet. The design is recorded as decisions in the
-`AGENTS.md` files, which the implementation must follow.
+The infrastructure skeleton runs: `docker compose up -d` starts Caddy, which
+routes `admin.<APP_DOMAIN>` to the admin panel and every other host to the
+backend, with TLS from its internal CA in dev and ACME in prod. The backend and
+the admin panel are next; until then Caddy answers `503` with a placeholder.
+The design is recorded as decisions in the `AGENTS.md` files, which the
+implementation must follow.
 
 ## Documentation
 
 - [Project rules](AGENTS.md) — workflow, invariants, commits.
 - [Backend](backend/AGENTS.md), [frontend](frontend/AGENTS.md),
   [infrastructure](infrastructure/AGENTS.md), [documentation](docs/AGENTS.md).
+- [Architecture](docs/architecture.md) — containers, request flow, TLS.
+- [Local setup](docs/guides/local-dev.md) — env, CA, dev hosts.
 - [Architecture decisions](docs/adr/) — why the design is what it is.
-- Planned: `docs/architecture.md`, `docs/content-model.md`, `docs/agents.md`,
-  `docs/guides/`.
+- Planned: `docs/content-model.md`, `docs/agents.md`, `docs/guides/deploy.md`.
 
 ## Design rules
 

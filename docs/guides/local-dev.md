@@ -1,0 +1,102 @@
+# Local development
+
+Runs the compose environment on a development machine. Only `caddy` exists so
+far: the admin panel and the backend appear with their implementation, until
+then their hosts answer `503` with a placeholder.
+
+## Prerequisites
+
+- Docker Engine with the Compose plugin.
+- `certutil` (NSS) if you want Chrome or Firefox to trust the local CA:
+  Debian/Ubuntu `sudo apt install libnss3-tools`, Fedora
+  `sudo dnf install nss-tools`, macOS `brew install nss`.
+
+## Start
+
+From the repository root:
+
+```bash
+cp .env.example .env
+# put a shared secret into .env, the environment does not start without it:
+openssl rand -hex 32
+docker compose up -d
+docker compose logs -f caddy
+```
+
+`INTERNAL_API_SECRET` is required by design: `docker compose config` and
+`docker compose up` fail while it is empty.
+
+## Trust the local CA
+
+Dev certificates are issued by Caddy's internal CA. Install its root certificate
+on the host (the container must be running):
+
+```bash
+infrastructure/scripts/trust-caddy-ca.sh      # Linux, macOS, WSL
+infrastructure/scripts/trust-caddy-ca.ps1     # Windows, as administrator
+```
+
+Without this a browser shows `ERR_CERT_AUTHORITY_INVALID` and `curl` needs
+`-k`. The CA lives in the `caddy_data` volume: after `docker compose down -v`
+it is new, so run the script again.
+
+## Hosts
+
+`<APP_DOMAIN>` and `admin.<APP_DOMAIN>` resolve to loopback in modern browsers.
+For `curl`, Go and other tools the hosts file has to say so explicitly:
+
+```bash
+infrastructure/scripts/map-local-domain.sh                    # + admin.<APP_DOMAIN>
+infrastructure/scripts/map-local-domain.ps1                   # Windows
+infrastructure/scripts/map-local-domain.sh site-a.localhost   # extra site hosts
+```
+
+The default dev domain is `root-cms.localhost`.
+
+## Check
+
+```bash
+curl https://admin.root-cms.localhost/healthz          # {"status":"ok"}
+curl -I http://site-a.localhost                        # 308 to https://site-a.localhost/...
+curl -o /dev/null -w '%{http_code}\n' https://admin.root-cms.localhost/api/internal/tls/allow  # 404
+```
+
+`admin.<APP_DOMAIN>` answers `/healthz` and the placeholder page while the
+frontend and backend are missing. A public (non-admin) host needs the backend:
+the certificate is issued on demand only after the backend allows the host, so
+until the backend exists the TLS handshake for `site-a.localhost` fails.
+
+## Commands
+
+| Task | Command |
+|---|---|
+| Start / update | `docker compose up -d` |
+| Stop | `docker compose down` |
+| Stop and drop volumes (new CA, new database) | `docker compose down -v` |
+| Logs | `docker compose logs -f caddy` |
+| Validate compose | `docker compose config` |
+| Rebuild one service | `docker compose up -d --build <service>` |
+
+Ports are configurable so the environment can run next to other projects:
+
+```bash
+HTTP_PORT=18080 HTTPS_PORT=18443 docker compose up -d
+```
+
+In this mode open `https://admin.root-cms.localhost:18443/`. In prod the ports
+must stay 80 and 443, otherwise ACME cannot validate the domain.
+
+## Environment
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `BUILD_ENV` | `dev` | `dev` — dev domain and internal CA; `prod` — ACME |
+| `APP_NAME` | `root-cms` | Compose project and container names (`<APP_NAME>-caddy`) |
+| `APP_DOMAIN` | `root-cms.localhost` | Base domain: `admin.<APP_DOMAIN>` is the admin, others are sites |
+| `ACME_EMAIL` | — | Required when `BUILD_ENV=prod` |
+| `ACME_CA` | Let's Encrypt | ACME directory; use the staging URL to avoid rate limits |
+| `BIND_IP` | `0.0.0.0` | Interface Caddy ports are published on |
+| `HTTP_PORT` / `HTTPS_PORT` | `80` / `443` | Caddy external ports |
+| `API_PORT` | `8080` | Backend upstream port |
+| `FRONTEND_PORT` | `3000` | Admin frontend upstream port |
+| `INTERNAL_API_SECRET` | — | Required; shared secret for `/api/internal/tls/allow` |
