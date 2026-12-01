@@ -19,7 +19,8 @@ driven by agents as much as by people.
 
 - `backend/` — Go API skeleton (`cmd/api`): health, on-demand TLS check,
   placeholder page.
-- `frontend/` — admin panel on React/Next.js + HeroUI (placeholder).
+- `frontend/` — admin panel on React/Next.js + HeroUI (login and session gate;
+  content screens planned).
 - `infrastructure/` — Caddy, Postgres, Redis, helper scripts.
 - `docs/` — architecture, local setup, ADRs (content model and agent guide
   planned).
@@ -35,8 +36,9 @@ with TLS from its internal CA in dev and ACME in prod. Postgres keeps data in a
 volume and separates the schema owner from the backend's role, so tenant
 isolation is enforceable from the first
 migration. Redis is a bounded, non-persistent cache. The API answers health and
-the on-demand TLS check, and renders a placeholder page for public hosts; the
-admin panel and the real API are next. The design is recorded as decisions in
+the on-demand TLS check, authenticates the admin panel and renders a placeholder
+page for public hosts; only users with `admin:access` can sign in. The rest of
+the API and the content screens are next. The design is recorded as decisions in
 the `AGENTS.md` files, which the implementation must follow.
 
 ## Documentation

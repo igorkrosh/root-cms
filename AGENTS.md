@@ -16,8 +16,9 @@ Monorepo: backend, admin frontend, infrastructure, documentation.
 
 ## Status
 
-Status: the compose environment and the admin placeholder run; the backend is a
-stub. This file and the per-container `AGENTS.md` files record the decisions the
+Status: the compose environment runs; the backend implements admin
+authentication and a public stub page, and the admin panel is behind its login.
+This file and the per-container `AGENTS.md` files record the decisions the
 implementation must follow. Each container file keeps its own `Status` section
 up to date once something runs.
 

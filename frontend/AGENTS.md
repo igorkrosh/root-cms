@@ -8,13 +8,13 @@ patterns, media, publishing, API tokens and users. Stack: React 19 + Next.js 16
 UI kit HeroUI v3, themes next-themes, server data TanStack Query, client state
 Zustand. Feature-first structure.
 
-Status: the placeholder and the login page are laid out (`/` and `/login`);
-`/healthz` answers and the container runs in dev and prod. Authentication is UI
-only: the API client, the session cookie, `proxy.ts` and `SessionGate` arrive
-with the auth API. The rest of the target structure — Testing Library,
-next-themes, TanStack Query, Zustand — comes with the first feature. The admin
-is a pure API client: it holds no business logic that the API does not expose
-(see the invariants in the root `AGENTS.md`).
+Status: the login page, the session gate, `proxy.ts` and the API client work
+against the real auth API: only users with `admin:access` can sign in, the
+session is the httpOnly `cms_session` cookie, and the panel redirects to
+`/login` without it. Everything else below — sites, pages, media, tokens,
+users — is still the target state. The admin is a pure API client: it holds no
+business logic that the API does not expose (see the invariants in the root
+`AGENTS.md`).
 
 ## Target structure
 
@@ -90,11 +90,18 @@ Boundaries are enforced by `eslint-plugin-boundaries`.
 | Linter | `npm run lint` |
 | Type check | `npm run typecheck` |
 | Tests | `npm run test` |
+| Generate API types | `npm run gen:api` |
+
+`npm run gen:api` regenerates `shared/api/types.gen.ts` from
+`api/openapi.yaml`. It runs `openapi-typescript` through `npx` with a pinned
+version, because the released tool declares a TypeScript 5 peer and this
+repository pins TypeScript 6.0.3.
 
 ## API client
 
 - `api/openapi.yaml` in the repository root is the contract. TypeScript types in
-  `shared/api/types.gen.ts` are generated from it — do not edit them by hand.
+  `shared/api/types.gen.ts` are generated from it with `npm run gen:api` — do not
+  edit them by hand.
 - Requests go through `shared/api` with `credentials: "include"` (admin cookie);
   tokens never live in browser storage.
 - Query keys and DTO ownership belong to the feature's `api/`; components do not
@@ -183,8 +190,10 @@ Boundaries are enforced by `eslint-plugin-boundaries`.
 - Contract: `POST /api/auth/login`, `POST /api/auth/logout`,
   `GET /api/auth/me`.
 - Route protection: `proxy.ts` optimistically checks the cookie and redirects to
-  `/login`. A cookie does not prove a permission, so the login page does not
+  `/login?next=`. A cookie does not prove a permission, so the login page does not
   redirect when a cookie exists; real checks are in the API and `SessionGate`.
+  Both are implemented; the `next` parameter is validated to a same-origin path
+  before the redirect.
 - Client session check: `SessionGate` (wrapper of `layouts/admin`) allows entry
   only with `admin:access` from `GET /api/auth/me`; otherwise it clears the
   cookie via `POST /api/auth/logout` and redirects to `/login?next=<path>`.

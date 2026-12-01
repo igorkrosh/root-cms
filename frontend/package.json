@@ -8,11 +8,13 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "gen:api": "npx --yes openapi-typescript@7.13.0 ../api/openapi.yaml -o shared/api/types.gen.ts"
   },
   "dependencies": {
     "@heroui/react": "3.2.8",
     "@heroui/styles": "3.2.8",
+    "@tanstack/react-query": "5.108.4",
     "next": "16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1"
