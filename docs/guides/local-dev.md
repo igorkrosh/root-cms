@@ -1,9 +1,10 @@
 # Local development
 
 Runs the compose environment on a development machine: `caddy`, `db`, `redis`,
-a backend stub and the admin placeholder. The real admin screens and backend
-features appear with their implementation; until then the admin host renders a
-HeroUI card and public hosts render the stub page.
+the backend and the admin panel. The panel asks for a login; the first admin
+comes from `.env`. The content screens of the panel appear with their
+implementation; until then `/` renders a dashboard placeholder and public hosts
+render the stub page.
 
 ## Prerequisites
 
@@ -19,14 +20,18 @@ From the repository root:
 ```bash
 cp .env.example .env
 # fill in the required secrets, the environment does not start without them:
-#   INTERNAL_API_SECRET, DATABASE_PASSWORD, DATABASE_APP_PASSWORD
+#   INTERNAL_API_SECRET, DATABASE_PASSWORD, DATABASE_APP_PASSWORD,
+#   ADMIN_EMAIL, ADMIN_PASSWORD
 openssl rand -hex 32
 docker compose up -d
 docker compose logs -f caddy
 ```
 
-The three secrets are required by design: `docker compose config` and
-`docker compose up` fail while any of them is empty.
+These values are required by design: `docker compose config` and
+`docker compose up` fail while any of them is empty. `ADMIN_EMAIL` and
+`ADMIN_PASSWORD` (at least 12 characters) create the first admin at startup,
+only while no active user with `admin:access` exists; changing them later has no
+effect.
 
 ## Trust the local CA
 
@@ -60,8 +65,12 @@ The default dev domain is `root-cms.localhost`.
 ```bash
 curl https://admin.root-cms.localhost/healthz          # {"status":"ok"} — Caddy itself
 curl https://admin.root-cms.localhost/api/healthz      # {"status":"ok"} — the backend
-curl https://admin.root-cms.localhost/                 # admin placeholder page
+curl https://admin.root-cms.localhost/                 # 307 → /login without a session
 curl https://admin.root-cms.localhost/login            # login page
+curl -c /tmp/cms.txt -H 'Content-Type: application/json' \
+  -d '{"email":"<ADMIN_EMAIL>","password":"<ADMIN_PASSWORD>"}' \
+  https://admin.root-cms.localhost/api/auth/login      # 200 + cms_session cookie
+curl -b /tmp/cms.txt https://admin.root-cms.localhost/api/auth/me  # {"user":…,"permissions":["admin:access"]}
 curl -I http://site-a.localhost                        # 308 to https://site-a.localhost/...
 curl -o /dev/null -w '%{http_code}\n' https://admin.root-cms.localhost/api/internal/tls/allow  # 404
 curl https://site-a.localhost/                          # stub page: Host, path, postgres, redis
@@ -75,10 +84,9 @@ The public page proves the whole chain: DNS → Caddy → on-demand certificate
 issued by the internal CA, so a browser needs the CA trusted.
 
 `admin.<APP_DOMAIN>` answers `/healthz` from Caddy itself; its `/` is the admin
-placeholder rendered by the `frontend` container. Public hosts are served by the
-backend stub. Their certificate is issued on demand after the backend allows the
-host: in dev any valid host is allowed, in prod none is until `site_domains`
-exists.
+panel behind the login cookie. Public hosts are served by the backend stub.
+Their certificate is issued on demand after the backend allows the host: in dev
+any valid host is allowed, in prod none is until `site_domains` exists.
 
 ## Database
 
@@ -154,4 +162,6 @@ must stay 80 and 443, otherwise ACME cannot validate the domain.
 | `DATABASE_NAME` | `root_cms` | Database name |
 | `DATABASE_APP_USER` | `root_cms_app` | Backend runtime role, RLS applies to it |
 | `DATABASE_APP_PASSWORD` | — | Required; password of `DATABASE_APP_USER` |
+| `ADMIN_EMAIL` | — | Required; email of the first admin (created once) |
+| `ADMIN_PASSWORD` | — | Required; password of the first admin, at least 12 characters |
 | `REDIS_MAXMEMORY` | `256mb` | Cache memory limit; eviction is `allkeys-lru` |

@@ -118,6 +118,12 @@ services:
       # The runtime connects as the application role, never as the owner.
       DATABASE_APP_USER: ${DATABASE_APP_USER:-root_cms_app}
       DATABASE_APP_PASSWORD: ${DATABASE_APP_PASSWORD:?set DATABASE_APP_PASSWORD in .env}
+      # The owner runs migrations at startup and is never used for queries.
+      DATABASE_USER: ${DATABASE_USER:-root_cms}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?set DATABASE_PASSWORD in .env}
+      # Bootstraps the first admin while no active admin:access user exists.
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?set ADMIN_EMAIL in .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
       REDIS_ADDR: redis:6379
     depends_on:
       db:

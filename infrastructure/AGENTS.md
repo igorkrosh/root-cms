@@ -6,9 +6,9 @@ Environment for Root CMS: Caddy, Postgres, Redis, helper scripts.
 `docker-compose.yml` lives in the repository root.
 
 Status: Caddy, Postgres, Redis and their scripts are implemented, and the
-compose skeleton runs (Caddy, Postgres, Redis, a backend stub and the admin
-placeholder). The worker and the remaining scripts are planned. The rest of
-this file describes the target state.
+compose skeleton runs: Caddy, Postgres, Redis, a backend with admin
+authentication and the admin panel behind its login. The worker and the
+remaining scripts are planned. The rest of this file describes the target state.
 
 ## Target structure
 
@@ -97,6 +97,9 @@ this file describes the target state.
   volume (`docker volume rm <project>_db_data`, not `down -v`, which also drops
   the CA).
 - RLS has to be verified from the application role, not from the owner.
+- The backend applies the embedded goose migrations at startup over the owner
+  credentials (`DATABASE_USER`/`DATABASE_PASSWORD`) and then queries only
+  through the application role.
 
 ## Cache
 
@@ -122,7 +125,9 @@ this file describes the target state.
 - Only `caddy` publishes ports. Everything else is on `internal`.
 - Shared env: `APP_NAME`, `APP_DOMAIN`, `BUILD_ENV`, `API_PORT`,
   `FRONTEND_PORT`, `HTTP_PORT`, `HTTPS_PORT`, `DATABASE_*`, `REDIS_*`,
-  `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `SESSION_SECRET`, `INTERNAL_API_SECRET`.
+  `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `INTERNAL_API_SECRET`.
+- The backend receives `DATABASE_USER`/`DATABASE_PASSWORD` for migrations and
+  `ADMIN_EMAIL`/`ADMIN_PASSWORD` for the first admin; all four are required.
 - `ADMIN_*` bootstraps the first admin only while no active admin exists;
   changing it later has no effect.
 - Dev mounts source directories and keeps dependencies in anonymous volumes;
