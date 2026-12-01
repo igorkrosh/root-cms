@@ -61,6 +61,7 @@ The default dev domain is `root-cms.localhost`.
 curl https://admin.root-cms.localhost/healthz          # {"status":"ok"} — Caddy itself
 curl https://admin.root-cms.localhost/api/healthz      # {"status":"ok"} — the backend
 curl https://admin.root-cms.localhost/                 # admin placeholder page
+curl https://admin.root-cms.localhost/login            # login page
 curl -I http://site-a.localhost                        # 308 to https://site-a.localhost/...
 curl -o /dev/null -w '%{http_code}\n' https://admin.root-cms.localhost/api/internal/tls/allow  # 404
 curl https://site-a.localhost/                          # stub page: Host, path, postgres, redis

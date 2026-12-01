@@ -8,12 +8,13 @@ patterns, media, publishing, API tokens and users. Stack: React 19 + Next.js 16
 UI kit HeroUI v3, themes next-themes, server data TanStack Query, client state
 Zustand. Feature-first structure.
 
-Status: a placeholder is implemented — `admin.<APP_DOMAIN>` renders one HeroUI
-`Card`, `/healthz` answers, and the container runs in dev and prod. The target
-structure below arrives with the first feature; Testing Library, next-themes,
-TanStack Query and Zustand come with it. The admin is a pure API client: it
-holds no business logic that the API does not expose (see the invariants in the
-root `AGENTS.md`).
+Status: the placeholder and the login page are laid out (`/` and `/login`);
+`/healthz` answers and the container runs in dev and prod. Authentication is UI
+only: the API client, the session cookie, `proxy.ts` and `SessionGate` arrive
+with the auth API. The rest of the target structure — Testing Library,
+next-themes, TanStack Query, Zustand — comes with the first feature. The admin
+is a pure API client: it holds no business logic that the API does not expose
+(see the invariants in the root `AGENTS.md`).
 
 ## Target structure
 
