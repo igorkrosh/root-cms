@@ -1,0 +1,13 @@
+.env
+infrastructure/db/backups/*
+!infrastructure/db/backups/.gitkeep
+
+# frontend
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# uploads
+uploads/
