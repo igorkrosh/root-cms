@@ -19,7 +19,7 @@ driven by agents as much as by people.
 
 - `backend/` — Go API, public renderer, component library, worker (planned).
 - `frontend/` — admin panel on React/Next.js (planned).
-- `infrastructure/` — Caddy, Postgres, helper scripts (Redis planned).
+- `infrastructure/` — Caddy, Postgres, Redis, helper scripts.
 - `docs/` — architecture, local setup, ADRs (content model and agent guide
   planned).
 - `api/openapi.yaml` — the REST contract (planned).
@@ -27,14 +27,14 @@ driven by agents as much as by people.
 
 ## Status
 
-The infrastructure skeleton runs: `docker compose up -d` starts Caddy and
-Postgres. Caddy routes `admin.<APP_DOMAIN>` to the admin panel and every other
+The infrastructure skeleton runs: `docker compose up -d` starts Caddy, Postgres
+and Redis. Caddy routes `admin.<APP_DOMAIN>` to the admin panel and every other
 host to the backend, with TLS from its internal CA in dev and ACME in prod.
 Postgres keeps data in a volume and separates the schema owner from the
 backend's role, so tenant isolation is enforceable from the first migration.
-The backend and the admin panel are next; until then Caddy answers `503` with a
-placeholder. The design is recorded as decisions in the `AGENTS.md` files,
-which the implementation must follow.
+Redis is a bounded, non-persistent cache. The backend and the admin panel are
+next; until then Caddy answers `503` with a placeholder. The design is recorded
+as decisions in the `AGENTS.md` files, which the implementation must follow.
 
 ## Documentation
 

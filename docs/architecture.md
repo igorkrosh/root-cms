@@ -5,8 +5,8 @@ Postgres as the source of truth. The content model and the agent guide are
 planned (`content-model.md`, `agents.md`); decisions and their reasoning live in
 [adr/](adr/).
 
-Status: Caddy, Postgres and the compose skeleton are implemented. Everything
-marked "planned" appears with the implementation.
+Status: Caddy, Postgres, Redis and the compose skeleton are implemented.
+Everything marked "planned" appears with the implementation.
 
 ## Containers
 
@@ -17,7 +17,7 @@ marked "planned" appears with the implementation.
 | `worker` | `cmd/worker` — background jobs (river, Postgres) | planned |
 | `frontend` | Admin panel (Next.js) | planned |
 | `db` | Postgres 18, the source of truth | implemented |
-| `redis` | Rendered pages, rate limits, invalidation | planned |
+| `redis` | Rendered pages, rate limits, invalidation | implemented |
 
 `backend`, `worker` and `mcp` share one image and differ only by command.
 Only `caddy` publishes ports; every other service lives on the `internal`
@@ -124,6 +124,24 @@ existing objects, runs in a single transaction and asks for confirmation unless
 `--yes` is given. `docker compose down -v` empties the volume; the init scripts
 run again on the next start.
 
+## Cache
+
+Redis holds rendered pages, per-site and per-token rate-limit counters and
+cache-invalidation signals. It is a cache, never a source of truth: losing it
+costs performance, never data, so there is no data volume and no persistence
+(`save ""`, `appendonly no`). A restart empties it.
+
+- Keys are prefixed `site:{id}:` and every purge is site-scoped — that is the
+  backend's contract, the container only stores bytes.
+- `maxmemory` comes from `REDIS_MAXMEMORY` (default `256mb`), eviction is
+  `allkeys-lru`: everything in the cache is rebuildable, counters carry TTLs.
+- The port is not published; only the `internal` network reaches it. There is
+  no password: the network is the trust boundary, and the cache holds no
+  tenant data of its own.
+- `bind 0.0.0.0` with `protected-mode no` is explicit because clients are
+  other containers, not loopback.
+- The healthcheck is `redis-cli ping`.
+
 ## Health checks
 
 | Service | Check |
@@ -132,6 +150,7 @@ run again on the next start.
 | `backend` | `GET /healthz` inside the container; exposed as `/api/healthz` |
 | `frontend` | `GET /healthz` inside the container |
 | `db` | `pg_isready` inside the container |
+| `redis` | `redis-cli ping` inside the container |
 
 ## Configuration
 

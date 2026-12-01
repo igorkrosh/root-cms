@@ -5,9 +5,9 @@
 Environment for Root CMS: Caddy, Postgres, Redis, helper scripts.
 `docker-compose.yml` lives in the repository root.
 
-Status: Caddy, Postgres, their scripts and the compose skeleton are implemented
-(`docker compose up -d`); Redis and its scripts are planned. The rest of this
-file describes the target state.
+Status: Caddy, Postgres, Redis, their scripts and the compose skeleton are
+implemented (`docker compose up -d`); the backend, the worker and the frontend
+are planned. The rest of this file describes the target state.
 
 ## Target structure
 
@@ -17,7 +17,7 @@ file describes the target state.
 - `db/` — Postgres: `init/` (extensions and roles on first volume
   initialization), `scripts/` (`backup.sh`, `restore.sh`), `backups/` (dumps,
   not committed).
-- `redis/` — configuration for the cache instance (no persistence: it holds
+- `redis/` — `redis.conf` for the cache instance (no persistence: it holds
   rendered pages and counters only).
 - `scripts/` — host-side helpers for the whole environment: `map-local-domain.sh`
   and `.ps1` (dev hosts to loopback).
@@ -101,6 +101,15 @@ file describes the target state.
   data.
 - Keys are prefixed `site:{id}:`; every purge is site-scoped.
 - Not exposed outside the `internal` network; no volume persistence.
+- Image `redis:8.12.0-alpine` with `redis/redis.conf`: no `save`, no
+  append-only file, `allkeys-lru` eviction, `bind 0.0.0.0` and
+  `protected-mode no` (clients are other containers, not loopback). The limit
+  comes from `REDIS_MAXMEMORY` (default `256mb`) and is passed on the command
+  line, after the config file.
+- No password: the `internal` network is the trust boundary. A compromised
+  container can read or flush the cache and reset rate-limit counters; it holds
+  no tenant data of its own, so this is accepted.
+- Healthcheck is `redis-cli ping`; a restart empties the cache.
 
 ## Compose
 

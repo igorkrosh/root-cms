@@ -1,8 +1,8 @@
 # Local development
 
-Runs the compose environment on a development machine. `caddy` and `db` exist so
-far: the admin panel and the backend appear with their implementation, until
-then their hosts answer `503` with a placeholder.
+Runs the compose environment on a development machine. `caddy`, `db` and
+`redis` exist so far: the admin panel and the backend appear with their
+implementation, until then their hosts answer `503` with a placeholder.
 
 ## Prerequisites
 
@@ -60,6 +60,8 @@ The default dev domain is `root-cms.localhost`.
 curl https://admin.root-cms.localhost/healthz          # {"status":"ok"}
 curl -I http://site-a.localhost                        # 308 to https://site-a.localhost/...
 curl -o /dev/null -w '%{http_code}\n' https://admin.root-cms.localhost/api/internal/tls/allow  # 404
+docker compose exec redis redis-cli ping               # PONG
+docker compose exec db pg_isready -U root_cms -d root_cms
 ```
 
 `admin.<APP_DOMAIN>` answers `/healthz` and the placeholder page while the
@@ -131,3 +133,4 @@ must stay 80 and 443, otherwise ACME cannot validate the domain.
 | `DATABASE_NAME` | `root_cms` | Database name |
 | `DATABASE_APP_USER` | `root_cms_app` | Backend runtime role, RLS applies to it |
 | `DATABASE_APP_PASSWORD` | — | Required; password of `DATABASE_APP_USER` |
+| `REDIS_MAXMEMORY` | `256mb` | Cache memory limit; eviction is `allkeys-lru` |
