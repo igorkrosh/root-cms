@@ -8,9 +8,12 @@ patterns, media, publishing, API tokens and users. Stack: React 19 + Next.js 16
 UI kit HeroUI v3, themes next-themes, server data TanStack Query, client state
 Zustand. Feature-first structure.
 
-Status: nothing implemented yet; this file describes the target state. The admin
-is a pure API client: it holds no business logic that the API does not expose
-(see the invariants in the root `AGENTS.md`).
+Status: a placeholder is implemented — `admin.<APP_DOMAIN>` renders one HeroUI
+`Card`, `/healthz` answers, and the container runs in dev and prod. The target
+structure below arrives with the first feature; Testing Library, next-themes,
+TanStack Query and Zustand come with it. The admin is a pure API client: it
+holds no business logic that the API does not expose (see the invariants in the
+root `AGENTS.md`).
 
 ## Target structure
 
@@ -54,7 +57,7 @@ frontend/
 ├── public/
 ├── proxy.ts                    # route protection (cookie session, Next.js 16)
 ├── next.config.ts  package.json  tsconfig.json
-├── postcss.config.mjs  eslint.config.mjs  vitest.config.ts
+├── postcss.config.mjs  eslint.config.mjs  vitest.config.mts
 └── entrypoint.sh  Dockerfile  .dockerignore
 ```
 
