@@ -1,0 +1,204 @@
+# AGENTS.md — Root CMS
+
+## What it is
+
+Root CMS is a multi-site CMS for building and running websites. Its defining
+property is that it is **agentic-first**: an AI agent is a first-class client,
+not a human driving a browser.
+
+- Content is edited through the API. Pages are built from typed blocks, so an
+  agent composes a site without writing code.
+- Components and themes are code: Go + `templ` in the repository, shipped
+  through the build. Nothing from the database is compiled or interpreted.
+- The admin panel is one more API client. Everything it can do, the API can do.
+
+Monorepo: backend, admin frontend, infrastructure, documentation.
+
+## Status
+
+Nothing is implemented yet. This file and the per-container `AGENTS.md` files
+record the decisions the implementation must follow. The compose skeleton, code
+and CI appear as the work progresses; each container file keeps its own
+`Status` section up to date once something runs.
+
+## Invariants
+
+Rules that must never be broken silently. If a task requires breaking one, stop
+and ask.
+
+1. **API parity.** Every capability of the admin panel exists in the API. The
+   admin is a client of the API, never a second implementation.
+2. **Content is data, never code.** Nothing stored in the database is compiled
+   or interpreted. Templates live under `backend/theme/` and ship through the
+   build.
+3. **Tenant isolation.** Every content query is scoped to a site. Postgres RLS
+   is enabled and fails closed when no site is set; a missing site scope is an
+   incident, not a bug.
+4. **Explicit publishing.** Drafts never render publicly. Every change creates
+   a revision; publishing and rollback are explicit, reversible operations.
+5. **Attribution.** Every mutation records actor, kind (`human`|`agent`|`mcp`)
+   and token. Mutating POSTs accept `Idempotency-Key`.
+6. **Sanitized HTML.** Rich text is sanitized on write against an allowlist.
+   `templ.Raw` is reachable only through `render.RichText()`.
+7. **Forward-only migrations.** Migrations are embedded in the binary and
+   applied at startup; an applied migration is never edited.
+8. **Configuration.** Secrets come only from env. Redis is a cache, never a
+   source of truth.
+
+## Architecture
+
+- One entry point: Caddy terminates TLS and routes by host. `admin.<domain>` →
+  admin frontend; every other host → backend (public rendering and API).
+- The backend is a single Go binary with three roles: `cmd/api` (HTTP),
+  `cmd/worker` (background jobs, river on Postgres) and `cmd/mcp` (MCP adapter
+  over the same REST API).
+- Postgres is the source of truth, including jobs. Redis holds rendered pages,
+  rate limits and cache invalidation only.
+- Public pages are rendered server-side from the published revision of a page.
+  Drafts are reachable only through signed preview links.
+- Custom domains are issued TLS certificates on demand; Caddy asks the backend
+  whether a host belongs to a site before issuing.
+
+## Containers
+
+- `backend/` — Go API, public renderer, component library, worker.
+  Rules: `backend/AGENTS.md`.
+- `frontend/` — admin panel on React/Next.js. Rules: `frontend/AGENTS.md`.
+- `infrastructure/` — Caddy, Postgres, Redis, scripts.
+  Rules: `infrastructure/AGENTS.md`.
+- `docs/` — documentation and ADRs. Rules: `docs/AGENTS.md`.
+- `api/openapi.yaml` — the REST contract. Source of truth for backend stubs and
+  frontend types; generated code lands in both containers.
+- `docker-compose.yml` — the whole environment (appears with the first service).
+
+## Commands (target)
+
+`docker compose` is the only entry point; there is no Makefile.
+
+| Task | Command |
+|---|---|
+| Start the environment | `docker compose up --build` |
+| Stop | `docker compose down` |
+| Rebuild one service | `docker compose up --build backend` |
+| Service logs | `docker compose logs -f <service>` |
+| Validate compose | `docker compose config` |
+
+Per-container commands (Go, npm, sqlc, templ) live in the container `AGENTS.md`
+files.
+
+## Conventions
+
+- Secrets only from env; `.env` is gitignored, `.env.example` is committed.
+- Do not commit `node_modules`, build artifacts, binaries, uploads or backups.
+- Every content entity carries `site_id`; reads and writes are filtered by the
+  current site, including when the caller is an agent.
+- Admin and API routes are guarded by middleware: authentication, then site
+  membership, then permission.
+- Generated code is committed. Generation must be reproducible: a fresh
+  `sqlc generate`, `templ generate` or OpenAPI generation produces no diff.
+- Language-specific rules live in the container file. Changing a container's
+  behavior means updating its `AGENTS.md` and `docs/`.
+- Documentation is English; file names, commands, env keys and OpenAPI keys are
+  English.
+
+## Skills
+
+Before profile-specific work, load the matching skill with the `skill` tool
+instead of relying on general knowledge; skills are installed under
+`.agents/skills`. If a skill is named explicitly (`@skill-id`), loading it is
+mandatory.
+
+- Go: `golang-code-style`, `golang-design-patterns`, `golang-error-handling`.
+- Go tests: `golang-testing`.
+- Postgres: `postgresql-table-design`, `postgresql-code-review`,
+  `postgresql-optimization`.
+- React/Next: `vercel-react-best-practices`; UI design: `frontend-design`.
+- HeroUI: `heroui-react`; TypeScript: `typescript-expert`.
+- Docker: `docker-patterns`, `multi-stage-dockerfile`.
+
+## Workflow
+
+Every task goes through three phases.
+
+### 1. Plan (agent `plan`)
+
+- Break down the task, clarify requirements, fix the boundaries and the
+  acceptance criteria.
+- Do not write code until the plan is agreed.
+
+### 2. Build (agent `build`)
+
+1. **Tests first**, when it makes sense:
+   - logic, API, storage, bug fixes → a failing test that describes the
+     behavior;
+   - docs, configs, renames, reformatting → no tests, say why.
+2. **Code** — the minimal implementation that makes the tests pass.
+3. **Checks** — see Definition of Done.
+4. All green → **documentation**: update `docs/`, `api/openapi.yaml` and the
+   affected `AGENTS.md` files in the same commit; describe new endpoints,
+   behavior and env vars.
+5. Propose a commit (only on confirmation). Do not push.
+
+### Definition of Done
+
+- New or changed code is covered by tests, and the tests pass.
+- Formatting, linting and type checks are clean.
+- Generated code has no diff (`sqlc generate`, `templ generate`, OpenAPI).
+- Documentation, OpenAPI and `AGENTS.md` are updated in the same commit.
+- A change touches one container; otherwise, separate commits.
+
+## Documentation
+
+Structure of `docs/`:
+
+- `docs/architecture.md` — containers, request flow, rendering.
+- `docs/content-model.md` — pages, blocks, patterns, revisions, publishing.
+- `docs/agents.md` — agent API: tokens, scopes, idempotency, audit, MCP.
+- `docs/guides/` — local setup, deploy, custom domains.
+- `docs/adr/NNNN-*.md` — architecture decision records.
+- `api/openapi.yaml` (repository root) — the contract. Documentation links to
+  it; there is exactly one source of truth.
+
+Rules:
+
+- Documentation changes in the same commit as the change.
+- New endpoint → edit `api/openapi.yaml` first, then generate.
+- New env var → `.env.example` + `docs/`.
+- Go: doc comments on exported symbols. Frontend: JSDoc on public composables.
+- A significant decision (stack, schema, tenancy, agent protocol) → `docs/adr/`.
+- Do not duplicate code or OpenAPI — link to it.
+
+## Commits
+
+- Conventional Commits: `<type>(<scope>): <description>`; description in
+  English, lowercase, no trailing period.
+- Types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`,
+  `chore`.
+- Scope is the container: `backend`, `frontend`, `infra`, `docs`.
+  Example: `feat(backend): add page revisions`.
+- `docs` is used only when documentation is the entire change (a rule fix, a
+  broken link, a guide with no code) — never as a follow-up commit for a change
+  that also touched code. It takes a scope only when the area is concrete
+  (`docs(infra)`), otherwise no scope (`docs: ...`); never `docs(docs)`.
+  Splitting one change into `feat(...)` + `docs(...)` is a review blocker.
+- Documentation that describes a change ships in it: `AGENTS.md` (root or
+  container), the affected `docs/` files and a new ADR are part of the code
+  commit. A status update in `AGENTS.md` is one commit with the change it
+  reports.
+- `AGENTS.md` takes the scope of the container whose behavior changed. The root
+  `AGENTS.md` has no scope of its own: it travels with the change it describes,
+  and a root file plus one container is still a single-container commit.
+- Description is a past participle: `added`, `fixed`, `changed`, `updated`,
+  `removed`.
+- One commit — one logical change; do not mix containers.
+- Breaking change: `<type>(<scope>)!: ...` plus a `BREAKING CHANGE:` section.
+- Do not add AI authorship trailers (`Co-authored-by`, `Generated-by`, etc.).
+- Branches: `<type>/<short-description>`, e.g. `feat/page-revisions`.
+- `git commit` only on an explicit user request; never commit on your own.
+- `git push` is forbidden.
+
+## Before committing
+
+- `docker compose config` passes.
+- The checks from the affected container's `AGENTS.md` pass.
+- Generated code is up to date and committed.

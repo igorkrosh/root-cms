@@ -1,0 +1,100 @@
+# AGENTS.md — Root CMS Infrastructure
+
+## What it is
+
+Environment for Root CMS: Caddy, Postgres, Redis, helper scripts.
+`docker-compose.yml` lives in the repository root.
+
+Status: nothing implemented yet; this file describes the target state.
+
+## Target structure
+
+- `caddy/` — `Caddyfile` (one file for dev and prod) and `entrypoint.sh` that
+  turns `BUILD_ENV` into Caddy variables (TLS, logs, placeholder text).
+- `db/` — Postgres: `init/` (extensions on first volume initialization),
+  `backup.sh`, `restore.sh`, `backups/` (dumps, not committed).
+- `redis/` — configuration for the cache instance (no persistence: it holds
+  rendered pages and counters only).
+- `scripts/` — host-side helpers: trust the local CA, map dev domains, backup.
+
+## Routing and TLS
+
+- Caddy is the only exposed entry point; `admin.<APP_DOMAIN>` proxies to the
+  frontend, every other host proxies to the backend. `Host` is passed through
+  unchanged: the backend resolves the site from it.
+- Custom domains: `on_demand_tls` with an `ask` endpoint
+  (`http://backend:8080/api/internal/tls/allow?domain=...`). The backend answers
+  only for hosts present in `site_domains`. The endpoint is on the internal
+  network only and requires a shared secret from env; without it Caddy could be
+  used to issue certificates for arbitrary domains.
+- Dev uses Caddy's internal CA. `scripts/trust-caddy-ca.sh` (and `.ps1`)
+  installs it on the host, `scripts/map-local-domain.sh` maps dev hosts to
+  `127.0.0.1`. `APP_DOMAIN` and site hosts such as `site-a.localhost` resolve to
+  loopback in modern browsers.
+- External ports are `HTTP_PORT`/`HTTPS_PORT` (default `80`/`443`) so the
+  environment can run next to other projects. Caddy listens on those ports and
+  the HTTP→HTTPS redirect is explicit (`auto_https disable_redirects`):
+  the automatic redirect loses a non-standard `HTTPS_PORT`.
+- `/healthz` is answered by the proxy itself; when the upstream is unavailable
+  (502–504) it returns `503` with placeholder text.
+- `GET /api/healthz` is rewritten to the backend's `/healthz`; everything else
+  under `/api` goes to the backend as is.
+- Trusting the local CA inside the container is disabled
+  (`skip_install_trust`); the CA is installed on the host by the script.
+- The container is named `<APP_NAME>-caddy`; scripts address the compose service
+  `caddy`, not the container name.
+
+## Database
+
+- Image `postgres:18-alpine`; data in the `db_data` volume mounted at
+  `/var/lib/postgresql` (18+ images keep data in a major-version subdirectory).
+- The port is not published: access only from the `internal` network.
+- Project variables are `DATABASE_USER/PASSWORD/NAME/PORT` (role and database
+  `root_cms`); compose maps them to the image's required `POSTGRES_*` variables.
+- Schema lives only in goose migrations under `backend/db/migrations`; here are
+  extensions (`pgcrypto`, `citext`) and backups.
+- Tenancy: RLS is enabled by the backend's migrations on every site-scoped
+  table. Two roles are required: the migration role owns the schema, the
+  application role is neither owner nor `BYPASSRLS`, and the tables use
+  `FORCE ROW LEVEL SECURITY`. The application sets `app.site_id` per
+  transaction; with no setting the policies match nothing. A single
+  superuser connection would silently bypass tenancy — treat that as a bug.
+- Backups: `db/backup.sh` and `db/restore.sh` run through
+  `docker compose exec db`; dumps go to `db/backups/` and are gitignored.
+- RLS has to be verified from the application role, not from the owner.
+
+## Cache
+
+- Redis holds rendered pages, rate-limit counters and cache-invalidation
+  signals. It is not a source of truth: losing it must cost performance, never
+  data.
+- Keys are prefixed `site:{id}:`; every purge is site-scoped.
+- Not exposed outside the `internal` network; no volume persistence.
+
+## Compose
+
+- Services: `caddy`, `frontend`, `backend`, `worker`, `db`, `redis`.
+  `backend` and `worker` share one image and differ only by command.
+- Only `caddy` publishes ports. Everything else is on `internal`.
+- Shared env: `APP_NAME`, `APP_DOMAIN`, `BUILD_ENV`, `API_PORT`,
+  `FRONTEND_PORT`, `HTTP_PORT`, `HTTPS_PORT`, `DATABASE_*`, `REDIS_*`,
+  `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `SESSION_SECRET`, `INTERNAL_API_SECRET`.
+- `ADMIN_*` bootstraps the first admin only while no active admin exists;
+  changing it later has no effect.
+- Dev mounts source directories and keeps dependencies in anonymous volumes;
+  after a lockfile change use `docker compose up -d --build -V`.
+
+## Conventions
+
+- Schema migrations are NOT here; they live in `backend/db/migrations`.
+- Secrets and passwords only through env; never hardcode them in configs.
+- Scripts are bash with `set -euo pipefail`; they are idempotent.
+- Only Caddy faces outward; backend, worker, frontend, db and redis stay on the
+  `internal` network.
+- Changing a service's configuration means updating this file, `.env.example`
+  and `docs/architecture.md`.
+
+## Skills
+
+- Docker/Compose: `docker-patterns`.
+- Multi-stage Dockerfiles: `multi-stage-dockerfile`.

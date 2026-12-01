@@ -1,0 +1,253 @@
+# AGENTS.md — Root CMS Frontend (admin panel)
+
+## What it is
+
+Admin panel of Root CMS: sites and domains, page editor built from typed blocks,
+patterns, media, publishing, API tokens and users. Stack: React 19 + Next.js 16
+(App Router, SSR) + TypeScript 6.0.3, markup JSX/TSX, styles Tailwind CSS v4,
+UI kit HeroUI v3, themes next-themes, server data TanStack Query, client state
+Zustand. Feature-first structure.
+
+Status: nothing implemented yet; this file describes the target state. The admin
+is a pure API client: it holds no business logic that the API does not expose
+(see the invariants in the root `AGENTS.md`).
+
+## Target structure
+
+Domain in `features`, screen composition in `app`/`views`/`layouts`, platform in
+`shared`. Dependencies point strictly down:
+`app/` → (`views/`, `layouts/`) → `features/` → `shared/`.
+
+```
+frontend/
+├── app/                        # App Router: route files only
+│   ├── layout.tsx              # → layouts/root
+│   ├── providers.tsx           # providers (composition root)
+│   ├── globals.css             # Tailwind (@theme) + @heroui/styles
+│   ├── healthz/route.ts        # platform liveness route
+│   ├── (auth)/
+│   │   ├── layout.tsx          # → layouts/auth
+│   │   └── login/page.tsx      # → views/auth/login
+│   └── (admin)/
+│       ├── layout.tsx          # → layouts/admin (sidebar, site switcher)
+│       ├── page.tsx            # → views/dashboard
+│       ├── sites/page.tsx      # → views/sites (sites, domains, membership)
+│       ├── sites/[siteID]/
+│       │   ├── layout.tsx      # site context + permission gate
+│       │   ├── pages/page.tsx  # → views/pages/list
+│       │   ├── pages/edit/page.tsx   # → views/pages/editor (?path=, ?locale=)
+│       │   ├── patterns/page.tsx     # → views/patterns
+│       │   ├── media/page.tsx        # → views/media
+│       │   ├── tokens/page.tsx       # → views/tokens
+│       │   └── settings/page.tsx     # → views/site/settings
+│       └── users/page.tsx      # → views/users
+├── views/                      # screen layer: composition of features
+├── layouts/                    # shells (root, auth, admin)
+├── features/                   # domain slices; never render a route
+│   ├── auth/  user/            # login, session, RBAC, users
+│   ├── site/                   # sites, domains, membership, theme, custom CSS
+│   ├── page/                   # pages, revisions, publish, rollback, preview
+│   ├── content/                # component schema, block list, props forms
+│   ├── media/                  # uploads, asset metadata
+│   └── token/                  # agent API tokens and scopes
+├── shared/{ui, api, lib, config, types}
+├── public/
+├── proxy.ts                    # route protection (cookie session, Next.js 16)
+├── next.config.ts  package.json  tsconfig.json
+├── postcss.config.mjs  eslint.config.mjs  vitest.config.ts
+└── entrypoint.sh  Dockerfile  .dockerignore
+```
+
+Inside a feature: `index.ts` (public contract), `components/` (widgets), `api/`
+(requests, DTOs, query keys), `hooks/`, `model/` (types and logic), `store/`
+(Zustand when needed); tests alongside.
+
+Layers:
+
+- `app/` — route files (`page`, `layout`, `loading`, `error`, `route`) and
+  providers; wiring only, no logic.
+- `views/` — one screen per route, composed from features and `shared/ui`.
+  `views` does not import `layouts`.
+- `layouts/` — shells. `layouts` does not import `views`.
+- `features/` — domain; exports widgets/hooks/api through `index.ts`; never
+  renders a route.
+- `shared/` — platform without business logic.
+
+Boundaries are enforced by `eslint-plugin-boundaries`.
+
+## Commands (from frontend/)
+
+| Task | Command |
+|---|---|
+| Install dependencies | `npm ci` |
+| Dev server | `npm run dev` |
+| Build | `npm run build` |
+| Run the build | `npm run start` |
+| Linter | `npm run lint` |
+| Type check | `npm run typecheck` |
+| Tests | `npm run test` |
+
+## API client
+
+- `api/openapi.yaml` in the repository root is the contract. TypeScript types in
+  `shared/api/types.gen.ts` are generated from it — do not edit them by hand.
+- Requests go through `shared/api` with `credentials: "include"` (admin cookie);
+  tokens never live in browser storage.
+- Query keys and DTO ownership belong to the feature's `api/`; components do not
+  build URLs.
+- Errors are shown from the API's `{code, message, pointer}` shape; field errors
+  are mapped to the matching form field by `pointer`, the rest to `FormError`.
+- Every mutation that the API marks idempotent sends a generated
+  `Idempotency-Key`; the key is stable across retries.
+
+## Page editor
+
+- The block list is the page: add, remove, reorder, duplicate. Reordering uses
+  the block `id`, never the index.
+- Props forms are generated from the component JSON Schema served by
+  `GET /api/v1/components`. No per-component form is hand-written; a new
+  component appears in the editor automatically.
+- Unknown component types in a draft are shown as read-only with a warning; the
+  editor must never silently drop blocks it does not understand.
+- Preview renders the draft through the signed preview URL in an iframe; drafts
+  are never published by opening a preview.
+- Revisions are listed with author, kind and message; restoring creates a new
+  revision. Publishing and rollback require `content:publish`.
+- Background image upload goes through `features/media`; the editor stores only
+  media IDs in props.
+
+## Markup and styles
+
+- Markup is JSX/TSX; classes are Tailwind utilities inline in `className`.
+- Tailwind v4 is configured in CSS: tokens live in `@theme` inside
+  `app/globals.css`; no `tailwind.config.js`.
+- Import order in `globals.css`: `@import "tailwindcss";` then
+  `@import "@heroui/styles";`.
+- No SCSS.
+
+## UI kit (HeroUI v3)
+
+- HeroUI (`@heroui/react`) with `@heroui/styles`.
+- **Tailwind CSS v4 is required**; HeroUI v3 does not work with v3.
+- **No provider needed**: components work out of the box. Add providers only
+  where required (`I18nProvider`, `Toast.Provider`).
+- **Compound components**: dot notation (`Card.Header`, `Modal.Dialog`,
+  `Tabs.Tab`).
+- **Handlers use `onPress`**, not `onClick` (accessibility).
+- Variants are semantic (`primary`, `secondary`, `tertiary`, `danger`); no raw
+  colors.
+- Shared shells live in `shared/ui` (`AdminShell`, `Sidebar`, `FormError`,
+  `EmptyState`). Features use HeroUI components directly.
+- Form errors go through `shared/ui/FormError` (`role="alert"`); do not rebuild
+  the error block inside features.
+- Icons: `lucide-react`, 16–18px, decorative ones `aria-hidden`.
+- Component docs and API: use the `heroui-react` skill and MCP.
+
+## Navigation and site context
+
+- The sidebar is `shared/ui/Sidebar`, driven by `NAV_ITEMS`. Site-scoped items
+  appear only when a site is selected: Pages, Patterns, Media, Tokens, Settings.
+  Global items: Sites, Users.
+- The current site comes from the URL (`/sites/[siteID]/...`). It is not hidden
+  state: links stay shareable and the site is visible in the address bar.
+- Items carrying a `permission` are rendered only when the session has it. The
+  site switcher lists only sites where the user is a member.
+- Active item by `usePathname`; the user menu at the bottom holds email, role,
+  profile, theme toggle and logout.
+
+## Themes
+
+- Light and dark via `next-themes` (`ThemeProvider` in `app/providers.tsx`,
+  `attribute="class"`, `defaultTheme="light"`, `enableSystem`). One controller
+  per app; `suppressHydrationWarning` on `<html>`.
+- The toggle is in the user menu: a three-button `ToggleButtonGroup` (Light,
+  Dark, System) bound to `useTheme`.
+- Colors are semantic HeroUI tokens (`bg-surface`, `text-foreground`,
+  `text-muted`, `border-border`).
+- The admin theme is independent of the public site theme; never reuse the
+  site's custom CSS in the admin.
+
+## Authentication and permissions
+
+- Login at `app/(auth)/login` (view `views/auth/login`).
+- Session is an httpOnly cookie `cms_session`; requests use
+  `credentials: "include"`. The token is never stored in JS.
+- Contract: `POST /api/auth/login`, `POST /api/auth/logout`,
+  `GET /api/auth/me`.
+- Route protection: `proxy.ts` optimistically checks the cookie and redirects to
+  `/login`. A cookie does not prove a permission, so the login page does not
+  redirect when a cookie exists; real checks are in the API and `SessionGate`.
+- Client session check: `SessionGate` (wrapper of `layouts/admin`) allows entry
+  only with `admin:access` from `GET /api/auth/me`; otherwise it clears the
+  cookie via `POST /api/auth/logout` and redirects to `/login?next=<path>`.
+- Permissions: `admin:access`, `site:manage`, `content:write`,
+  `content:publish`, `media:manage`, `tokens:manage`, `users:manage`. They come
+  in `Session.permissions`; a direct visit without the permission shows "No
+  access" and does not request the data.
+- Users section requires `users:manage`; self-demotion and removing the last
+  admin are forbidden by the API → show `409 self_protected` / `409 last_admin`
+  through `FormError` and lock those controls in the form.
+- Logout: user menu → `POST /api/auth/logout`, reset the session cache, go to
+  `/login`.
+
+## Image and runtime
+
+- `frontend/Dockerfile` — multi-stage: `deps` → `dev` → `build` → `prod`
+  (Next.js standalone server), base `node:24-alpine`.
+- `entrypoint.sh` selects the mode from `BUILD_ENV`: `dev` — dev server,
+  `prod` — `node server.js`.
+- Compose picks the stage by `BUILD_ENV`. In dev `./frontend` is mounted into
+  `/app`; `node_modules` and `.next` live in anonymous volumes. After changing
+  `package.json` or the lockfile run `docker compose up -d --build -V`.
+- The prod build lives in `/srv` (standalone) and is not mounted. The dev
+  container runs as `node` (uid 1000) to avoid root-owned files on the host.
+- Port — `FRONTEND_PORT` (default `3000`). Caddy proxies `admin.<domain>` here.
+  Liveness — `GET /healthz` → `200 {"status":"ok"}`.
+- `APP_DOMAIN` is passed into the container and goes into `allowedDevOrigins`;
+  without it Next blocks cross-origin `/_next/hmr` and Fast Refresh breaks.
+- Public Next.js variables are only `NEXT_PUBLIC_*` (`NEXT_PUBLIC_API_BASE`,
+  default `/api`).
+
+## Conventions
+
+- React 19, function components, hooks; TypeScript strict.
+- Server Components by default; `"use client"` only where state, effects or
+  event handlers are needed.
+- Dependencies only downward: `app` → `views`/`layouts` → `features` →
+  `shared`. Features never import each other directly; the public contract is
+  `index.ts`.
+- Data owner (resource, DTOs, query keys) is the feature; requests go through
+  its `api/` and the shared `shared/api` client.
+- State: client — Zustand, server data — TanStack Query.
+- Secrets and API URLs only from env (`NEXT_PUBLIC_*` for public ones).
+- Component and utility tests: Vitest + Testing Library, next to the source.
+- **TypeScript 6.0.3**: TS 7 is not supported by `typescript-eslint`; upgrade as
+  a separate task once the linter supports it.
+- `experimental.turbopackFileSystemCacheForDev` is disabled in `next.config.ts`
+  as a temporary workaround for the Next 16.4 HMR reload loop (#100251); revert
+  after the Next upgrade.
+
+## Naming (React/TS)
+
+- Layers and features: kebab-case; features singular (`site`, `page`, `content`,
+  `media`, `token`, `auth`, `user`).
+- Components: PascalCase files (`PageEditor.tsx`, `BlockList.tsx`).
+- App Router routes: `page.tsx`, `layout.tsx`, `route.ts`; segments kebab-case.
+- Views: `views/<route>.tsx` with a default export, mirroring the route path.
+- Layouts: `layouts/<name>.tsx`.
+- Hooks: `useXxx` (`usePageRevisions.ts`).
+- Variables/functions camelCase; types/interfaces PascalCase without `I`.
+- Constants UPPER_SNAKE_CASE.
+- Zustand stores: `useXxxStore`.
+
+## Skills
+
+- React/Next: `vercel-react-best-practices`.
+- HeroUI: `heroui-react`; TypeScript: `typescript-expert`.
+- Visual design: `frontend-design`; view transitions:
+  `vercel-react-view-transitions`.
+
+## Before committing
+
+- `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build` pass.
+- Generated API types are up to date with `api/openapi.yaml`.
