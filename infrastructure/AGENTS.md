@@ -5,9 +5,10 @@
 Environment for Root CMS: Caddy, Postgres, Redis, helper scripts.
 `docker-compose.yml` lives in the repository root.
 
-Status: Caddy, Postgres, Redis, their scripts and the compose skeleton are
-implemented (`docker compose up -d`); the backend, the worker and the frontend
-are planned. The rest of this file describes the target state.
+Status: Caddy, Postgres, Redis and their scripts are implemented, and the
+compose skeleton runs (Caddy, Postgres, Redis, a backend stub). The frontend,
+the worker and the remaining scripts are planned. The rest of this file
+describes the target state.
 
 ## Target structure
 
@@ -91,7 +92,10 @@ are planned. The rest of this file describes the target state.
   Restore drops existing objects, runs in one transaction and needs `--yes`
   when not interactive.
 - `docker compose down -v` empties the data volume, so the init scripts run
-  again on the next start.
+  again on the next start. Passwords are applied only by that initialization:
+  changing `DATABASE_*` in `.env` afterwards needs a role reset or a recreated
+  volume (`docker volume rm <project>_db_data`, not `down -v`, which also drops
+  the CA).
 - RLS has to be verified from the application role, not from the owner.
 
 ## Cache

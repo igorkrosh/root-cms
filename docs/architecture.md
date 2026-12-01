@@ -5,15 +5,16 @@ Postgres as the source of truth. The content model and the agent guide are
 planned (`content-model.md`, `agents.md`); decisions and their reasoning live in
 [adr/](adr/).
 
-Status: Caddy, Postgres, Redis and the compose skeleton are implemented.
-Everything marked "planned" appears with the implementation.
+Status: Caddy, Postgres, Redis and the compose skeleton are implemented; the
+backend runs as a stub (`cmd/api`). Everything else marked "planned" appears
+with the implementation.
 
 ## Containers
 
 | Container | Role | Status |
 |---|---|---|
 | `caddy` | The only exposed entry point: TLS and host routing | implemented |
-| `backend` | `cmd/api` — REST API and public renderer; `cmd/mcp` is built from the same image | planned |
+| `backend` | `cmd/api` — REST API and public renderer; `cmd/mcp` is built from the same image | stub |
 | `worker` | `cmd/worker` — background jobs (river, Postgres) | planned |
 | `frontend` | Admin panel (Next.js) | planned |
 | `db` | Postgres 18, the source of truth | implemented |
@@ -45,6 +46,10 @@ client ──► caddy :80/:443
 - The HTTP→HTTPS redirect is explicit (`auto_https disable_redirects`), because
   Caddy's automatic redirect loses a non-standard `HTTPS_PORT`. It is `308` so
   that a method is never downgraded to `GET`.
+- Until rendering exists the backend answers every public path with a
+  placeholder page (host, path, Postgres and Redis status). Unknown `/api`
+  paths return `404` with `{"code": "not_found", "message": "..."}`; `/healthz`
+  stays dependency-free liveness.
 
 ## Host resolution (planned)
 
@@ -78,7 +83,7 @@ Two sources, one Caddyfile; `BUILD_ENV` picks the mode in
   CA is installed on the host where the browser runs.
 - Both HTTP-01 and TLS-ALPN-01 are available in prod; ports must stay 80/443.
 
-### On-demand TLS contract (planned backend side)
+### On-demand TLS contract
 
 Caddy asks the backend before issuing a certificate for an unknown host:
 
@@ -87,11 +92,15 @@ GET http://backend:<API_PORT>/api/internal/tls/allow?secret=<INTERNAL_API_SECRET
 2xx → issue, anything else → deny (the TLS handshake fails)
 ```
 
-The endpoint answers only for hosts present in `site_domains`, is reachable
-only on the `internal` network, and compares `secret` with
-`INTERNAL_API_SECRET`. Without the secret Caddy could be used to issue
-certificates for arbitrary domains. A failed ask fails closed: no backend, no
-new certificate.
+The secret is compared in constant time and the host is validated as a DNS name;
+anything else is `400`/`403`. The endpoint is reachable only on the `internal`
+network — Caddy's public routes answer `/api/internal/*` with `404`. Without the
+secret Caddy could be used to issue certificates for arbitrary domains. A failed
+ask fails closed: no backend, no new certificate.
+
+The stub's policy: dev allows every valid host (internal CA, not publicly
+trusted), prod denies every host. The real check — the host must exist in
+`site_domains` — lands with the site schema.
 
 ## Database
 

@@ -1,8 +1,9 @@
 # Local development
 
-Runs the compose environment on a development machine. `caddy`, `db` and
-`redis` exist so far: the admin panel and the backend appear with their
-implementation, until then their hosts answer `503` with a placeholder.
+Runs the compose environment on a development machine: `caddy`, `db`, `redis`
+and a backend stub. The admin panel and the real backend features appear with
+their implementation, until then the admin host answers `503` and public hosts
+render the stub page.
 
 ## Prerequisites
 
@@ -57,17 +58,24 @@ The default dev domain is `root-cms.localhost`.
 ## Check
 
 ```bash
-curl https://admin.root-cms.localhost/healthz          # {"status":"ok"}
+curl https://admin.root-cms.localhost/healthz          # {"status":"ok"} — Caddy itself
+curl https://admin.root-cms.localhost/api/healthz      # {"status":"ok"} — the backend
 curl -I http://site-a.localhost                        # 308 to https://site-a.localhost/...
 curl -o /dev/null -w '%{http_code}\n' https://admin.root-cms.localhost/api/internal/tls/allow  # 404
+curl https://site-a.localhost/                          # stub page: Host, path, postgres, redis
+curl https://site-a.localhost/api/v1/nope              # 404 {"code":"not_found",...}
 docker compose exec redis redis-cli ping               # PONG
 docker compose exec db pg_isready -U root_cms -d root_cms
 ```
 
-`admin.<APP_DOMAIN>` answers `/healthz` and the placeholder page while the
-frontend and backend are missing. A public (non-admin) host needs the backend:
-the certificate is issued on demand only after the backend allows the host, so
-until the backend exists the TLS handshake for `site-a.localhost` fails.
+The public page proves the whole chain: DNS → Caddy → on-demand certificate
+(asked from the backend) → host routing → Postgres and Redis. The certificate is
+issued by the internal CA, so a browser needs the CA trusted.
+
+`admin.<APP_DOMAIN>` answers `/healthz`; its `/` is the admin panel, which does
+not exist yet, so Caddy answers `503`. Public hosts are served by the backend
+stub. The certificate is issued on demand after the backend allows the host: in
+dev any valid host is allowed, in prod none is until `site_domains` exists.
 
 ## Database
 
@@ -85,6 +93,16 @@ docker compose exec db sh -c \
 The init scripts run once per empty volume: extensions `pgcrypto` and `citext`,
 the app role `root_cms_app` and the grants for tables created later by
 migrations. `docker compose down -v` empties the volume, so they run again.
+
+Changing `DATABASE_PASSWORD` or `DATABASE_APP_PASSWORD` later does not change the
+roles: passwords are applied only when the volume is initialized. Recreate just
+the database volume instead of everything:
+
+```bash
+docker compose down
+docker volume rm root-cms_db_data   # keeps caddy_data and the local CA
+docker compose up -d
+```
 
 Backup and restore:
 
