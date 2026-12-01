@@ -1,9 +1,9 @@
 # Local development
 
-Runs the compose environment on a development machine: `caddy`, `db`, `redis`
-and a backend stub. The admin panel and the real backend features appear with
-their implementation, until then the admin host answers `503` and public hosts
-render the stub page.
+Runs the compose environment on a development machine: `caddy`, `db`, `redis`,
+a backend stub and the admin placeholder. The real admin screens and backend
+features appear with their implementation; until then the admin host renders a
+HeroUI card and public hosts render the stub page.
 
 ## Prerequisites
 
@@ -60,6 +60,7 @@ The default dev domain is `root-cms.localhost`.
 ```bash
 curl https://admin.root-cms.localhost/healthz          # {"status":"ok"} — Caddy itself
 curl https://admin.root-cms.localhost/api/healthz      # {"status":"ok"} — the backend
+curl https://admin.root-cms.localhost/                 # admin placeholder page
 curl -I http://site-a.localhost                        # 308 to https://site-a.localhost/...
 curl -o /dev/null -w '%{http_code}\n' https://admin.root-cms.localhost/api/internal/tls/allow  # 404
 curl https://site-a.localhost/                          # stub page: Host, path, postgres, redis
@@ -72,10 +73,11 @@ The public page proves the whole chain: DNS → Caddy → on-demand certificate
 (asked from the backend) → host routing → Postgres and Redis. The certificate is
 issued by the internal CA, so a browser needs the CA trusted.
 
-`admin.<APP_DOMAIN>` answers `/healthz`; its `/` is the admin panel, which does
-not exist yet, so Caddy answers `503`. Public hosts are served by the backend
-stub. The certificate is issued on demand after the backend allows the host: in
-dev any valid host is allowed, in prod none is until `site_domains` exists.
+`admin.<APP_DOMAIN>` answers `/healthz` from Caddy itself; its `/` is the admin
+placeholder rendered by the `frontend` container. Public hosts are served by the
+backend stub. Their certificate is issued on demand after the backend allows the
+host: in dev any valid host is allowed, in prod none is until `site_domains`
+exists.
 
 ## Database
 

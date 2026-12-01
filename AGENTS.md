@@ -16,10 +16,10 @@ Monorepo: backend, admin frontend, infrastructure, documentation.
 
 ## Status
 
-Nothing is implemented yet. This file and the per-container `AGENTS.md` files
-record the decisions the implementation must follow. The compose skeleton, code
-and CI appear as the work progresses; each container file keeps its own
-`Status` section up to date once something runs.
+Status: the compose environment and the admin placeholder run; the backend is a
+stub. This file and the per-container `AGENTS.md` files record the decisions the
+implementation must follow. Each container file keeps its own `Status` section
+up to date once something runs.
 
 ## Invariants
 

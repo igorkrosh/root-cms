@@ -5,9 +5,9 @@ Postgres as the source of truth. The content model and the agent guide are
 planned (`content-model.md`, `agents.md`); decisions and their reasoning live in
 [adr/](adr/).
 
-Status: Caddy, Postgres, Redis and the compose skeleton are implemented; the
-backend runs as a stub (`cmd/api`). Everything else marked "planned" appears
-with the implementation.
+Status: Caddy, Postgres, Redis, the admin placeholder and the compose skeleton
+are implemented; the backend runs as a stub (`cmd/api`). Everything else marked
+"planned" appears with the implementation.
 
 ## Containers
 
@@ -16,7 +16,7 @@ with the implementation.
 | `caddy` | The only exposed entry point: TLS and host routing | implemented |
 | `backend` | `cmd/api` — REST API and public renderer; `cmd/mcp` is built from the same image | stub |
 | `worker` | `cmd/worker` — background jobs (river, Postgres) | planned |
-| `frontend` | Admin panel (Next.js) | planned |
+| `frontend` | Admin panel (Next.js) | placeholder |
 | `db` | Postgres 18, the source of truth | implemented |
 | `redis` | Rendered pages, rate limits, invalidation | implemented |
 

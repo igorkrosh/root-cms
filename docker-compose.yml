@@ -77,6 +77,32 @@ services:
       retries: 5
       start_period: 5s
 
+  frontend:
+    build:
+      context: ./frontend
+      # The Dockerfile stage named after the mode: dev or prod.
+      target: ${BUILD_ENV:-dev}
+    container_name: ${APP_NAME:-root-cms}-frontend
+    restart: unless-stopped
+    environment:
+      BUILD_ENV: ${BUILD_ENV:-dev}
+      APP_DOMAIN: ${APP_DOMAIN:-root-cms.localhost}
+      FRONTEND_PORT: ${FRONTEND_PORT:-3000}
+      NEXT_TELEMETRY_DISABLED: "1"
+    volumes:
+      # Dev server reads the source from the host; dependencies stay in the image.
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:$$FRONTEND_PORT/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+
   backend:
     build:
       context: ./backend

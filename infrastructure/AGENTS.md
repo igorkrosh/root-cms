@@ -6,9 +6,9 @@ Environment for Root CMS: Caddy, Postgres, Redis, helper scripts.
 `docker-compose.yml` lives in the repository root.
 
 Status: Caddy, Postgres, Redis and their scripts are implemented, and the
-compose skeleton runs (Caddy, Postgres, Redis, a backend stub). The frontend,
-the worker and the remaining scripts are planned. The rest of this file
-describes the target state.
+compose skeleton runs (Caddy, Postgres, Redis, a backend stub and the admin
+placeholder). The worker and the remaining scripts are planned. The rest of
+this file describes the target state.
 
 ## Target structure
 
