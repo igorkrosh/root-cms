@@ -96,6 +96,11 @@ files.
   membership, then permission.
 - Generated code is committed. Generation must be reproducible: a fresh
   `sqlc generate`, `templ generate` or OpenAPI generation produces no diff.
+- License: Apache-2.0 (see `LICENSE`, `NOTICE`). New dependencies must be
+  compatible with it: MIT, BSD, ISC, Apache-2.0 and MPL-2.0 are fine; GPL, AGPL
+  and SSPL are rejected; anything else, or an unclear license, ask first. Do not
+  edit `LICENSE` or `NOTICE`, and keep the license files of vendored third-party
+  code (`.agents/skills/`) in place.
 - Language-specific rules live in the container file. Changing a container's
   behavior means updating its `AGENTS.md` and `docs/`.
 - Documentation is English; file names, commands, env keys and OpenAPI keys are

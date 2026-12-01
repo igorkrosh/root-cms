@@ -34,8 +34,9 @@ Nothing is implemented yet. The design is recorded as decisions in the
 - [Project rules](AGENTS.md) — workflow, invariants, commits.
 - [Backend](backend/AGENTS.md), [frontend](frontend/AGENTS.md),
   [infrastructure](infrastructure/AGENTS.md), [documentation](docs/AGENTS.md).
+- [Architecture decisions](docs/adr/) — why the design is what it is.
 - Planned: `docs/architecture.md`, `docs/content-model.md`, `docs/agents.md`,
-  `docs/guides/`, `docs/adr/`.
+  `docs/guides/`.
 
 ## Design rules
 

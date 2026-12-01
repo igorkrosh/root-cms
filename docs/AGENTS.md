@@ -12,7 +12,8 @@ commands and OpenAPI keys are English.
   publishing.
 - `agents.md` — the agent API: tokens, scopes, idempotency, audit, MCP tools.
 - `guides/` — instructions (local setup, deploy, custom domains).
-- `adr/` — architecture decision records.
+- `adr/` — architecture decision records; index and naming rules in
+  `adr/README.md`.
 - `../api/openapi.yaml` — the REST contract. There is exactly one source of
   truth; documentation links to it instead of copying it.
 
@@ -21,9 +22,10 @@ commands and OpenAPI keys are English.
 - One file — one topic; headings via `##` / `###`.
 - Code and command examples are working and name the directory they run in.
 - Link to code and OpenAPI, do not duplicate them.
-- ADR: continuous numbering `NNNN`, status and date are mandatory. An accepted
-  ADR is not edited in substance — a change is a new ADR that references the one
-  it replaces. Stale factual references (technology name, path, version) are
+- ADR: continuous numbering `NNNN`, status and date are mandatory, no gaps. An
+  ADR is written when the decision is made, not retroactively. An accepted ADR
+  is not edited in substance — a change is a new ADR that references the one it
+  replaces. Stale factual references (technology name, path, version) are
   updated in place without changing the decision.
 - An API change updates `api/openapi.yaml` in the same commit, then regenerates
   the code.
@@ -32,9 +34,13 @@ commands and OpenAPI keys are English.
 
 ## ADR seeds
 
-- `0001` — stack: Gin, pgx, sqlc, goose, templ, river, Redis; why not an ORM.
-- `0002` — content model: typed blocks, compile-time components, no runtime
+Decided: `0001` — Apache-2.0 license (see `adr/0001-apache-2-0-license.md`).
+
+Planned, written together with the implementation:
+
+- `0002` — stack: Gin, pgx, sqlc, goose, templ, river, Redis; why not an ORM.
+- `0003` — content model: typed blocks, compile-time components, no runtime
   templates.
-- `0003` — multi-site: shared database, RLS, host resolution, custom domains.
-- `0004` — admin frontend: Next.js App Router, HeroUI v3, schema-driven editor.
-- `0005` — agent API: OpenAPI as source of truth, MCP adapter, scopes and audit.
+- `0004` — multi-site: shared database, RLS, host resolution, custom domains.
+- `0005` — admin frontend: Next.js App Router, HeroUI v3, schema-driven editor.
+- `0006` — agent API: OpenAPI as source of truth, MCP adapter, scopes and audit.
