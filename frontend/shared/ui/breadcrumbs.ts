@@ -18,9 +18,13 @@ function humanize(segment: string): string {
 /**
  * Breadcrumbs for the admin content header, derived from the pathname. Every
  * crumb but the last is a link; unknown segments are humanized so a new route
- * shows up without extra wiring.
+ * shows up without extra wiring. `labels` overrides a full path with a name the
+ * URL cannot provide (a site, later a page), keeping this module data-free.
  */
-export function breadcrumbsFor(pathname: string): Crumb[] {
+export function breadcrumbsFor(
+  pathname: string,
+  labels: Record<string, string> = {},
+): Crumb[] {
   const path = pathname.replace(/\/+$/, "") || "/";
 
   if (path === "/") {
@@ -34,7 +38,10 @@ export function breadcrumbsFor(pathname: string): Crumb[] {
     accumulated += `/${segment}`;
 
     return {
-      label: ROUTE_LABELS[accumulated] ?? humanize(segment),
+      label:
+        labels[accumulated] ??
+        ROUTE_LABELS[accumulated] ??
+        humanize(segment),
       href: index < segments.length - 1 ? accumulated : undefined,
     };
   });

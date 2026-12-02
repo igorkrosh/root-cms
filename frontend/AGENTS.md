@@ -195,6 +195,9 @@ repository pins TypeScript 6.0.3.
   menu button and breadcrumbs. `breadcrumbsFor` in `shared/ui/breadcrumbs.ts`
   derives them from the pathname; special labels live in `ROUTE_LABELS`,
   unknown segments are humanized, and every crumb but the last is a link.
+  Dynamic names come from `layouts/admin` as a path→label map (the current site
+  name today); `shared/ui` stays data-free and shows "Site" until the name
+  arrives.
 
 ## Themes
 
