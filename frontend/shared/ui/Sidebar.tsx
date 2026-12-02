@@ -7,12 +7,24 @@ import type { ReactNode } from "react";
 import { isActivePath, SITE_NAV_ITEMS, SETTINGS_ITEM, WORKSPACE_NAV_ITEMS, type NavItem } from "./nav";
 import { UserMenu } from "./UserMenu";
 
+function resolveHref(href: string, basePath: string): string {
+  // The dashboard is the admin root, not a site screen; only the site-scoped
+  // entries are prefixed with the selected site.
+  if (href === "/") {
+    return "/";
+  }
+
+  return `${basePath}${href}`;
+}
+
 function NavList({
   items,
   onNavigate,
+  basePath = "",
 }: {
   items: NavItem[];
   onNavigate?: () => void;
+  basePath?: string;
 }) {
   const pathname = usePathname();
 
@@ -36,7 +48,10 @@ function NavList({
           );
         }
 
-        const active = isActivePath(pathname, item.href);
+        const href = resolveHref(item.href, basePath);
+        const active = item.exact
+          ? pathname === href
+          : isActivePath(pathname, href);
 
         return (
           <li key={item.label}>
@@ -47,7 +62,7 @@ function NavList({
                   ? "flex items-center gap-3 rounded-lg bg-surface-secondary px-3 py-2 text-sm font-medium text-surface-secondary-foreground"
                   : "flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
               }
-              href={item.href}
+              href={href}
               onClick={onNavigate}
             >
               <Icon aria-hidden className="size-[18px] shrink-0" />
@@ -64,9 +79,11 @@ function NavList({
 export function SidebarContent({
   onNavigate,
   switcher,
+  basePath = "",
 }: {
   onNavigate?: () => void;
   switcher?: ReactNode;
+  basePath?: string;
 }) {
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface">
@@ -76,12 +93,16 @@ export function SidebarContent({
         <p className="px-3 pb-3 pt-3 text-xs font-medium text-muted">
           Navigation
         </p>
-        <NavList items={SITE_NAV_ITEMS} onNavigate={onNavigate} />
+        {basePath ? (
+          <NavList basePath={basePath} items={SITE_NAV_ITEMS} onNavigate={onNavigate} />
+        ) : (
+          <NavList items={SITE_NAV_ITEMS.slice(0, 1)} onNavigate={onNavigate} />
+        )}
         <NavList items={WORKSPACE_NAV_ITEMS} onNavigate={onNavigate} />
       </nav>
 
       <div className="p-2">
-        <NavList items={[SETTINGS_ITEM]} onNavigate={onNavigate} />
+        <NavList basePath={basePath} items={[SETTINGS_ITEM]} onNavigate={onNavigate} />
         <UserMenu />
       </div>
     </div>
@@ -89,10 +110,16 @@ export function SidebarContent({
 }
 
 /** The desktop sidebar; on narrow screens it moves into a drawer. */
-export function Sidebar({ switcher }: { switcher?: ReactNode }) {
+export function Sidebar({
+  switcher,
+  basePath = "",
+}: {
+  switcher?: ReactNode;
+  basePath?: string;
+}) {
   return (
     <aside className="sticky top-0 hidden h-dvh w-[300px] shrink-0 border-r border-border md:block">
-      <SidebarContent switcher={switcher} />
+      <SidebarContent basePath={basePath} switcher={switcher} />
     </aside>
   );
 }

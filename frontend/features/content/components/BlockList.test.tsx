@@ -1,0 +1,53 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import type { Component } from "../model";
+import { BlockList } from "./BlockList";
+
+const hero: Component = {
+  type: "hero",
+  title: "Hero",
+  schema: {
+    $defs: {
+      Props: {
+        type: "object",
+        properties: {
+          heading: { type: "string", title: "Heading" },
+        },
+        required: ["heading"],
+      },
+    },
+    $ref: "#/$defs/Props",
+  },
+  example: { heading: "Welcome" },
+};
+
+describe("BlockList", () => {
+  it("renders a form from the component schema", () => {
+    const html = renderToStaticMarkup(
+      <BlockList
+        blocks={[{ id: "b1", type: "hero", props: { heading: "Hi" } }]}
+        components={[hero]}
+        onChange={() => {}}
+      />,
+    );
+
+    expect(html).toContain("Hero");
+    expect(html).toContain("Heading");
+    expect(html).toContain('value="Hi"');
+  });
+
+  it("keeps an unknown component instead of dropping it", () => {
+    const html = renderToStaticMarkup(
+      <BlockList
+        blocks={[{ id: "b1", type: "missing", props: { text: "x" } }]}
+        components={[hero]}
+        onChange={() => {}}
+      />,
+    );
+
+    expect(html).toContain("missing");
+    expect(html).toContain("kept unchanged");
+    expect(html).toContain("&quot;text&quot;");
+  });
+});

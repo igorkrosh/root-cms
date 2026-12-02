@@ -107,6 +107,156 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sites/{siteID}/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Pages of a site
+         * @description Requires membership in the site. The list carries the title of the current draft and the publishing state; blocks are loaded with the page.
+         */
+        get: operations["listPages"];
+        put?: never;
+        /**
+         * Create a page with its first draft revision
+         * @description Requires `content:write`. The page and its first revision are written in one transaction; nothing is public until it is published.
+         */
+        post: operations["createPage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{siteID}/pages/{pageID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                pageID: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One page with its draft
+         * @description Requires membership in the site.
+         */
+        get: operations["getPage"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a page and its revisions
+         * @description Requires `content:write`. Irreversible; the published URL stops resolving.
+         */
+        delete: operations["deletePage"];
+        options?: never;
+        head?: never;
+        /**
+         * Change the path of a page
+         * @description Requires `content:write`. The public URL changes immediately for the published revision; the old path stops resolving.
+         */
+        patch: operations["updatePage"];
+        trace?: never;
+    };
+    "/api/v1/sites/{siteID}/pages/{pageID}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                pageID: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Revisions of a page, newest first
+         * @description Requires membership in the site. Revisions are immutable and carry the full block list, so an editor can load any of them.
+         */
+        get: operations["listPageRevisions"];
+        put?: never;
+        /**
+         * Save a new draft revision
+         * @description Requires `content:write`. Inserts an immutable revision and moves the draft pointer; nothing changes publicly until publishing.
+         */
+        post: operations["savePageRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{siteID}/pages/{pageID}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                pageID: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish or roll back a page
+         * @description Requires `content:publish`. Moves the published pointer to the given revision; without `revision_id` the current draft is published. Rolling back is publishing an older revision: nothing is copied.
+         */
+        post: operations["publishPage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{siteID}/pages/{pageID}/unpublish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                pageID: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hide a page by clearing the published pointer
+         * @description Requires `content:publish`. The draft and the whole revision history stay; the public URL stops resolving. Idempotent: a page that is already hidden is returned unchanged.
+         */
+        post: operations["unpublishPage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/components": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Component discovery
+         * @description The types, JSON Schemas and examples of the blocks a page can contain. The schema is derived from the component's Go props struct at startup.
+         */
+        get: operations["listComponents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -215,10 +365,120 @@ export interface components {
         UpdateSiteRequest: {
             name: string;
         };
+        Block: {
+            /** @description Stable within the page; reordering uses it, never the index. */
+            id: string;
+            /** @description A component type from `GET /api/v1/components`. */
+            type: string;
+            /** @description Component data, validated against the component's JSON Schema. It carries no markup unless the component explicitly allows it. */
+            props: {
+                [key: string]: unknown;
+            };
+        };
+        PageSEO: {
+            /** @description Overrides the document title when not empty. */
+            title: string;
+            /** @description The meta description. */
+            description: string;
+        };
+        Page: {
+            /** Format: uuid */
+            id: string;
+            /** @description Normalized absolute path, for example `/about`. */
+            path: string;
+            /** @description The title of the current draft. */
+            title: string;
+            /** Format: uuid */
+            draft_revision_id: string;
+            /** Format: uuid */
+            published_revision_id?: string | null;
+            published: boolean;
+            author?: components["schemas"]["User"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        PageList: {
+            items: components["schemas"]["Page"][];
+            total: number;
+        };
+        PageRevision: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            page_id: string;
+            title: string;
+            seo: components["schemas"]["PageSEO"];
+            blocks: components["schemas"]["Block"][];
+            /** Format: uuid */
+            author_id?: string | null;
+            /** @enum {string} */
+            actor_kind: "human" | "agent" | "mcp";
+            message: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        PageRevisionList: {
+            items: components["schemas"]["PageRevision"][];
+            total: number;
+        };
+        PageDetail: {
+            page: components["schemas"]["Page"];
+            draft: components["schemas"]["PageRevision"];
+        };
+        CreatePageRequest: {
+            /** @description Absolute path, for example `/about`. Normalized to lowercase, no trailing slash; unique within the site. */
+            path: string;
+            title: string;
+            seo?: components["schemas"]["PageSEO"];
+            blocks?: components["schemas"]["Block"][];
+        };
+        UpdatePageRequest: {
+            path: string;
+        };
+        SavePageRevisionRequest: {
+            title: string;
+            seo?: components["schemas"]["PageSEO"];
+            blocks: components["schemas"]["Block"][];
+            /** @description An optional note for the history. */
+            message?: string;
+        };
+        PublishPageRequest: {
+            /**
+             * Format: uuid
+             * @description An older revision to roll back to; defaults to the draft.
+             */
+            revision_id?: string;
+        };
+        Component: {
+            type: string;
+            title: string;
+            description?: string;
+            /** @description JSON Schema derived from the component's props struct. */
+            schema: {
+                [key: string]: unknown;
+            };
+            /** @description A valid props object an agent can start from. */
+            example: {
+                [key: string]: unknown;
+            };
+        };
+        ComponentList: {
+            items: components["schemas"]["Component"][];
+        };
+        ValidationProblem: {
+            code: string;
+            message: string;
+            /** @description A JSON Pointer, for example `/blocks/2/props/heading`. */
+            pointer: string;
+        };
         Error: {
             code: string;
             message: string;
             pointer?: string;
+            /** @description Every validation problem, not only the first one. */
+            problems?: components["schemas"]["ValidationProblem"][];
         };
     };
     responses: never;
@@ -652,6 +912,558 @@ export interface operations {
             };
             /** @description The domain is the last one of the site. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listPages: {
+        parameters: {
+            query?: {
+                /** @description Page size, 1–100. */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                siteID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pages of the site, by path. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageList"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site or the session is not a member of it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePageRequest"];
+            };
+        };
+        responses: {
+            /** @description The created page and its draft. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageDetail"];
+                };
+            };
+            /** @description Missing or malformed path or title. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The session lacks `content:write`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site or the session is not a member of it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A page with this path already exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid blocks; see `problems`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                pageID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page and its current draft. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageDetail"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site or page. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deletePage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                pageID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The session lacks `content:write`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site or page. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updatePage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                pageID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePageRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"];
+                };
+            };
+            /** @description Missing or malformed path. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The session lacks `content:write`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site or page. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A page with this path already exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listPageRevisions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                siteID: string;
+                pageID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The revisions of the page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageRevisionList"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site or page. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    savePageRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                pageID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavePageRevisionRequest"];
+            };
+        };
+        responses: {
+            /** @description The new draft revision. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageRevision"];
+                };
+            };
+            /** @description Missing or malformed title. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The session lacks `content:write`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site or page. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid blocks; see `problems`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    publishPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                pageID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PublishPageRequest"];
+            };
+        };
+        responses: {
+            /** @description The page after publishing. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"];
+                };
+            };
+            /** @description The revision does not belong to this page. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The session lacks `content:publish`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site or page. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The page has no draft to publish. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    unpublishPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                pageID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page after hiding it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The session lacks `content:publish`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site or page. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listComponents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The available components. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentList"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

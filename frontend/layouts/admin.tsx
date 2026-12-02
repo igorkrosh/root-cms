@@ -5,7 +5,13 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { SessionGate } from "@/features/auth";
-import { SiteSwitcher, siteIDFromPath, useSite } from "@/features/site";
+import { pageIDFromPath, usePage } from "@/features/page";
+import {
+  SiteSwitcher,
+  siteIDFromPath,
+  useSite,
+  useSites,
+} from "@/features/site";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Sidebar, SidebarContent } from "@/shared/ui/Sidebar";
 
@@ -18,17 +24,35 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   // site page and the switcher, so it costs no extra request.
   const siteID = siteIDFromPath(pathname);
   const { data: site } = useSite(siteID);
-  const labels = siteID
-    ? { [`/sites/${siteID}`]: site?.name ?? "Site" }
-    : undefined;
+
+  // Outside a site route the switcher falls back to the first site, so the site
+  // menu works from the workspace screens too. The query is shared with the
+  // switcher.
+  const { data: sites } = useSites();
+  const activeSiteID = siteID ?? sites?.items[0]?.id ?? "";
+
+  // The page title is a label the URL cannot provide; the editor shows the same
+  // query, so the breadcrumb costs no extra request.
+  const pageID = pageIDFromPath(pathname);
+  const { data: page } = usePage(siteID ?? "", pageID);
+
+  const labels: Record<string, string> = {};
+  if (siteID) {
+    labels[`/sites/${siteID}`] = site?.name ?? "Site";
+    if (pageID && page?.page.title) {
+      labels[`/sites/${siteID}/pages/${pageID}`] = page.page.title;
+    }
+  }
+
+  const basePath = activeSiteID ? `/sites/${activeSiteID}` : "";
 
   return (
     <SessionGate>
       <div className="flex min-h-dvh bg-background">
-        <Sidebar switcher={<SiteSwitcher />} />
+        <Sidebar basePath={basePath} switcher={<SiteSwitcher />} />
         <div className="flex min-w-0 flex-1 flex-col">
           <PageHeader labels={labels} onOpenMenu={menu.open} />
-          <main className="mx-auto w-full max-w-5xl flex-1 p-6">{children}</main>
+          <main className="w-full flex-1 p-6">{children}</main>
         </div>
 
         <Drawer state={menu}>
@@ -40,6 +64,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                 </Drawer.Header>
                 <Drawer.Body className="p-0">
                   <SidebarContent
+                    basePath={basePath}
                     onNavigate={menu.close}
                     switcher={<SiteSwitcher />}
                   />

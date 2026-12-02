@@ -16,12 +16,14 @@ export type NavItem = {
   href: string;
   icon: LucideIcon;
   soon?: boolean;
+  /** Match the path exactly instead of also matching its children. */
+  exact?: boolean;
 };
 
 /** Site-scoped navigation: pages of the current site. */
 export const SITE_NAV_ITEMS: NavItem[] = [
-  { label: "Dashboard", href: "/", icon: LayoutDashboard },
-  { label: "Pages", href: "/pages", icon: FileText, soon: true },
+  { label: "Dashboard", href: "/", icon: LayoutDashboard, exact: true },
+  { label: "Pages", href: "/pages", icon: FileText },
   { label: "Patterns", href: "/patterns", icon: Layers, soon: true },
   { label: "Media", href: "/media", icon: Image, soon: true },
   { label: "Tokens", href: "/tokens", icon: KeyRound, soon: true },

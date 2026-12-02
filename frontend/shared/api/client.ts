@@ -1,10 +1,18 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "/api";
 
+/** One field problem of a failed validation. */
+export type ApiErrorProblem = {
+  code: string;
+  message: string;
+  pointer: string;
+};
+
 /** The machine-readable error body of the API. */
 export type ApiErrorBody = {
   code?: string;
   message?: string;
   pointer?: string;
+  problems?: ApiErrorProblem[];
 };
 
 /** An API failure with the status and the contract's error code. */
@@ -12,6 +20,7 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly pointer?: string;
+  readonly problems?: ApiErrorProblem[];
 
   constructor(status: number, body: ApiErrorBody) {
     super(body.message ?? `Request failed with status ${status}`);
@@ -19,6 +28,7 @@ export class ApiError extends Error {
     this.status = status;
     this.code = body.code ?? `http_${status}`;
     this.pointer = body.pointer;
+    this.problems = body.problems;
   }
 }
 

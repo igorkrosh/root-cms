@@ -16,10 +16,16 @@ settings and the user menu with profile, theme and sign out, in a drawer on
 narrow screens. The content column has a sticky header with breadcrumbs.
 Sites work against the real API: the list, the create modal and the site page at
 `/sites/<id>`, where the name, domains and deletion are managed; the sidebar
-switcher reads the same list. `/profile` is a placeholder, and pages, media,
-tokens and users are still the target state. The admin is a pure API client: it
-holds no business logic that the API does not expose (see the invariants in the
-root `AGENTS.md`).
+switcher reads the same list. Pages work: the HeroUI table at
+`/sites/<id>/pages` with the page author, server-side pagination
+(`limit`/`offset`, `total`) and row actions (edit, open publicly in a new tab,
+hide/unpublish, delete), and the
+editor at `/sites/<id>/pages/<pageID>` with schema-generated block forms,
+unsaved-change tracking, explicit Save, publish, rollback and the revision
+history. `/profile` is a placeholder, and media, patterns, tokens and users are
+still the target state. Draft preview and signed preview links are planned. The
+admin is a pure API client: it holds no business logic that the API does not
+expose (see the invariants in the root `AGENTS.md`).
 
 ## Target structure
 
@@ -44,8 +50,8 @@ frontend/
 │       ├── sites/page.tsx      # → views/sites (sites, domains, membership)
 │       ├── sites/[siteID]/
 │       │   ├── layout.tsx      # site context + permission gate
-│       │   ├── pages/page.tsx  # → views/pages/list
-│       │   ├── pages/edit/page.tsx   # → views/pages/editor (?path=, ?locale=)
+│       │   ├── pages/page.tsx  # → views/pages
+│       │   ├── pages/[pageID]/page.tsx # → views/page-editor
 │       │   ├── patterns/page.tsx     # → views/patterns
 │       │   ├── media/page.tsx        # → views/media
 │       │   ├── tokens/page.tsx       # → views/tokens
@@ -119,17 +125,23 @@ repository pins TypeScript 6.0.3.
 
 ## Page editor
 
-- The block list is the page: add, remove, reorder, duplicate. Reordering uses
-  the block `id`, never the index.
+- The block list is the page: add, remove, reorder (up/down buttons), duplicate.
+  Reordering uses the block `id`, never the index. `features/content` owns the
+  block list, props forms and schema helpers; the editor view composes it with
+  `features/page`.
 - Props forms are generated from the component JSON Schema served by
   `GET /api/v1/components`. No per-component form is hand-written; a new
-  component appears in the editor automatically.
+  component appears in the editor automatically. The form supports strings
+  (including `format: textarea` and enums), numbers, booleans and nested
+  objects; an unsupported shape falls back to a JSON editor.
 - Unknown component types in a draft are shown as read-only with a warning; the
   editor must never silently drop blocks it does not understand.
-- Preview renders the draft through the signed preview URL in an iframe; drafts
-  are never published by opening a preview.
-- Revisions are listed with author, kind and message; restoring creates a new
-  revision. Publishing and rollback require `content:publish`.
+- The editor tracks unsaved changes and disables publishing while dirty:
+  publishing uses the last saved revision. Saving inserts a new revision;
+  `RevisionList` can load an old revision into the editor (then Save) or publish
+  it directly as a rollback. Both require the matching permission.
+- Preview through signed links is still planned; today the editor links to the
+  public URL after publishing.
 - Background image upload goes through `features/media`; the editor stores only
   media IDs in props.
 
@@ -169,7 +181,13 @@ repository pins TypeScript 6.0.3.
 - The sidebar is `shared/ui/Sidebar`, driven by `SITE_NAV_ITEMS`,
   `WORKSPACE_NAV_ITEMS` and `SETTINGS_ITEM` in `shared/ui/nav.ts`. Items whose
   page does not exist yet carry `soon` and render as disabled with a "Soon"
-  label instead of a link; remove the flag when the route lands.
+  label instead of a link; remove the flag when the route lands. Site-scoped
+  items are prefixed with the current site (`/sites/<id>`), passed down by the
+  admin layout as `basePath`; `shared` never imports a feature to find it. The
+  current site is the one in the URL or, on a workspace route, the first site
+  the switcher shows — the menu works without opening a site first. Dashboard is
+  the admin root `/` and is never prefixed with the site; Pages, Patterns,
+  Media, Tokens and Settings are.
 - The current site comes from the URL (`/sites/[siteID]/...`). It is not hidden
   state: links stay shareable and the site is visible in the address bar. The
   site switcher at the top of the sidebar lists the sites the API returns and
@@ -185,12 +203,12 @@ repository pins TypeScript 6.0.3.
   inaccessible site (the API answers `404`) shows "Site not found" and makes no
   further requests. The page edits the name, manages the domain list and
   deletes the site; every control requires `site:manage` and is hidden without
-  it. Deleting asks to type the site name and is irreversible. Pages, patterns,
-  media and tokens will hang off this route; until then their sidebar items keep
-  `soon`.
-- Active item by `usePathname` through `isActivePath` (the root matches only
-  itself). On narrow screens the sidebar moves into a left `Drawer`; the drawer
-  closes on navigation.
+  it. Deleting asks to type the site name and is irreversible. Pages hang off
+  this route at `/sites/[siteID]/pages`; patterns, media and tokens will follow
+  and keep `soon` until then.
+- Active item by `usePathname` through `isActivePath`; the dashboard entry is
+  marked `exact`, so it is not active on its children. On narrow screens the
+  sidebar moves into a left `Drawer`; the drawer closes on navigation.
 - The content header is `shared/ui/PageHeader`: a sticky bar with the mobile
   menu button and breadcrumbs. `breadcrumbsFor` in `shared/ui/breadcrumbs.ts`
   derives them from the pathname; special labels live in `ROUTE_LABELS`,

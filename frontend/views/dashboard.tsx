@@ -6,7 +6,7 @@ export default function Dashboard() {
       <Card.Header>
         <Card.Title>Dashboard</Card.Title>
         <Card.Description>
-          The admin panel is under construction. Pages are next.
+          Choose a site in the switcher, then open Pages to edit its content.
         </Card.Description>
       </Card.Header>
     </Card>
