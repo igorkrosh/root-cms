@@ -15,11 +15,28 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// AddDomainRequest defines model for AddDomainRequest.
+type AddDomainRequest struct {
+	// Host A DNS name, for example `blog.example.com`. Normalized to lowercase; must be unique across sites.
+	Host string `json:"host"`
+}
+
 // CreateSiteRequest defines model for CreateSiteRequest.
 type CreateSiteRequest struct {
 	// Host The primary domain, for example `site-a.localhost`. Normalized to lowercase; must be a valid DNS name and unique across sites.
 	Host string `json:"host"`
 	Name string `json:"name"`
+}
+
+// Domain defines model for Domain.
+type Domain struct {
+	Host string `json:"host"`
+}
+
+// DomainList defines model for DomainList.
+type DomainList struct {
+	Items []Domain `json:"items"`
+	Total int      `json:"total"`
 }
 
 // Error defines model for Error.
@@ -73,6 +90,13 @@ type ListSitesParams struct {
 	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// ListSiteDomainsParams defines parameters for ListSiteDomains.
+type ListSiteDomainsParams struct {
+	// Limit Page size, 1–100.
+	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // LoginAdminJSONRequestBody defines body for LoginAdmin for application/json ContentType.
 type LoginAdminJSONRequestBody = LoginRequest
 
@@ -81,6 +105,9 @@ type CreateSiteJSONRequestBody = CreateSiteRequest
 
 // UpdateSiteJSONRequestBody defines body for UpdateSite for application/json ContentType.
 type UpdateSiteJSONRequestBody = UpdateSiteRequest
+
+// AddSiteDomainJSONRequestBody defines body for AddSiteDomain for application/json ContentType.
+type AddSiteDomainJSONRequestBody = AddDomainRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -99,12 +126,24 @@ type ServerInterface interface {
 	// CreateSite Create a site with its primary domain
 	// (POST /api/v1/sites)
 	CreateSite(c *gin.Context)
+	// DeleteSite Delete a site
+	// (DELETE /api/v1/sites/{siteID})
+	DeleteSite(c *gin.Context, siteID openapi_types.UUID)
 	// GetSite One site
 	// (GET /api/v1/sites/{siteID})
 	GetSite(c *gin.Context, siteID openapi_types.UUID)
 	// UpdateSite Rename a site
 	// (PATCH /api/v1/sites/{siteID})
 	UpdateSite(c *gin.Context, siteID openapi_types.UUID)
+	// ListSiteDomains Domains of a site
+	// (GET /api/v1/sites/{siteID}/domains)
+	ListSiteDomains(c *gin.Context, siteID openapi_types.UUID, params ListSiteDomainsParams)
+	// AddSiteDomain Add a domain to a site
+	// (POST /api/v1/sites/{siteID}/domains)
+	AddSiteDomain(c *gin.Context, siteID openapi_types.UUID)
+	// RemoveSiteDomain Remove a domain from a site
+	// (DELETE /api/v1/sites/{siteID}/domains/{host})
+	RemoveSiteDomain(c *gin.Context, siteID openapi_types.UUID, host string)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -203,6 +242,31 @@ func (siw *ServerInterfaceWrapper) CreateSite(c *gin.Context) {
 	siw.Handler.CreateSite(c)
 }
 
+// DeleteSite operation middleware
+func (siw *ServerInterfaceWrapper) DeleteSite(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "siteID" -------------
+	var siteID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "siteID", c.Param("siteID"), &siteID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter siteID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.DeleteSite(c, siteID)
+}
+
 // GetSite operation middleware
 func (siw *ServerInterfaceWrapper) GetSite(c *gin.Context) {
 
@@ -253,6 +317,109 @@ func (siw *ServerInterfaceWrapper) UpdateSite(c *gin.Context) {
 	siw.Handler.UpdateSite(c, siteID)
 }
 
+// ListSiteDomains operation middleware
+func (siw *ServerInterfaceWrapper) ListSiteDomains(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "siteID" -------------
+	var siteID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "siteID", c.Param("siteID"), &siteID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter siteID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSiteDomainsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", c.Request.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter offset: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListSiteDomains(c, siteID, params)
+}
+
+// AddSiteDomain operation middleware
+func (siw *ServerInterfaceWrapper) AddSiteDomain(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "siteID" -------------
+	var siteID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "siteID", c.Param("siteID"), &siteID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter siteID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.AddSiteDomain(c, siteID)
+}
+
+// RemoveSiteDomain operation middleware
+func (siw *ServerInterfaceWrapper) RemoveSiteDomain(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "siteID" -------------
+	var siteID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "siteID", c.Param("siteID"), &siteID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter siteID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "host" -------------
+	var host string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "host", c.Param("host"), &host, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter host: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.RemoveSiteDomain(c, siteID, host)
+}
+
 // GinServerOptions provides options for the Gin server.
 type GinServerOptions struct {
 	BaseURL      string
@@ -282,8 +449,12 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 
 	router.GET(options.BaseURL+"/api/v1/sites", wrapper.ListSites)
 	router.POST(options.BaseURL+"/api/v1/sites", wrapper.CreateSite)
+	router.DELETE(options.BaseURL+"/api/v1/sites/:siteID", wrapper.DeleteSite)
 	router.GET(options.BaseURL+"/api/v1/sites/:siteID", wrapper.GetSite)
 	router.PATCH(options.BaseURL+"/api/v1/sites/:siteID", wrapper.UpdateSite)
+	router.GET(options.BaseURL+"/api/v1/sites/:siteID/domains", wrapper.ListSiteDomains)
+	router.POST(options.BaseURL+"/api/v1/sites/:siteID/domains", wrapper.AddSiteDomain)
+	router.DELETE(options.BaseURL+"/api/v1/sites/:siteID/domains/:host", wrapper.RemoveSiteDomain)
 	router.POST(options.BaseURL+"/api/auth/login", wrapper.LoginAdmin)
 	router.POST(options.BaseURL+"/api/auth/logout", wrapper.LogoutAdmin)
 	router.GET(options.BaseURL+"/api/auth/me", wrapper.GetSession)
@@ -603,6 +774,64 @@ func (response CreateSite409JSONResponse) VisitCreateSiteResponse(w http.Respons
 	return err
 }
 
+type DeleteSiteRequestObject struct {
+	SiteID openapi_types.UUID `json:"siteID"`
+}
+
+type DeleteSiteResponseObject interface {
+	VisitDeleteSiteResponse(w http.ResponseWriter) error
+}
+
+type DeleteSite204Response struct {
+}
+
+func (response DeleteSite204Response) VisitDeleteSiteResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteSite401JSONResponse Error
+
+func (response DeleteSite401JSONResponse) VisitDeleteSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSite403JSONResponse Error
+
+func (response DeleteSite403JSONResponse) VisitDeleteSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSite404JSONResponse Error
+
+func (response DeleteSite404JSONResponse) VisitDeleteSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetSiteRequestObject struct {
 	SiteID openapi_types.UUID `json:"siteID"`
 }
@@ -732,6 +961,251 @@ func (response UpdateSite404JSONResponse) VisitUpdateSiteResponse(w http.Respons
 	return err
 }
 
+type ListSiteDomainsRequestObject struct {
+	SiteID openapi_types.UUID `json:"siteID"`
+	Params ListSiteDomainsParams
+}
+
+type ListSiteDomainsResponseObject interface {
+	VisitListSiteDomainsResponse(w http.ResponseWriter) error
+}
+
+type ListSiteDomains200JSONResponse DomainList
+
+func (response ListSiteDomains200JSONResponse) VisitListSiteDomainsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSiteDomains401JSONResponse Error
+
+func (response ListSiteDomains401JSONResponse) VisitListSiteDomainsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSiteDomains403JSONResponse Error
+
+func (response ListSiteDomains403JSONResponse) VisitListSiteDomainsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSiteDomains404JSONResponse Error
+
+func (response ListSiteDomains404JSONResponse) VisitListSiteDomainsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddSiteDomainRequestObject struct {
+	SiteID openapi_types.UUID `json:"siteID"`
+	Body   *AddSiteDomainJSONRequestBody
+}
+
+type AddSiteDomainResponseObject interface {
+	VisitAddSiteDomainResponse(w http.ResponseWriter) error
+}
+
+type AddSiteDomain201JSONResponse Domain
+
+func (response AddSiteDomain201JSONResponse) VisitAddSiteDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddSiteDomain400JSONResponse Error
+
+func (response AddSiteDomain400JSONResponse) VisitAddSiteDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddSiteDomain401JSONResponse Error
+
+func (response AddSiteDomain401JSONResponse) VisitAddSiteDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddSiteDomain403JSONResponse Error
+
+func (response AddSiteDomain403JSONResponse) VisitAddSiteDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddSiteDomain404JSONResponse Error
+
+func (response AddSiteDomain404JSONResponse) VisitAddSiteDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddSiteDomain409JSONResponse Error
+
+func (response AddSiteDomain409JSONResponse) VisitAddSiteDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveSiteDomainRequestObject struct {
+	SiteID openapi_types.UUID `json:"siteID"`
+	Host   string             `json:"host"`
+}
+
+type RemoveSiteDomainResponseObject interface {
+	VisitRemoveSiteDomainResponse(w http.ResponseWriter) error
+}
+
+type RemoveSiteDomain204Response struct {
+}
+
+func (response RemoveSiteDomain204Response) VisitRemoveSiteDomainResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveSiteDomain400JSONResponse Error
+
+func (response RemoveSiteDomain400JSONResponse) VisitRemoveSiteDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveSiteDomain401JSONResponse Error
+
+func (response RemoveSiteDomain401JSONResponse) VisitRemoveSiteDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveSiteDomain403JSONResponse Error
+
+func (response RemoveSiteDomain403JSONResponse) VisitRemoveSiteDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveSiteDomain404JSONResponse Error
+
+func (response RemoveSiteDomain404JSONResponse) VisitRemoveSiteDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveSiteDomain409JSONResponse Error
+
+func (response RemoveSiteDomain409JSONResponse) VisitRemoveSiteDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// LoginAdmin Start an admin session
@@ -749,12 +1223,24 @@ type StrictServerInterface interface {
 	// CreateSite Create a site with its primary domain
 	// (POST /api/v1/sites)
 	CreateSite(ctx context.Context, request CreateSiteRequestObject) (CreateSiteResponseObject, error)
+	// DeleteSite Delete a site
+	// (DELETE /api/v1/sites/{siteID})
+	DeleteSite(ctx context.Context, request DeleteSiteRequestObject) (DeleteSiteResponseObject, error)
 	// GetSite One site
 	// (GET /api/v1/sites/{siteID})
 	GetSite(ctx context.Context, request GetSiteRequestObject) (GetSiteResponseObject, error)
 	// UpdateSite Rename a site
 	// (PATCH /api/v1/sites/{siteID})
 	UpdateSite(ctx context.Context, request UpdateSiteRequestObject) (UpdateSiteResponseObject, error)
+	// ListSiteDomains Domains of a site
+	// (GET /api/v1/sites/{siteID}/domains)
+	ListSiteDomains(ctx context.Context, request ListSiteDomainsRequestObject) (ListSiteDomainsResponseObject, error)
+	// AddSiteDomain Add a domain to a site
+	// (POST /api/v1/sites/{siteID}/domains)
+	AddSiteDomain(ctx context.Context, request AddSiteDomainRequestObject) (AddSiteDomainResponseObject, error)
+	// RemoveSiteDomain Remove a domain from a site
+	// (DELETE /api/v1/sites/{siteID}/domains/{host})
+	RemoveSiteDomain(ctx context.Context, request RemoveSiteDomainRequestObject) (RemoveSiteDomainResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -975,6 +1461,32 @@ func (sh *strictHandler) CreateSite(ctx *gin.Context) {
 	}
 }
 
+// DeleteSite operation middleware
+func (sh *strictHandler) DeleteSite(ctx *gin.Context, siteID openapi_types.UUID) {
+	var request DeleteSiteRequestObject
+
+	request.SiteID = siteID
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.DeleteSite(ctx, request.(DeleteSiteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteSite")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(DeleteSiteResponseObject); ok {
+		if err := validResponse.VisitDeleteSiteResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetSite operation middleware
 func (sh *strictHandler) GetSite(ctx *gin.Context, siteID openapi_types.UUID) {
 	var request GetSiteRequestObject
@@ -1038,6 +1550,104 @@ func (sh *strictHandler) UpdateSite(ctx *gin.Context, siteID openapi_types.UUID)
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(UpdateSiteResponseObject); ok {
 		if err := validResponse.VisitUpdateSiteResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSiteDomains operation middleware
+func (sh *strictHandler) ListSiteDomains(ctx *gin.Context, siteID openapi_types.UUID, params ListSiteDomainsParams) {
+	var request ListSiteDomainsRequestObject
+
+	request.SiteID = siteID
+	request.Params = params
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ListSiteDomains(ctx, request.(ListSiteDomainsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSiteDomains")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListSiteDomainsResponseObject); ok {
+		if err := validResponse.VisitListSiteDomainsResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddSiteDomain operation middleware
+func (sh *strictHandler) AddSiteDomain(ctx *gin.Context, siteID openapi_types.UUID) {
+	var request AddSiteDomainRequestObject
+
+	request.SiteID = siteID
+
+	var body AddSiteDomainJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.AddSiteDomain(ctx, request.(AddSiteDomainRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddSiteDomain")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(AddSiteDomainResponseObject); ok {
+		if err := validResponse.VisitAddSiteDomainResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveSiteDomain operation middleware
+func (sh *strictHandler) RemoveSiteDomain(ctx *gin.Context, siteID openapi_types.UUID, host string) {
+	var request RemoveSiteDomainRequestObject
+
+	request.SiteID = siteID
+	request.Host = host
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.RemoveSiteDomain(ctx, request.(RemoveSiteDomainRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveSiteDomain")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(RemoveSiteDomainResponseObject); ok {
+		if err := validResponse.VisitRemoveSiteDomainResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

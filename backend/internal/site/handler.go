@@ -138,6 +138,155 @@ func (h *Handler) UpdateSite(
 	return oapi.UpdateSite200JSONResponse(toOAPISite(updated)), nil
 }
 
+// DeleteSite removes a site and everything that belongs to it.
+func (h *Handler) DeleteSite(
+	ctx context.Context,
+	request oapi.DeleteSiteRequestObject,
+) (oapi.DeleteSiteResponseObject, error) {
+	principal, ok := httpx.PrincipalFromContext(ctx)
+	if !ok {
+		return oapi.DeleteSite401JSONResponse(apiError("unauthorized", "no session")), nil
+	}
+	if !principal.HasPermission(PermissionManage) {
+		return oapi.DeleteSite403JSONResponse(
+			apiError("forbidden", "the site:manage permission is required"),
+		), nil
+	}
+
+	err := h.svc.Delete(ctx, viewerFor(principal), request.SiteID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return oapi.DeleteSite404JSONResponse(apiError("not_found", "no such site")), nil
+	case err != nil:
+		return nil, fmt.Errorf("deleting site: %w", err)
+	}
+
+	return oapi.DeleteSite204Response{}, nil
+}
+
+// ListSiteDomains returns the domains of a site, oldest first.
+func (h *Handler) ListSiteDomains(
+	ctx context.Context,
+	request oapi.ListSiteDomainsRequestObject,
+) (oapi.ListSiteDomainsResponseObject, error) {
+	principal, ok := httpx.PrincipalFromContext(ctx)
+	if !ok {
+		return oapi.ListSiteDomains401JSONResponse(apiError("unauthorized", "no session")), nil
+	}
+	if !principal.HasPermission(PermissionManage) {
+		return oapi.ListSiteDomains403JSONResponse(
+			apiError("forbidden", "the site:manage permission is required"),
+		), nil
+	}
+
+	limit, offset := 0, 0
+	if request.Params.Limit != nil {
+		limit = *request.Params.Limit
+	}
+	if request.Params.Offset != nil {
+		offset = *request.Params.Offset
+	}
+
+	domains, total, err := h.svc.ListDomains(
+		ctx,
+		viewerFor(principal),
+		request.SiteID,
+		limit,
+		offset,
+	)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return oapi.ListSiteDomains404JSONResponse(apiError("not_found", "no such site")), nil
+	case err != nil:
+		return nil, fmt.Errorf("listing site domains: %w", err)
+	}
+
+	return oapi.ListSiteDomains200JSONResponse(toOAPIDomainList(domains, total)), nil
+}
+
+// AddSiteDomain attaches a host to a site.
+func (h *Handler) AddSiteDomain(
+	ctx context.Context,
+	request oapi.AddSiteDomainRequestObject,
+) (oapi.AddSiteDomainResponseObject, error) {
+	principal, ok := httpx.PrincipalFromContext(ctx)
+	if !ok {
+		return oapi.AddSiteDomain401JSONResponse(apiError("unauthorized", "no session")), nil
+	}
+	if !principal.HasPermission(PermissionManage) {
+		return oapi.AddSiteDomain403JSONResponse(
+			apiError("forbidden", "the site:manage permission is required"),
+		), nil
+	}
+	if request.Body == nil {
+		return oapi.AddSiteDomain400JSONResponse(apiError("invalid_request", "missing body")), nil
+	}
+
+	added, err := h.svc.AddDomain(
+		ctx,
+		viewerFor(principal),
+		request.SiteID,
+		request.Body.Host,
+	)
+	switch {
+	case errors.Is(err, ErrInvalidHost):
+		return oapi.AddSiteDomain400JSONResponse(
+			apiError("invalid_request", "the host is not a valid DNS name"),
+		), nil
+	case errors.Is(err, ErrNotFound):
+		return oapi.AddSiteDomain404JSONResponse(apiError("not_found", "no such site")), nil
+	case errors.Is(err, ErrHostTaken):
+		return oapi.AddSiteDomain409JSONResponse(
+			apiError("host_taken", "this host already belongs to a site"),
+		), nil
+	case err != nil:
+		return nil, fmt.Errorf("adding site domain: %w", err)
+	}
+
+	return oapi.AddSiteDomain201JSONResponse(toOAPIDomain(added)), nil
+}
+
+// RemoveSiteDomain detaches a host from a site.
+func (h *Handler) RemoveSiteDomain(
+	ctx context.Context,
+	request oapi.RemoveSiteDomainRequestObject,
+) (oapi.RemoveSiteDomainResponseObject, error) {
+	principal, ok := httpx.PrincipalFromContext(ctx)
+	if !ok {
+		return oapi.RemoveSiteDomain401JSONResponse(apiError("unauthorized", "no session")), nil
+	}
+	if !principal.HasPermission(PermissionManage) {
+		return oapi.RemoveSiteDomain403JSONResponse(
+			apiError("forbidden", "the site:manage permission is required"),
+		), nil
+	}
+
+	err := h.svc.RemoveDomain(
+		ctx,
+		viewerFor(principal),
+		request.SiteID,
+		request.Host,
+	)
+	switch {
+	case errors.Is(err, ErrInvalidHost):
+		return oapi.RemoveSiteDomain400JSONResponse(
+			apiError("invalid_request", "the host is not a valid DNS name"),
+		), nil
+	case errors.Is(err, ErrLastDomain):
+		return oapi.RemoveSiteDomain409JSONResponse(
+			apiError("last_domain", "a site must keep at least one domain"),
+		), nil
+	case errors.Is(err, ErrDomainNotFound), errors.Is(err, ErrNotFound):
+		return oapi.RemoveSiteDomain404JSONResponse(
+			apiError("not_found", "no such site or domain"),
+		), nil
+	case err != nil:
+		return nil, fmt.Errorf("removing site domain: %w", err)
+	}
+
+	return oapi.RemoveSiteDomain204Response{}, nil
+}
+
 func viewerFor(principal httpx.Principal) Viewer {
 	return Viewer{
 		UserID:    principal.UserID,
@@ -147,6 +296,19 @@ func viewerFor(principal httpx.Principal) Viewer {
 
 func toOAPISite(s Site) oapi.Site {
 	return oapi.Site{Id: s.ID, Name: s.Name, Host: s.Host}
+}
+
+func toOAPIDomain(d Domain) oapi.Domain {
+	return oapi.Domain{Host: d.Host}
+}
+
+func toOAPIDomainList(domains []Domain, total int64) oapi.DomainList {
+	items := make([]oapi.Domain, 0, len(domains))
+	for _, d := range domains {
+		items = append(items, toOAPIDomain(d))
+	}
+
+	return oapi.DomainList{Items: items, Total: int(total)}
 }
 
 func toOAPIList(sites []Site, total int64) oapi.SiteList {

@@ -169,6 +169,191 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+    delete:
+      operationId: deleteSite
+      tags: [sites]
+      summary: Delete a site
+      description: >
+        Requires `site:manage`. Deletes the site and, by cascade, its domains and
+        memberships. Irreversible: content belongs to the site and is gone with
+        it.
+      responses:
+        "204":
+          description: The site is gone.
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `site:manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/domains:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listSiteDomains
+      tags: [sites]
+      summary: Domains of a site
+      description: >
+        Requires `site:manage`. The first one is the primary domain: it is what
+        `Site.host` returns.
+      parameters:
+        - name: limit
+          in: query
+          description: Page size, 1–100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: The domains of the site, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DomainList"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `site:manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: addSiteDomain
+      tags: [sites]
+      summary: Add a domain to a site
+      description: Requires `site:manage`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddDomainRequest"
+      responses:
+        "201":
+          description: The added domain.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Domain"
+        "400":
+          description: Missing or malformed host.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `site:manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The host already belongs to a site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/domains/{host}:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: host
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: removeSiteDomain
+      tags: [sites]
+      summary: Remove a domain from a site
+      description: >
+        Requires `site:manage`. A site keeps at least one domain; removing the
+        last one answers `409 last_domain`.
+      responses:
+        "204":
+          description: The domain is gone.
+        "400":
+          description: Malformed host.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `site:manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or domain.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The domain is the last one of the site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/auth/login:
     post:
       operationId: loginAdmin
@@ -316,6 +501,34 @@ components:
         host:
           type: string
           description: The primary domain the site opens on.
+    Domain:
+      type: object
+      additionalProperties: false
+      required: [host]
+      properties:
+        host:
+          type: string
+    DomainList:
+      type: object
+      additionalProperties: false
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Domain"
+        total:
+          type: integer
+    AddDomainRequest:
+      type: object
+      additionalProperties: false
+      required: [host]
+      properties:
+        host:
+          type: string
+          description: >
+            A DNS name, for example `blog.example.com`. Normalized to lowercase;
+            must be unique across sites.
     SiteList:
       type: object
       additionalProperties: false

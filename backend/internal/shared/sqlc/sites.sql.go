@@ -55,6 +55,17 @@ func (q *Queries) CountMemberSites(ctx context.Context, userID uuid.UUID) (int64
 	return count, err
 }
 
+const countSiteDomains = `-- name: CountSiteDomains :one
+SELECT count(*) FROM site_domains WHERE site_id = $1
+`
+
+func (q *Queries) CountSiteDomains(ctx context.Context, siteID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countSiteDomains, siteID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countSites = `-- name: CountSites :one
 SELECT count(*)
 FROM sites s
@@ -88,6 +99,35 @@ func (q *Queries) CreateSite(ctx context.Context, arg CreateSiteParams) (Site, e
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const deleteSite = `-- name: DeleteSite :execrows
+DELETE FROM sites WHERE id = $1
+`
+
+func (q *Queries) DeleteSite(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteSite, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteSiteDomain = `-- name: DeleteSiteDomain :execrows
+DELETE FROM site_domains WHERE site_id = $1 AND host = $2
+`
+
+type DeleteSiteDomainParams struct {
+	SiteID uuid.UUID `json:"site_id"`
+	Host   string    `json:"host"`
+}
+
+func (q *Queries) DeleteSiteDomain(ctx context.Context, arg DeleteSiteDomainParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteSiteDomain, arg.SiteID, arg.Host)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getSite = `-- name: GetSite :one
@@ -192,6 +232,40 @@ func (q *Queries) ListMemberSites(ctx context.Context, arg ListMemberSitesParams
 	return items, nil
 }
 
+const listSiteDomains = `-- name: ListSiteDomains :many
+SELECT host
+FROM site_domains
+WHERE site_id = $1
+ORDER BY created_at, host
+LIMIT $2 OFFSET $3
+`
+
+type ListSiteDomainsParams struct {
+	SiteID uuid.UUID `json:"site_id"`
+	Limit  int32     `json:"limit"`
+	Offset int32     `json:"offset"`
+}
+
+func (q *Queries) ListSiteDomains(ctx context.Context, arg ListSiteDomainsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listSiteDomains, arg.SiteID, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var host string
+		if err := rows.Scan(&host); err != nil {
+			return nil, err
+		}
+		items = append(items, host)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSites = `-- name: ListSites :many
 SELECT s.id, s.name, d.host
 FROM sites s
@@ -230,6 +304,33 @@ func (q *Queries) ListSites(ctx context.Context, arg ListSitesParams) ([]ListSit
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockSiteDomains = `-- name: LockSiteDomains :many
+SELECT host
+FROM site_domains
+WHERE site_id = $1
+FOR UPDATE
+`
+
+func (q *Queries) LockSiteDomains(ctx context.Context, siteID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, lockSiteDomains, siteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var host string
+		if err := rows.Scan(&host); err != nil {
+			return nil, err
+		}
+		items = append(items, host)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

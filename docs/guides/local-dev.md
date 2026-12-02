@@ -76,6 +76,15 @@ curl -b /tmp/cms.txt -H 'Content-Type: application/json' \
   -d '{"name":"Site A","host":"site-a.localhost"}' \
   https://admin.root-cms.localhost/api/v1/sites       # 201
 curl -b /tmp/cms.txt https://admin.root-cms.localhost/api/v1/sites # the list
+# Domain management: add, list, remove (the oldest domain stays primary).
+curl -b /tmp/cms.txt -H 'Content-Type: application/json' \
+  -d '{"host":"blog.site-a.localhost"}' \
+  https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/domains   # 201
+curl -b /tmp/cms.txt https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/domains
+curl -b /tmp/cms.txt -X DELETE \
+  https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/domains/blog.site-a.localhost  # 204
+# Deleting a site is irreversible and cascades its domains and content:
+# curl -b /tmp/cms.txt -X DELETE https://admin.root-cms.localhost/api/v1/sites/$SITE_ID
 curl -I http://site-a.localhost                        # 308 to https://site-a.localhost/...
 curl -o /dev/null -w '%{http_code}\n' https://admin.root-cms.localhost/api/internal/tls/allow  # 404
 curl https://site-a.localhost/                          # "Site A": host, path, postgres, redis

@@ -90,15 +90,18 @@ domain cannot become a tenant.
 - `sites` is workspace metadata and has no `site_id` of its own: a user with
   `site:manage` sees every site, everyone else only the sites they are a member
   of.
+- A site can be renamed, get extra domains and be deleted. The oldest domain is
+  the primary one (`Site.host`); the last domain cannot be removed. Deletion is
+  hard and cascades to domains, memberships and content — there is no archive,
+  recovery is a database backup.
 - `site_domains` and `memberships` use `FORCE ROW LEVEL SECURITY`. The
   application role sets `app.site_id`, `app.user_id`, `app.host` and
   `app.workspace` per transaction (`internal/shared/database.WithScope`); with
   no setting the policies match nothing. `app.host` is what makes the public
   host lookup possible without a session, and `app.workspace` is set only for
   site managers.
-- The admin panel lists sites and opens one at `/sites/<id>`. The site in the
-  URL is the current site; the switcher in the sidebar is built from the same
-  list.
+- The admin panel lists sites and opens one at `/sites/<id>`, where its name,
+  domains and deletion are managed; all of it requires `site:manage`.
 
 ## Host resolution
 
@@ -124,8 +127,8 @@ Two sources, one Caddyfile; `BUILD_ENV` picks the mode in
 - `admin.<APP_DOMAIN>` is managed automatically, so the admin panel answers
   even while the backend is down.
 - Every other host gets an on-demand certificate, and only after the backend
-  allows it. A site added to `site_domains` needs no Caddyfile change and no
-  restart; a removed site stops renewing and its certificate expires.
+  allows it. A domain added to `site_domains` needs no Caddyfile change and no
+  restart; a removed domain or site stops renewing and its certificate expires.
 - Certificates live in the `caddy_data` volume. In prod it must be persistent:
   a wiped volume means re-issuing everything and hitting ACME rate limits.
   In dev `docker compose down -v` creates a new CA, so the trust script has to

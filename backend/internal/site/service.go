@@ -21,7 +21,11 @@ type Store interface {
 	List(ctx context.Context, viewer Viewer, limit, offset int32) ([]Site, int64, error)
 	Get(ctx context.Context, viewer Viewer, id uuid.UUID) (Site, error)
 	Rename(ctx context.Context, viewer Viewer, id uuid.UUID, name string) (Site, error)
+	Delete(ctx context.Context, viewer Viewer, id uuid.UUID) error
 	FindByHost(ctx context.Context, host string) (Site, error)
+	ListDomains(ctx context.Context, viewer Viewer, id uuid.UUID, limit, offset int32) ([]Domain, int64, error)
+	AddDomain(ctx context.Context, viewer Viewer, id uuid.UUID, host string) (Domain, error)
+	RemoveDomain(ctx context.Context, viewer Viewer, id uuid.UUID, host string) error
 }
 
 // Service is the site domain: validation and the public host lookup.
@@ -90,6 +94,51 @@ func (s *Service) ByHost(ctx context.Context, host string) (Site, error) {
 	}
 
 	return s.store.FindByHost(ctx, host)
+}
+
+// Delete removes a site and, by cascade, its domains and memberships.
+func (s *Service) Delete(ctx context.Context, viewer Viewer, id uuid.UUID) error {
+	return s.store.Delete(ctx, viewer, id)
+}
+
+// ListDomains returns a page of the site's domains, oldest first.
+func (s *Service) ListDomains(
+	ctx context.Context,
+	viewer Viewer,
+	id uuid.UUID,
+	limit, offset int,
+) ([]Domain, int64, error) {
+	return s.store.ListDomains(ctx, viewer, id, pageLimit(limit), pageOffset(offset))
+}
+
+// AddDomain validates the host and attaches it to the site.
+func (s *Service) AddDomain(
+	ctx context.Context,
+	viewer Viewer,
+	id uuid.UUID,
+	host string,
+) (Domain, error) {
+	host, ok := normalizeHost(host)
+	if !ok {
+		return Domain{}, ErrInvalidHost
+	}
+
+	return s.store.AddDomain(ctx, viewer, id, host)
+}
+
+// RemoveDomain detaches a host from the site; the last domain is protected.
+func (s *Service) RemoveDomain(
+	ctx context.Context,
+	viewer Viewer,
+	id uuid.UUID,
+	host string,
+) error {
+	host, ok := normalizeHost(host)
+	if !ok {
+		return ErrInvalidHost
+	}
+
+	return s.store.RemoveDomain(ctx, viewer, id, host)
 }
 
 func normalizeName(name string) (string, error) {

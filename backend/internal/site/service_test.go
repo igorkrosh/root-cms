@@ -17,11 +17,13 @@ type storeCall struct {
 }
 
 type fakeStore struct {
-	calls []storeCall
-	site  Site
-	sites []Site
-	total int64
-	err   error
+	calls   []storeCall
+	site    Site
+	sites   []Site
+	domains []Domain
+	domain  Domain
+	total   int64
+	err     error
 }
 
 func (f *fakeStore) Create(_ context.Context, userID uuid.UUID, name, host string) (Site, error) {
@@ -52,6 +54,46 @@ func (f *fakeStore) Rename(
 func (f *fakeStore) FindByHost(_ context.Context, host string) (Site, error) {
 	f.calls = append(f.calls, storeCall{host: host})
 	return f.site, f.err
+}
+
+func (f *fakeStore) Delete(_ context.Context, viewer Viewer, id uuid.UUID) error {
+	f.calls = append(f.calls, storeCall{viewer: viewer, id: id})
+	return f.err
+}
+
+func (f *fakeStore) ListDomains(
+	_ context.Context,
+	viewer Viewer,
+	id uuid.UUID,
+	limit, offset int32,
+) ([]Domain, int64, error) {
+	f.calls = append(f.calls, storeCall{
+		viewer: viewer,
+		id:     id,
+		limit:  limit,
+		offset: offset,
+	})
+	return f.domains, f.total, f.err
+}
+
+func (f *fakeStore) AddDomain(
+	_ context.Context,
+	viewer Viewer,
+	id uuid.UUID,
+	host string,
+) (Domain, error) {
+	f.calls = append(f.calls, storeCall{viewer: viewer, id: id, host: host})
+	return f.domain, f.err
+}
+
+func (f *fakeStore) RemoveDomain(
+	_ context.Context,
+	viewer Viewer,
+	id uuid.UUID,
+	host string,
+) error {
+	f.calls = append(f.calls, storeCall{viewer: viewer, id: id, host: host})
+	return f.err
 }
 
 func TestServiceCreate(t *testing.T) {
@@ -185,5 +227,104 @@ func TestServiceRenameValidatesName(t *testing.T) {
 	}
 	if len(store.calls) != 0 {
 		t.Error("store must not be called for an invalid name")
+	}
+}
+
+func TestServiceAddDomain(t *testing.T) {
+	tests := []struct {
+		name     string
+		inHost   string
+		wantHost string
+		wantErr  error
+	}{
+		{name: "normalizes", inHost: "Blog.Example.COM.", wantHost: "blog.example.com"},
+		{name: "invalid host", inHost: "not a host", wantErr: ErrInvalidHost},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &fakeStore{domain: Domain{Host: tt.wantHost}}
+			svc := NewService(store)
+
+			_, err := svc.AddDomain(context.Background(), Viewer{}, uuid.New(), tt.inHost)
+			if tt.wantErr != nil {
+				if !errors.Is(err, tt.wantErr) {
+					t.Fatalf("AddDomain() = %v, want %v", err, tt.wantErr)
+				}
+				if len(store.calls) != 0 {
+					t.Error("store must not be called for invalid input")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("AddDomain() error = %v", err)
+			}
+			if len(store.calls) != 1 {
+				t.Fatalf("store calls = %d, want 1", len(store.calls))
+			}
+			if store.calls[0].host != tt.wantHost {
+				t.Errorf("store got host %q, want %q", store.calls[0].host, tt.wantHost)
+			}
+		})
+	}
+}
+
+func TestServiceRemoveDomainNormalizesHost(t *testing.T) {
+	store := &fakeStore{}
+	svc := NewService(store)
+
+	if err := svc.RemoveDomain(context.Background(), Viewer{}, uuid.New(), "BLOG.example.com"); err != nil {
+		t.Fatalf("RemoveDomain() error = %v", err)
+	}
+	if store.calls[0].host != "blog.example.com" {
+		t.Errorf("store got host %q, want %q", store.calls[0].host, "blog.example.com")
+	}
+}
+
+func TestServiceRemoveDomainRejectsInvalidHost(t *testing.T) {
+	store := &fakeStore{}
+	svc := NewService(store)
+
+	if err := svc.RemoveDomain(context.Background(), Viewer{}, uuid.New(), "not a host"); !errors.Is(err, ErrInvalidHost) {
+		t.Fatalf("RemoveDomain() = %v, want ErrInvalidHost", err)
+	}
+	if len(store.calls) != 0 {
+		t.Error("store must not be called for an invalid host")
+	}
+}
+
+func TestServiceListDomainsPagination(t *testing.T) {
+	tests := []struct {
+		name       string
+		limit      int
+		offset     int
+		wantLimit  int32
+		wantOffset int32
+	}{
+		{name: "defaults", limit: 0, offset: 0, wantLimit: 50, wantOffset: 0},
+		{name: "clamps maximum", limit: 500, offset: 0, wantLimit: 100, wantOffset: 0},
+		{name: "negative offset", limit: 10, offset: -1, wantLimit: 10, wantOffset: 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &fakeStore{}
+			svc := NewService(store)
+
+			if _, _, err := svc.ListDomains(
+				context.Background(),
+				Viewer{},
+				uuid.New(),
+				tt.limit,
+				tt.offset,
+			); err != nil {
+				t.Fatalf("ListDomains() error = %v", err)
+			}
+			got := store.calls[0]
+			if got.limit != tt.wantLimit || got.offset != tt.wantOffset {
+				t.Errorf("store got limit=%d offset=%d, want %d %d",
+					got.limit, got.offset, tt.wantLimit, tt.wantOffset)
+			}
+		})
 	}
 }

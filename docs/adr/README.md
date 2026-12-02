@@ -11,9 +11,10 @@ rules, an ADR explains the reasoning behind them.
 | [0001](0001-apache-2-0-license.md) | Apache-2.0 license | accepted |
 | [0002](0002-admin-authentication.md) | Admin authentication: opaque cookie sessions, Argon2id, RBAC | accepted |
 | [0003](0003-multi-site.md) | Multi-site: shared schema, memberships and RLS | accepted |
+| [0004](0004-site-deletion-and-domains.md) | Site deletion and domains: hard delete, primary is the oldest domain | accepted |
 
-Planned, written together with the implementation: `0004` stack, `0005` content
-model, `0006` admin frontend, `0007` agent API.
+Planned, written together with the implementation: `0005` stack, `0006` content
+model, `0007` admin frontend, `0008` agent API.
 
 ## Rules
 

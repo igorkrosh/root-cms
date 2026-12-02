@@ -12,10 +12,11 @@ Status: `cmd/api` runs with embedded goose migrations, sqlc queries and
 generated OpenAPI stubs. Admin authentication works: users, roles,
 permissions, sessions, login/logout/me and the bootstrap of the first admin.
 Sites work: creation with a primary domain, the site list for the session,
-membership, RLS-scoped reads, public host resolution and the on-demand TLS ask
-against `site_domains`. `/healthz` and the placeholder public page are there
-too. The remaining features (pages, media, renderer), river, `cmd/worker` and
-`cmd/mcp` are planned; this file describes their target state.
+membership, RLS-scoped reads, renaming, extra domains, deletion, public host
+resolution and the on-demand TLS ask against `site_domains`. `/healthz` and the
+placeholder public page are there too. The remaining features (pages, media,
+renderer), river, `cmd/worker` and `cmd/mcp` are planned; this file describes
+their target state.
 
 ## Target structure
 
@@ -164,6 +165,13 @@ Rules:
   `app.site_id`, `app.user_id`, `app.host` and `app.workspace` for one
   transaction. The scope is the only way content queries are tenant-filtered;
   there is no "all sites" content query outside platform administration.
+- A site is created with its first domain and the creator's membership. Extra
+  domains are rows in `site_domains`; the oldest one is primary and is what
+  `Site.host` returns. A site keeps at least one domain; removal locks the rows
+  so two removals cannot empty it.
+- Deleting a site is hard: domains, memberships and later content cascade, and
+  there is no archive. Only `site:manage` can rename, delete or manage domains,
+  including listing them.
 - `sites` is workspace metadata and has no `site_id`: it is not site-scoped, and
   access is filtered in the query by membership or `site:manage`.
 - RLS is enabled on every site-scoped table (`pages`, `page_revisions`,
@@ -297,6 +305,8 @@ Docker tag and the `go:generate` directive.
   `testcontainers-go` is the target once the suite grows.
 - Mandatory coverage:
   - tenant isolation — two sites, one query, only own rows;
+  - site management — domain add/remove, the last domain is refused, deleting a
+    site cascades its domains and memberships;
   - rich text sanitization — script, handlers and `javascript:` are stripped;
   - publish/rollback — the public render follows pointers and the cache;
   - props struct ↔ JSON Schema stay in sync;

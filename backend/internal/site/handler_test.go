@@ -164,3 +164,137 @@ func TestUpdateSiteForbidden(t *testing.T) {
 		t.Fatalf("response = %T, want 403", resp)
 	}
 }
+
+func TestDeleteSiteForbidden(t *testing.T) {
+	h := NewHandler(NewService(&fakeStore{}))
+	ctx := httpx.WithPrincipal(context.Background(), httpx.Principal{UserID: uuid.New()})
+
+	resp, err := h.DeleteSite(ctx, oapi.DeleteSiteRequestObject{SiteID: uuid.New()})
+	if err != nil {
+		t.Fatalf("DeleteSite() error = %v", err)
+	}
+	if _, ok := resp.(oapi.DeleteSite403JSONResponse); !ok {
+		t.Fatalf("response = %T, want 403", resp)
+	}
+}
+
+func TestDeleteSiteNotFound(t *testing.T) {
+	h := NewHandler(NewService(&fakeStore{err: ErrNotFound}))
+
+	resp, err := h.DeleteSite(
+		httpx.WithPrincipal(context.Background(), adminPrincipal()),
+		oapi.DeleteSiteRequestObject{SiteID: uuid.New()},
+	)
+	if err != nil {
+		t.Fatalf("DeleteSite() error = %v", err)
+	}
+	if _, ok := resp.(oapi.DeleteSite404JSONResponse); !ok {
+		t.Fatalf("response = %T, want 404", resp)
+	}
+}
+
+func TestDeleteSiteSuccess(t *testing.T) {
+	h := NewHandler(NewService(&fakeStore{}))
+
+	resp, err := h.DeleteSite(
+		httpx.WithPrincipal(context.Background(), adminPrincipal()),
+		oapi.DeleteSiteRequestObject{SiteID: uuid.New()},
+	)
+	if err != nil {
+		t.Fatalf("DeleteSite() error = %v", err)
+	}
+	if _, ok := resp.(oapi.DeleteSite204Response); !ok {
+		t.Fatalf("response = %T, want 204", resp)
+	}
+}
+
+func TestListSiteDomainsForbidden(t *testing.T) {
+	h := NewHandler(NewService(&fakeStore{}))
+	ctx := httpx.WithPrincipal(context.Background(), httpx.Principal{UserID: uuid.New()})
+
+	resp, err := h.ListSiteDomains(ctx, oapi.ListSiteDomainsRequestObject{
+		SiteID: uuid.New(),
+	})
+	if err != nil {
+		t.Fatalf("ListSiteDomains() error = %v", err)
+	}
+	if _, ok := resp.(oapi.ListSiteDomains403JSONResponse); !ok {
+		t.Fatalf("response = %T, want 403", resp)
+	}
+}
+
+func TestAddSiteDomainInvalidHost(t *testing.T) {
+	store := &fakeStore{}
+	h := NewHandler(NewService(store))
+
+	resp, err := h.AddSiteDomain(
+		httpx.WithPrincipal(context.Background(), adminPrincipal()),
+		oapi.AddSiteDomainRequestObject{
+			SiteID: uuid.New(),
+			Body:   &oapi.AddSiteDomainJSONRequestBody{Host: "not a host"},
+		},
+	)
+	if err != nil {
+		t.Fatalf("AddSiteDomain() error = %v", err)
+	}
+	if _, ok := resp.(oapi.AddSiteDomain400JSONResponse); !ok {
+		t.Fatalf("response = %T, want 400", resp)
+	}
+	if len(store.calls) != 0 {
+		t.Error("store must not be called for an invalid host")
+	}
+}
+
+func TestAddSiteDomainHostTaken(t *testing.T) {
+	h := NewHandler(NewService(&fakeStore{err: ErrHostTaken}))
+
+	resp, err := h.AddSiteDomain(
+		httpx.WithPrincipal(context.Background(), adminPrincipal()),
+		oapi.AddSiteDomainRequestObject{
+			SiteID: uuid.New(),
+			Body:   &oapi.AddSiteDomainJSONRequestBody{Host: "blog.example.com"},
+		},
+	)
+	if err != nil {
+		t.Fatalf("AddSiteDomain() error = %v", err)
+	}
+	if _, ok := resp.(oapi.AddSiteDomain409JSONResponse); !ok {
+		t.Fatalf("response = %T, want 409", resp)
+	}
+}
+
+func TestRemoveSiteDomainLastDomain(t *testing.T) {
+	h := NewHandler(NewService(&fakeStore{err: ErrLastDomain}))
+
+	resp, err := h.RemoveSiteDomain(
+		httpx.WithPrincipal(context.Background(), adminPrincipal()),
+		oapi.RemoveSiteDomainRequestObject{
+			SiteID: uuid.New(),
+			Host:   "site-a.localhost",
+		},
+	)
+	if err != nil {
+		t.Fatalf("RemoveSiteDomain() error = %v", err)
+	}
+	if _, ok := resp.(oapi.RemoveSiteDomain409JSONResponse); !ok {
+		t.Fatalf("response = %T, want 409", resp)
+	}
+}
+
+func TestRemoveSiteDomainNotFound(t *testing.T) {
+	h := NewHandler(NewService(&fakeStore{err: ErrDomainNotFound}))
+
+	resp, err := h.RemoveSiteDomain(
+		httpx.WithPrincipal(context.Background(), adminPrincipal()),
+		oapi.RemoveSiteDomainRequestObject{
+			SiteID: uuid.New(),
+			Host:   "blog.example.com",
+		},
+	)
+	if err != nil {
+		t.Fatalf("RemoveSiteDomain() error = %v", err)
+	}
+	if _, ok := resp.(oapi.RemoveSiteDomain404JSONResponse); !ok {
+		t.Fatalf("response = %T, want 404", resp)
+	}
+}

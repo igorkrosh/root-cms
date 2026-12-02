@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -137,11 +138,7 @@ func (r *Repository) List(
 func (r *Repository) Get(ctx context.Context, viewer Viewer, id uuid.UUID) (Site, error) {
 	var found Site
 
-	err := database.WithScope(ctx, r.pool, database.Scope{
-		SiteID:    id,
-		UserID:    viewer.UserID,
-		Workspace: viewer.Workspace,
-	}, func(tx pgx.Tx) error {
+	err := database.WithScope(ctx, r.pool, scopeFor(viewer, id), func(tx pgx.Tx) error {
 		row, err := sqlc.New(tx).GetSite(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
@@ -169,11 +166,7 @@ func (r *Repository) Rename(
 ) (Site, error) {
 	var renamed Site
 
-	err := database.WithScope(ctx, r.pool, database.Scope{
-		SiteID:    id,
-		UserID:    viewer.UserID,
-		Workspace: viewer.Workspace,
-	}, func(tx pgx.Tx) error {
+	err := database.WithScope(ctx, r.pool, scopeFor(viewer, id), func(tx pgx.Tx) error {
 		row, err := sqlc.New(tx).RenameSite(ctx, sqlc.RenameSiteParams{
 			ID:   id,
 			Name: name,
@@ -193,6 +186,144 @@ func (r *Repository) Rename(
 	}
 
 	return renamed, nil
+}
+
+// Delete removes a site; domains and memberships go with it by cascade.
+func (r *Repository) Delete(ctx context.Context, viewer Viewer, id uuid.UUID) error {
+	return database.WithScope(ctx, r.pool, scopeFor(viewer, id), func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+
+		if err := ensureSite(ctx, q, id); err != nil {
+			return err
+		}
+
+		affected, err := q.DeleteSite(ctx, id)
+		if err != nil {
+			return fmt.Errorf("deleting site: %w", err)
+		}
+		if affected == 0 {
+			return ErrNotFound
+		}
+
+		return nil
+	})
+}
+
+// ListDomains returns a page of the site's domains and the total count.
+func (r *Repository) ListDomains(
+	ctx context.Context,
+	viewer Viewer,
+	id uuid.UUID,
+	limit, offset int32,
+) ([]Domain, int64, error) {
+	domains := []Domain{}
+	var total int64
+
+	err := database.WithScope(ctx, r.pool, scopeFor(viewer, id), func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+
+		if err := ensureSite(ctx, q, id); err != nil {
+			return err
+		}
+
+		hosts, err := q.ListSiteDomains(ctx, sqlc.ListSiteDomainsParams{
+			SiteID: id,
+			Limit:  limit,
+			Offset: offset,
+		})
+		if err != nil {
+			return fmt.Errorf("listing domains: %w", err)
+		}
+		for _, host := range hosts {
+			domains = append(domains, Domain{Host: host})
+		}
+
+		total, err = q.CountSiteDomains(ctx, id)
+		if err != nil {
+			return fmt.Errorf("counting domains: %w", err)
+		}
+
+		return nil
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+
+	return domains, total, nil
+}
+
+// AddDomain attaches a host to the site.
+func (r *Repository) AddDomain(
+	ctx context.Context,
+	viewer Viewer,
+	id uuid.UUID,
+	host string,
+) (Domain, error) {
+	err := database.WithScope(ctx, r.pool, scopeFor(viewer, id), func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+
+		if err := ensureSite(ctx, q, id); err != nil {
+			return err
+		}
+
+		if err := q.AddSiteDomain(ctx, sqlc.AddSiteDomainParams{
+			SiteID: id,
+			Host:   host,
+		}); err != nil {
+			return fmt.Errorf("adding domain: %w", err)
+		}
+
+		return nil
+	})
+	if err != nil {
+		if isUniqueViolation(err) {
+			return Domain{}, ErrHostTaken
+		}
+		return Domain{}, err
+	}
+
+	return Domain{Host: host}, nil
+}
+
+// RemoveDomain detaches a host from the site. The domain rows are locked so two
+// removals cannot leave a site without a domain.
+func (r *Repository) RemoveDomain(
+	ctx context.Context,
+	viewer Viewer,
+	id uuid.UUID,
+	host string,
+) error {
+	return database.WithScope(ctx, r.pool, scopeFor(viewer, id), func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+
+		if err := ensureSite(ctx, q, id); err != nil {
+			return err
+		}
+
+		hosts, err := q.LockSiteDomains(ctx, id)
+		if err != nil {
+			return fmt.Errorf("locking domains: %w", err)
+		}
+		if !slices.Contains(hosts, host) {
+			return ErrDomainNotFound
+		}
+		if len(hosts) <= 1 {
+			return ErrLastDomain
+		}
+
+		affected, err := q.DeleteSiteDomain(ctx, sqlc.DeleteSiteDomainParams{
+			SiteID: id,
+			Host:   host,
+		})
+		if err != nil {
+			return fmt.Errorf("deleting domain: %w", err)
+		}
+		if affected == 0 {
+			return ErrDomainNotFound
+		}
+
+		return nil
+	})
 }
 
 // FindByHost resolves the site that owns the host. It is also the public host
@@ -217,6 +348,27 @@ func (r *Repository) FindByHost(ctx context.Context, host string) (Site, error) 
 	}
 
 	return found, nil
+}
+
+func scopeFor(viewer Viewer, id uuid.UUID) database.Scope {
+	return database.Scope{
+		SiteID:    id,
+		UserID:    viewer.UserID,
+		Workspace: viewer.Workspace,
+	}
+}
+
+// ensureSite applies the same visibility rule as Get without reading the row.
+func ensureSite(ctx context.Context, q *sqlc.Queries, id uuid.UUID) error {
+	_, err := q.GetSite(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("checking site: %w", err)
+	}
+
+	return nil
 }
 
 func isUniqueViolation(err error) bool {

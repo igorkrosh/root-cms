@@ -5,6 +5,28 @@ RETURNING id, name, created_at, updated_at;
 -- name: AddSiteDomain :exec
 INSERT INTO site_domains (site_id, host) VALUES ($1, $2);
 
+-- name: DeleteSiteDomain :execrows
+DELETE FROM site_domains WHERE site_id = $1 AND host = $2;
+
+-- name: ListSiteDomains :many
+SELECT host
+FROM site_domains
+WHERE site_id = $1
+ORDER BY created_at, host
+LIMIT $2 OFFSET $3;
+
+-- name: CountSiteDomains :one
+SELECT count(*) FROM site_domains WHERE site_id = $1;
+
+-- name: LockSiteDomains :many
+SELECT host
+FROM site_domains
+WHERE site_id = $1
+FOR UPDATE;
+
+-- name: DeleteSite :execrows
+DELETE FROM sites WHERE id = $1;
+
 -- name: AddMembership :exec
 INSERT INTO memberships (site_id, user_id) VALUES ($1, $2)
 ON CONFLICT DO NOTHING;
