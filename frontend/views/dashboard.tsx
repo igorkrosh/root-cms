@@ -6,7 +6,7 @@ export default function Dashboard() {
       <Card.Header>
         <Card.Title>Dashboard</Card.Title>
         <Card.Description>
-          The admin panel is under construction. Sites and pages are next.
+          The admin panel is under construction. Pages are next.
         </Card.Description>
       </Card.Header>
     </Card>

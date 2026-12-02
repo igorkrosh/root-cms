@@ -1,9 +1,10 @@
 "use client";
 
-import Link from "next/link";import { usePathname } from "next/navigation";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
 
 import { isActivePath, SITE_NAV_ITEMS, SETTINGS_ITEM, WORKSPACE_NAV_ITEMS, type NavItem } from "./nav";
-import { SiteSwitcher } from "./SiteSwitcher";
 import { UserMenu } from "./UserMenu";
 
 function NavList({
@@ -60,12 +61,16 @@ function NavList({
 }
 
 /** The sidebar body; also rendered inside the mobile drawer. */
-export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+export function SidebarContent({
+  onNavigate,
+  switcher,
+}: {
+  onNavigate?: () => void;
+  switcher?: ReactNode;
+}) {
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface">
-      <div className="p-2">
-        <SiteSwitcher />
-      </div>
+      <div className="p-2">{switcher}</div>
 
       <nav aria-label="Admin" className="flex-1 overflow-y-auto px-2 pb-3">
         <p className="px-3 pb-3 pt-3 text-xs font-medium text-muted">
@@ -84,10 +89,10 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 /** The desktop sidebar; on narrow screens it moves into a drawer. */
-export function Sidebar() {
+export function Sidebar({ switcher }: { switcher?: ReactNode }) {
   return (
     <aside className="sticky top-0 hidden h-dvh w-[300px] shrink-0 border-r border-border md:block">
-      <SidebarContent />
+      <SidebarContent switcher={switcher} />
     </aside>
   );
 }

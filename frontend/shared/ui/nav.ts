@@ -29,7 +29,7 @@ export const SITE_NAV_ITEMS: NavItem[] = [
 
 /** Workspace-wide navigation, independent of the current site. */
 export const WORKSPACE_NAV_ITEMS: NavItem[] = [
-  { label: "Sites", href: "/sites", icon: Globe, soon: true },
+  { label: "Sites", href: "/sites", icon: Globe },
   { label: "Users", href: "/users", icon: Users, soon: true },
 ];
 

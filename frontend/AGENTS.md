@@ -14,10 +14,11 @@ session is the httpOnly `cms_session` cookie, and the panel redirects to
 `/login` without it. The admin shell has a sidebar: site switcher, navigation,
 settings and the user menu with profile, theme and sign out, in a drawer on
 narrow screens. The content column has a sticky header with breadcrumbs.
-`/profile` is a placeholder. Everything else below — sites, pages, media,
-tokens, users — is still the target state. The admin is a pure API client: it
-holds no business logic that the API does not expose (see the invariants in the
-root `AGENTS.md`).
+Sites work against the real API: the list, the create modal and the site page at
+`/sites/<id>`; the sidebar switcher reads the same list. `/profile` is a
+placeholder, and pages, media, tokens and users are still the target state. The
+admin is a pure API client: it holds no business logic that the API does not
+expose (see the invariants in the root `AGENTS.md`).
 
 ## Target structure
 
@@ -169,14 +170,20 @@ repository pins TypeScript 6.0.3.
   page does not exist yet carry `soon` and render as disabled with a "Soon"
   label instead of a link; remove the flag when the route lands.
 - The current site comes from the URL (`/sites/[siteID]/...`). It is not hidden
-  state: links stay shareable and the site is visible in the address bar. Until
-  the sites API exists, the switcher at the top of the sidebar shows a fixed
-  placeholder and lists one disabled entry.
+  state: links stay shareable and the site is visible in the address bar. The
+  site switcher at the top of the sidebar lists the sites the API returns and
+  navigates to `/sites/<id>`; it lives in `features/site` and is passed into
+  `shared/ui/Sidebar` as a node, so `shared` never imports a feature.
 - The user menu in the footer holds the avatar (first letter of the email), the
   email, the role label, a profile link, the light/dark/system toggle and sign
   out.
 - Items carrying a `permission` are rendered only when the session has it. The
-  site switcher lists only sites where the user is a member.
+  site switcher and the sites list show what the API already filtered: a site
+  manager sees every site, everyone else only their memberships.
+- The site page at `/sites/[siteID]` is gated by its layout: an unknown or
+  inaccessible site (the API answers `404`) shows "Site not found" and makes no
+  further requests. Pages, patterns, media and tokens will hang off this route;
+  until then their sidebar items keep `soon`.
 - Active item by `usePathname` through `isActivePath` (the root matches only
   itself). On narrow screens the sidebar moves into a left `Drawer`; the drawer
   closes on navigation.

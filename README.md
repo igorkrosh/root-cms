@@ -17,10 +17,10 @@ driven by agents as much as by people.
 
 ## Repository layout
 
-- `backend/` — Go API skeleton (`cmd/api`): health, on-demand TLS check,
-  placeholder page.
-- `frontend/` — admin panel on React/Next.js + HeroUI (login and session gate;
-  content screens planned).
+- `backend/` — Go API (`cmd/api`): health, admin auth, sites and public host
+  resolution, on-demand TLS check, placeholder page.
+- `frontend/` — admin panel on React/Next.js + HeroUI (login, session gate,
+  sites; content screens planned).
 - `infrastructure/` — Caddy, Postgres, Redis, helper scripts.
 - `docs/` — architecture, local setup, ADRs (content model and agent guide
   planned).
@@ -30,16 +30,16 @@ driven by agents as much as by people.
 ## Status
 
 The infrastructure skeleton runs: `docker compose up -d` starts Caddy, Postgres,
-Redis, a backend stub and the admin placeholder. Caddy routes
-`admin.<APP_DOMAIN>` to the admin panel and every other host to the backend,
-with TLS from its internal CA in dev and ACME in prod. Postgres keeps data in a
-volume and separates the schema owner from the backend's role, so tenant
-isolation is enforceable from the first
-migration. Redis is a bounded, non-persistent cache. The API answers health and
-the on-demand TLS check, authenticates the admin panel and renders a placeholder
-page for public hosts; only users with `admin:access` can sign in. The rest of
-the API and the content screens are next. The design is recorded as decisions in
-the `AGENTS.md` files, which the implementation must follow.
+Redis, the backend and the admin panel. Caddy routes `admin.<APP_DOMAIN>` to the
+admin panel and every other host to the backend, with TLS from its internal CA
+in dev and ACME in prod. Postgres keeps data in a volume and separates the
+schema owner from the backend's role, so tenant isolation is enforceable from the
+first migration; RLS is on the site-scoped tables. Redis is a bounded,
+non-persistent cache. The API answers health and the on-demand TLS check,
+authenticates the admin panel, creates sites with their primary domain and
+resolves public hosts to them. The content model and the content screens are
+next. The design is recorded as decisions in the `AGENTS.md` files and
+`docs/adr/`, which the implementation must follow.
 
 ## Documentation
 
