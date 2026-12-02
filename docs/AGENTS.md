@@ -35,13 +35,12 @@ commands and OpenAPI keys are English.
 ## ADR seeds
 
 Decided: `0001` — Apache-2.0 license (see `adr/0001-apache-2-0-license.md`);
-`0002` — admin authentication.
+`0002` — admin authentication; `0003` — multi-site, memberships and RLS.
 
 Planned, written together with the implementation:
 
-- `0003` — stack: Gin, pgx, sqlc, goose, templ, river, Redis; why not an ORM.
-- `0004` — content model: typed blocks, compile-time components, no runtime
+- `0004` — stack: Gin, pgx, sqlc, goose, templ, river, Redis; why not an ORM.
+- `0005` — content model: typed blocks, compile-time components, no runtime
   templates.
-- `0005` — multi-site: shared database, RLS, host resolution, custom domains.
 - `0006` — admin frontend: Next.js App Router, HeroUI v3, schema-driven editor.
 - `0007` — agent API: OpenAPI as source of truth, MCP adapter, scopes and audit.

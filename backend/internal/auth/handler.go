@@ -17,8 +17,6 @@ func NewHandler(svc *Service) *Handler {
 	return &Handler{svc: svc}
 }
 
-var _ oapi.StrictServerInterface = (*Handler)(nil)
-
 // LoginAdmin verifies credentials and sets the session cookie.
 func (h *Handler) LoginAdmin(
 	ctx context.Context,

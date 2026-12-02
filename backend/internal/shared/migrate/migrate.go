@@ -19,7 +19,7 @@ func Run(ctx context.Context, dsn string) error {
 	if err != nil {
 		return fmt.Errorf("opening migration connection: %w", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	goose.SetBaseFS(db.Migrations)
 	if err := goose.SetDialect("postgres"); err != nil {

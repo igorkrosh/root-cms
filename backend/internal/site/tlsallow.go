@@ -1,66 +1,52 @@
-// Package site owns sites and their domains.
 package site
 
 import (
+	"context"
 	"crypto/subtle"
 	"errors"
-	"strings"
+	"fmt"
 )
 
 // Errors returned by TLSPermission.Allow.
 var (
-	ErrBadSecret   = errors.New("wrong internal secret")
-	ErrInvalidHost = errors.New("invalid host")
-	ErrDenied      = errors.New("host not allowed")
+	ErrBadSecret = errors.New("wrong internal secret")
+	ErrDenied    = errors.New("host not allowed")
 )
+
+// HostChecker answers whether a host belongs to a site.
+type HostChecker interface {
+	ByHost(ctx context.Context, host string) (Site, error)
+}
 
 // TLSPermission answers Caddy's on-demand TLS ask endpoint.
 type TLSPermission struct {
-	secret  string
-	devOpen bool
+	secret string
+	hosts  HostChecker
 }
 
-// NewTLSPermission builds the permission check for the given build environment.
-func NewTLSPermission(secret, buildEnv string) TLSPermission {
-	return TLSPermission{secret: secret, devOpen: buildEnv == "dev"}
+// NewTLSPermission builds the permission check on top of the site lookup.
+func NewTLSPermission(secret string, hosts HostChecker) TLSPermission {
+	return TLSPermission{secret: secret, hosts: hosts}
 }
 
-// Allow reports whether a certificate may be issued for domain.
-//
-// shortcut: dev allows any syntactically valid host, because certificates come
-// from Caddy's internal CA and are not publicly trusted; prod denies every host
-// until the site_domains lookup exists. Upgrade when the site schema lands.
-func (p TLSPermission) Allow(secret, domain string) error {
+// Allow reports whether a certificate may be issued for domain. Only hosts that
+// exist in site_domains are allowed; a failed lookup fails closed.
+func (p TLSPermission) Allow(ctx context.Context, secret, domain string) error {
 	if subtle.ConstantTimeCompare([]byte(secret), []byte(p.secret)) != 1 {
 		return ErrBadSecret
 	}
-	if _, ok := normalizeHost(domain); !ok {
+
+	host, ok := normalizeHost(domain)
+	if !ok {
 		return ErrInvalidHost
 	}
-	if !p.devOpen {
-		return ErrDenied
-	}
-	return nil
-}
 
-// normalizeHost accepts lowercase DNS names only; SNI may carry a trailing dot
-// or mixed case, anything else is rejected.
-func normalizeHost(host string) (string, bool) {
-	host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
-	if host == "" || len(host) > 253 {
-		return "", false
-	}
-	for _, label := range strings.Split(host, ".") {
-		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
-			return "", false
+	if _, err := p.hosts.ByHost(ctx, host); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return ErrDenied
 		}
-		for _, r := range label {
-			switch {
-			case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '-':
-			default:
-				return "", false
-			}
-		}
+		return fmt.Errorf("checking site host: %w", err)
 	}
-	return host, true
+
+	return nil
 }

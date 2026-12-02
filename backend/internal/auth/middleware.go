@@ -6,6 +6,8 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+
+	"root-cms/internal/shared/httpx"
 )
 
 type contextKey int
@@ -33,6 +35,10 @@ func (s *Service) Middleware() gin.HandlerFunc {
 			switch {
 			case err == nil:
 				ctx = context.WithValue(ctx, sessionKey, session)
+				ctx = httpx.WithPrincipal(ctx, httpx.Principal{
+					UserID:      session.User.ID,
+					Permissions: session.Permissions,
+				})
 			case errors.Is(err, ErrUnauthorized):
 			default:
 				c.AbortWithStatusJSON(

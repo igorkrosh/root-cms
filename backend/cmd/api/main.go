@@ -24,6 +24,7 @@ import (
 	"root-cms/internal/shared/config"
 	"root-cms/internal/shared/database"
 	"root-cms/internal/shared/migrate"
+	"root-cms/internal/shared/oapi"
 	"root-cms/internal/site"
 	"root-cms/internal/user"
 )
@@ -64,7 +65,7 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	defer cacheClient.Close()
+	defer func() { _ = cacheClient.Close() }()
 
 	authService, err := auth.NewService(
 		user.NewRepository(pool),
@@ -84,7 +85,14 @@ func run(logger *slog.Logger) error {
 		logger.Info("bootstrapped the first admin", "email", cfg.AdminEmail)
 	}
 
-	router := newRouter(cfg, logger, pool, cacheClient, authService)
+	siteService := site.NewService(site.NewRepository(pool))
+
+	router := newRouter(cfg, logger, dependencies{
+		database: pool,
+		cache:    cacheClient,
+		auth:     authService,
+		sites:    siteService,
+	})
 
 	srv := &http.Server{
 		Addr:              ":" + strconv.Itoa(cfg.APIPort),
@@ -115,13 +123,29 @@ func run(logger *slog.Logger) error {
 	return nil
 }
 
-func newRouter(
-	cfg config.Config,
-	logger *slog.Logger,
-	db render.Pinger,
-	redis render.Pinger,
-	authService *auth.Service,
-) *gin.Engine {
+// dependencies are the wired features, passed to the router from run.
+type dependencies struct {
+	database render.Pinger
+	cache    render.Pinger
+	auth     *auth.Service
+	sites    *site.Service
+}
+
+// authAPI and siteAPI exist so the generated contract can be composed from
+// feature handlers without both embedding a field named Handler.
+type authAPI struct{ *auth.Handler }
+type siteAPI struct{ *site.Handler }
+
+type apiHandler struct {
+	authAPI
+	siteAPI
+}
+
+var _ oapi.StrictServerInterface = apiHandler{}
+
+// newRouter wires every route. Features never register themselves: the
+// generated contract is mounted once, under the session middleware.
+func newRouter(cfg config.Config, logger *slog.Logger, deps dependencies) *gin.Engine {
 	if cfg.BuildEnv == "prod" {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -141,32 +165,63 @@ func newRouter(
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
 
-	tlsPermission := site.NewTLSPermission(cfg.InternalAPISecret, cfg.BuildEnv)
+	tlsPermission := site.NewTLSPermission(cfg.InternalAPISecret, deps.sites)
 	router.GET("/api/internal/tls/allow", func(c *gin.Context) {
 		domain := c.Query("domain")
-		err := tlsPermission.Allow(c.Query("secret"), domain)
-		logger.Info("tls permission", "host", domain, "allowed", err == nil)
+		err := tlsPermission.Allow(c.Request.Context(), c.Query("secret"), domain)
 
 		switch {
 		case err == nil:
+			logger.Info("tls permission", "host", domain, "allowed", true)
 			c.String(http.StatusOK, "ok")
 		case errors.Is(err, site.ErrInvalidHost):
 			c.String(http.StatusBadRequest, "invalid domain")
 		default:
+			logger.Info("tls permission", "host", domain, "allowed", false, "error", err)
 			c.String(http.StatusForbidden, "denied")
 		}
 	})
 
-	auth.Register(router, authService, logger)
+	strict := oapi.NewStrictHandlerWithOptions(
+		apiHandler{
+			authAPI: authAPI{Handler: auth.NewHandler(deps.auth)},
+			siteAPI: siteAPI{Handler: site.NewHandler(deps.sites)},
+		},
+		nil,
+		oapi.StrictGinServerOptions{
+			RequestErrorHandlerFunc: func(c *gin.Context, err error) {
+				c.AbortWithStatusJSON(http.StatusBadRequest, oapi.Error{
+					Code:    "invalid_request",
+					Message: err.Error(),
+				})
+			},
+			HandlerErrorFunc: func(c *gin.Context, err error) {
+				logger.Error("api request failed", "error", err, "path", c.Request.URL.Path)
+				c.AbortWithStatusJSON(http.StatusInternalServerError, oapi.Error{
+					Code:    "internal",
+					Message: "internal error",
+				})
+			},
+			ResponseErrorHandlerFunc: func(c *gin.Context, err error) {
+				logger.Error("api response failed", "error", err, "path", c.Request.URL.Path)
+				c.AbortWithStatusJSON(http.StatusInternalServerError, oapi.Error{
+					Code:    "internal",
+					Message: "internal error",
+				})
+			},
+		},
+	)
 
-	page := render.Placeholder{Database: db, Cache: redis}
+	// The session middleware runs for every API route; handlers decide what a
+	// missing session or permission means.
+	oapi.RegisterHandlers(router.Group("", deps.auth.Middleware()), strict)
+
+	page := render.Placeholder{Database: deps.database, Cache: deps.cache, Sites: deps.sites}
 	router.NoRoute(func(c *gin.Context) {
 		if strings.HasPrefix(c.Request.URL.Path, "/api/") {
 			c.JSON(http.StatusNotFound, gin.H{"code": "not_found", "message": "no such endpoint"})
 			return
 		}
-		// Gin marks unmatched requests as 404; the public page is a valid response.
-		c.Status(http.StatusOK)
 		page.ServeHTTP(c.Writer, c.Request)
 	})
 

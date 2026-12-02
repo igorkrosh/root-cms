@@ -7,8 +7,9 @@ Environment for Root CMS: Caddy, Postgres, Redis, helper scripts.
 
 Status: Caddy, Postgres, Redis and their scripts are implemented, and the
 compose skeleton runs: Caddy, Postgres, Redis, a backend with admin
-authentication and the admin panel behind its login. The worker and the
-remaining scripts are planned. The rest of this file describes the target state.
+authentication, sites and host resolution, and the admin panel with its site
+list. The worker and the remaining scripts are planned. The rest of this file
+describes the target state.
 
 ## Target structure
 
@@ -38,7 +39,8 @@ remaining scripts are planned. The rest of this file describes the target state.
   `site_domains`. The endpoint is on the internal network only and requires a
   shared secret from env; without it Caddy could be used to issue certificates
   for arbitrary domains. A failed ask fails closed: no backend, no new
-  certificate.
+  certificate. Dev and prod use the same rule — no `site_domains` row, no
+  certificate; dev differs only in the issuer.
 - Dev uses Caddy's internal CA (`local_certs`). `caddy/scripts/trust-caddy-ca.sh`
   (and `.ps1`) installs it on the host, `scripts/map-local-domain.sh` maps dev hosts
   to `127.0.0.1` (`APP_DOMAIN`, `admin.APP_DOMAIN` and extra hosts from

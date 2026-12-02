@@ -11,9 +11,11 @@ API: REST/JSON, contract in `api/openapi.yaml`. Module: `root-cms`.
 Status: `cmd/api` runs with embedded goose migrations, sqlc queries and
 generated OpenAPI stubs. Admin authentication works: users, roles,
 permissions, sessions, login/logout/me and the bootstrap of the first admin.
-`/healthz`, the on-demand TLS ask endpoint and a placeholder public page are
-there too. The remaining features (sites, pages, media, renderer), river,
-`cmd/worker` and `cmd/mcp` are planned; this file describes their target state.
+Sites work: creation with a primary domain, the site list for the session,
+membership, RLS-scoped reads, public host resolution and the on-demand TLS ask
+against `site_domains`. `/healthz` and the placeholder public page are there
+too. The remaining features (pages, media, renderer), river, `cmd/worker` and
+`cmd/mcp` are planned; this file describes their target state.
 
 ## Target structure
 
@@ -70,7 +72,9 @@ backend/
 commands.
 
 Inside a feature: `model.go` (domain), `service.go` (logic, no HTTP),
-`repository.go` (over sqlc), `handler.go` and `routes.go` (Gin), tests alongside.
+`repository.go` (over sqlc), `handler.go` (the generated contract). Route
+registration is one generated mount in `cmd/api`; features do not register
+themselves, so the session middleware and error handling stay in one place.
 
 ## Feature boundaries
 
@@ -148,22 +152,28 @@ Rules:
 
 ## Multi-site and tenancy
 
-- Host resolution middleware normalizes the `Host` header (lowercase, strip
-  port, punycode), looks it up in `site_domains.host`, and puts the site in the
-  request context. Unknown host → 404.
+- Host resolution normalizes the `Host` header (lowercase, port stripped,
+  trailing dot removed), looks it up in `site_domains.host`, and puts the site in
+  the request context. Unknown host → 404. The lookup runs with only `app.host`
+  set, so RLS exposes exactly the requested domain row.
 - On-demand TLS: Caddy asks `GET /api/internal/tls/allow?secret=…&domain=…`
-  (`site.TLSPermission`). In dev every syntactically valid host is allowed,
-  because certificates come from Caddy's internal CA and are not publicly
-  trusted; in prod every host is denied until the `site_domains` lookup exists.
-  The decision is marked `shortcut:` and upgraded with the schema.
-- Every repository function takes `siteID` as its first argument. There is no
-  "all sites" content query outside platform administration.
+  (`site.TLSPermission`). A host that belongs to no site is denied and the
+  handshake fails, in dev and prod alike; a failed lookup also denies. The admin
+  host is managed by Caddy directly and never goes through the ask.
+- Every repository call runs inside `database.WithScope`, which sets
+  `app.site_id`, `app.user_id`, `app.host` and `app.workspace` for one
+  transaction. The scope is the only way content queries are tenant-filtered;
+  there is no "all sites" content query outside platform administration.
+- `sites` is workspace metadata and has no `site_id`: it is not site-scoped, and
+  access is filtered in the query by membership or `site:manage`.
 - RLS is enabled on every site-scoped table (`pages`, `page_revisions`,
   `patterns`, `media`, `site_domains`, `memberships`, `api_tokens`,
   `audit_log`). Policies compare `site_id` with
   `current_setting('app.site_id', true)::uuid`; when the setting is missing the
-  policy matches nothing. `internal/shared/database` sets it per transaction and
-  resets the connection on release.
+  policy matches nothing. `site_domains` also allows the requested `app.host`
+  (public resolution and TLS) and `app.workspace=on` (site managers);
+  `memberships` also allows `app.user_id`. `internal/shared/database` sets the
+  settings per transaction and never needs to reset a connection.
 - Platform tables (`users`, `sessions`, `roles`, `permissions`) are not
   site-scoped.
 - Cache keys are prefixed `site:{id}:`; uploads live under
@@ -277,8 +287,14 @@ Docker tag and the `go:generate` directive.
 ## Testing
 
 - Unit tests: standard `testing` + `testify` (`require`/`assert`).
-- Integration tests: `testcontainers-go` with real Postgres and Redis, under the
-  `integration` tag.
+- Integration tests: `//go:build integration`, against the compose Postgres as
+  the application role. They read `TEST_DATABASE_DSN` and skip when it is unset;
+  the schema must already be migrated. Run them from a `golang:1.27.4-alpine`
+  container on the compose network, for example:
+  `docker run --rm --network root-cms_internal -v "$PWD":/src -w /src -e
+  TEST_DATABASE_DSN="postgres://$DATABASE_APP_USER:$DATABASE_APP_PASSWORD@db:5432/$DATABASE_NAME?sslmode=disable"
+  golang:1.27.4-alpine go test -tags integration ./...`.
+  `testcontainers-go` is the target once the suite grows.
 - Mandatory coverage:
   - tenant isolation — two sites, one query, only own rows;
   - rich text sanitization — script, handlers and `javascript:` are stripped;

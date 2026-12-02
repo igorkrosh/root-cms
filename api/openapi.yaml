@@ -9,8 +9,166 @@ info:
 tags:
   - name: auth
     description: Admin sessions. The session is an httpOnly cookie `cms_session`.
+  - name: sites
+    description: >
+      Sites and their primary domain. A site is the tenancy boundary: every piece
+      of content belongs to one site.
 
 paths:
+  /api/v1/sites:
+    get:
+      operationId: listSites
+      tags: [sites]
+      summary: Sites available to the session
+      description: >
+        A user with `site:manage` sees every site; everyone else sees only the
+        sites they are a member of.
+      parameters:
+        - name: limit
+          in: query
+          description: Page size, 1–100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: The sites visible to the session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SiteList"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: createSite
+      tags: [sites]
+      summary: Create a site with its primary domain
+      description: >
+        Requires `site:manage`. Creates the site, its primary domain and the
+        creator's membership in one transaction.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSiteRequest"
+      responses:
+        "201":
+          description: The created site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "400":
+          description: Missing or malformed name or host.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `site:manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The host already belongs to a site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getSite
+      tags: [sites]
+      summary: One site
+      description: Answers only for a site the session can access.
+      responses:
+        "200":
+          description: The site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or the session cannot access it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    patch:
+      operationId: updateSite
+      tags: [sites]
+      summary: Rename a site
+      description: Requires `site:manage`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSiteRequest"
+      responses:
+        "200":
+          description: The updated site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "400":
+          description: Missing or malformed name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `site:manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/auth/login:
     post:
       operationId: loginAdmin
@@ -145,6 +303,53 @@ components:
           type: array
           items:
             type: string
+    Site:
+      type: object
+      additionalProperties: false
+      required: [id, name, host]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        host:
+          type: string
+          description: The primary domain the site opens on.
+    SiteList:
+      type: object
+      additionalProperties: false
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Site"
+        total:
+          type: integer
+    CreateSiteRequest:
+      type: object
+      additionalProperties: false
+      required: [name, host]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        host:
+          type: string
+          description: >
+            The primary domain, for example `site-a.localhost`. Normalized to
+            lowercase; must be a valid DNS name and unique across sites.
+    UpdateSiteRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
     Error:
       type: object
       additionalProperties: false

@@ -10,6 +10,12 @@ import (
 	"github.com/google/uuid"
 )
 
+type Membership struct {
+	SiteID    uuid.UUID `json:"site_id"`
+	UserID    uuid.UUID `json:"user_id"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type Permission struct {
 	ID   uuid.UUID `json:"id"`
 	Name string    `json:"name"`
@@ -34,6 +40,19 @@ type Session struct {
 	CreatedAt time.Time `json:"created_at"`
 	Ip        string    `json:"ip"`
 	UserAgent string    `json:"user_agent"`
+}
+
+type Site struct {
+	ID        uuid.UUID `json:"id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type SiteDomain struct {
+	Host      string    `json:"host"`
+	SiteID    uuid.UUID `json:"site_id"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type User struct {

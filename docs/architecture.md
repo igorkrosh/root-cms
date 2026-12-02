@@ -5,18 +5,19 @@ Postgres as the source of truth. The content model and the agent guide are
 planned (`content-model.md`, `agents.md`); decisions and their reasoning live in
 [adr/](adr/).
 
-Status: Caddy, Postgres, Redis, admin authentication and the admin panel run;
-the content API is still a stub (`cmd/api`). Everything else marked "planned"
-appears with the implementation.
+Status: Caddy, Postgres, Redis, admin authentication, sites and public host
+resolution run; the admin panel has its login and site list. The content API is
+still a stub (`cmd/api`). Everything else marked "planned" appears with the
+implementation.
 
 ## Containers
 
 | Container | Role | Status |
 |---|---|---|
 | `caddy` | The only exposed entry point: TLS and host routing | implemented |
-| `backend` | `cmd/api` — REST API and public renderer; `cmd/mcp` is built from the same image | stub, auth |
+| `backend` | `cmd/api` — REST API, host resolution and public stub; `cmd/mcp` is built from the same image | stub, auth, sites |
 | `worker` | `cmd/worker` — background jobs (river, Postgres) | planned |
-| `frontend` | Admin panel (Next.js) | auth + placeholder |
+| `frontend` | Admin panel (Next.js) | auth + sites |
 | `db` | Postgres 18, the source of truth | implemented |
 | `redis` | Rendered pages, rate limits, invalidation | implemented |
 
@@ -46,10 +47,11 @@ client ──► caddy :80/:443
 - The HTTP→HTTPS redirect is explicit (`auto_https disable_redirects`), because
   Caddy's automatic redirect loses a non-standard `HTTPS_PORT`. It is `308` so
   that a method is never downgraded to `GET`.
-- Until rendering exists the backend answers every public path with a
-  placeholder page (host, path, Postgres and Redis status). Unknown `/api`
-  paths return `404` with `{"code": "not_found", "message": "..."}`; `/healthz`
-  stays dependency-free liveness.
+- Until rendering exists the backend resolves the host against `site_domains`
+  and answers a known host with a placeholder page (site name, path, Postgres
+  and Redis status). An unknown host is `404` before any site data is loaded.
+  Unknown `/api` paths return `404` with `{"code": "not_found", "message":
+  "..."}`; `/healthz` stays dependency-free liveness.
 
 ## Admin authentication
 
@@ -77,11 +79,34 @@ changing the variables later has no effect. The schema is applied at startup by
 the embedded goose migrations, which connect as the schema owner; the runtime
 pool uses the application role.
 
-## Host resolution (planned)
+## Sites and tenancy
 
-The backend normalizes `Host` (lowercase, port stripped, punycode), looks it up
-in `site_domains` and puts the site in the request context. An unknown host is
-`404` from the resolver, before any site data is loaded.
+A site is created explicitly through `POST /api/v1/sites` with a name and a
+primary domain; the creator must hold `site:manage`. The site, the
+`site_domains` row and the creator's `memberships` row are written in one
+transaction. Sites are never derived from the `Host` header, so an unknown
+domain cannot become a tenant.
+
+- `sites` is workspace metadata and has no `site_id` of its own: a user with
+  `site:manage` sees every site, everyone else only the sites they are a member
+  of.
+- `site_domains` and `memberships` use `FORCE ROW LEVEL SECURITY`. The
+  application role sets `app.site_id`, `app.user_id`, `app.host` and
+  `app.workspace` per transaction (`internal/shared/database.WithScope`); with
+  no setting the policies match nothing. `app.host` is what makes the public
+  host lookup possible without a session, and `app.workspace` is set only for
+  site managers.
+- The admin panel lists sites and opens one at `/sites/<id>`. The site in the
+  URL is the current site; the switcher in the sidebar is built from the same
+  list.
+
+## Host resolution
+
+The backend normalizes `Host` (lowercase, port stripped, trailing dot removed),
+looks it up in `site_domains` and puts the site in the request context. An
+unknown host is `404` from the resolver, before any site data is loaded. The
+lookup runs with only `app.host` set, so the RLS policy exposes the requested
+domain row and nothing else.
 
 ## TLS
 
@@ -124,9 +149,10 @@ network — Caddy's public routes answer `/api/internal/*` with `404`. Without t
 secret Caddy could be used to issue certificates for arbitrary domains. A failed
 ask fails closed: no backend, no new certificate.
 
-The stub's policy: dev allows every valid host (internal CA, not publicly
-trusted), prod denies every host. The real check — the host must exist in
-`site_domains` — lands with the site schema.
+The ask checks `site_domains` in both modes: a host that belongs to no site is
+denied and the handshake fails. Dev and prod differ only in the certificate
+issuer, not in which hosts are allowed. A removed domain stops renewing and its
+certificate expires.
 
 ## Database
 
@@ -150,8 +176,11 @@ the app role without another grant.
 RLS belongs to the backend's migrations: `ENABLE` and `FORCE ROW LEVEL
 SECURITY` on every site-scoped table, policies comparing `site_id` with
 `current_setting('app.site_id', true)`; with no setting the policies match
-nothing. A superuser connection skips all of this silently, so the runtime pool
-must never use `DATABASE_USER` — that would be an incident, not a bug.
+nothing. `site_domains` and `memberships` also compare `app.host`,
+`app.user_id` and `app.workspace`, which the backend sets per transaction
+(`internal/shared/database.WithScope`). A superuser connection skips all of
+this silently, so the runtime pool must never use `DATABASE_USER` — that would
+be an incident, not a bug.
 
 Backups go through compose (`infrastructure/db/scripts/backup.sh`, `restore.sh`) and
 land in `infrastructure/db/backups/`, which is gitignored. A restore drops

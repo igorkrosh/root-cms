@@ -2,9 +2,9 @@
 
 Runs the compose environment on a development machine: `caddy`, `db`, `redis`,
 the backend and the admin panel. The panel asks for a login; the first admin
-comes from `.env`. The content screens of the panel appear with their
-implementation; until then `/` renders a dashboard placeholder and public hosts
-render the stub page.
+comes from `.env`. Sites are created at `/sites` in the panel; a public host
+renders its site's stub page, and a host that belongs to no site is `404` and
+gets no certificate.
 
 ## Prerequisites
 
@@ -70,10 +70,15 @@ curl https://admin.root-cms.localhost/login            # login page
 curl -c /tmp/cms.txt -H 'Content-Type: application/json' \
   -d '{"email":"<ADMIN_EMAIL>","password":"<ADMIN_PASSWORD>"}' \
   https://admin.root-cms.localhost/api/auth/login      # 200 + cms_session cookie
-curl -b /tmp/cms.txt https://admin.root-cms.localhost/api/auth/me  # {"user":…,"permissions":["admin:access"]}
+curl -b /tmp/cms.txt https://admin.root-cms.localhost/api/auth/me  # user + permissions
+# Create a site; its host is what the public page resolves to.
+curl -b /tmp/cms.txt -H 'Content-Type: application/json' \
+  -d '{"name":"Site A","host":"site-a.localhost"}' \
+  https://admin.root-cms.localhost/api/v1/sites       # 201
+curl -b /tmp/cms.txt https://admin.root-cms.localhost/api/v1/sites # the list
 curl -I http://site-a.localhost                        # 308 to https://site-a.localhost/...
 curl -o /dev/null -w '%{http_code}\n' https://admin.root-cms.localhost/api/internal/tls/allow  # 404
-curl https://site-a.localhost/                          # stub page: Host, path, postgres, redis
+curl https://site-a.localhost/                          # "Site A": host, path, postgres, redis
 curl https://site-a.localhost/api/v1/nope              # 404 {"code":"not_found",...}
 docker compose exec redis redis-cli ping               # PONG
 docker compose exec db pg_isready -U root_cms -d root_cms
@@ -84,9 +89,12 @@ The public page proves the whole chain: DNS → Caddy → on-demand certificate
 issued by the internal CA, so a browser needs the CA trusted.
 
 `admin.<APP_DOMAIN>` answers `/healthz` from Caddy itself; its `/` is the admin
-panel behind the login cookie. Public hosts are served by the backend stub.
-Their certificate is issued on demand after the backend allows the host: in dev
-any valid host is allowed, in prod none is until `site_domains` exists.
+panel behind the login cookie. Public hosts are served by the backend stub once
+a site owns the host. Caddy asks the backend before issuing a certificate, and
+only hosts in `site_domains` are allowed — in dev and prod alike. A site created
+through the API works without a Caddy restart; a host that belongs to no site
+fails the TLS handshake and never reaches the backend. Dev certificates come
+from the internal CA, so a browser needs that CA trusted.
 
 ## Database
 
