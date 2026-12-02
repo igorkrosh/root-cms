@@ -17,11 +17,11 @@ Monorepo: backend, admin frontend, infrastructure, documentation.
 ## Status
 
 Status: the compose environment runs; the backend implements admin
-authentication, sites with a primary domain and public host resolution, plus a
-stub public page. The admin panel has its login and the site list. This file and
-the per-container `AGENTS.md` files record the decisions the implementation must
-follow. Each container file keeps its own `Status` section up to date once
-something runs.
+authentication, sites with primary and extra domains, site deletion and public
+host resolution, plus a stub public page. The admin panel has its login, the
+site list and site settings. This file and the per-container `AGENTS.md` files
+record the decisions the implementation must follow. Each container file keeps
+its own `Status` section up to date once something runs.
 
 ## Invariants
 

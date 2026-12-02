@@ -15,10 +15,11 @@ session is the httpOnly `cms_session` cookie, and the panel redirects to
 settings and the user menu with profile, theme and sign out, in a drawer on
 narrow screens. The content column has a sticky header with breadcrumbs.
 Sites work against the real API: the list, the create modal and the site page at
-`/sites/<id>`; the sidebar switcher reads the same list. `/profile` is a
-placeholder, and pages, media, tokens and users are still the target state. The
-admin is a pure API client: it holds no business logic that the API does not
-expose (see the invariants in the root `AGENTS.md`).
+`/sites/<id>`, where the name, domains and deletion are managed; the sidebar
+switcher reads the same list. `/profile` is a placeholder, and pages, media,
+tokens and users are still the target state. The admin is a pure API client: it
+holds no business logic that the API does not expose (see the invariants in the
+root `AGENTS.md`).
 
 ## Target structure
 
@@ -182,8 +183,11 @@ repository pins TypeScript 6.0.3.
   manager sees every site, everyone else only their memberships.
 - The site page at `/sites/[siteID]` is gated by its layout: an unknown or
   inaccessible site (the API answers `404`) shows "Site not found" and makes no
-  further requests. Pages, patterns, media and tokens will hang off this route;
-  until then their sidebar items keep `soon`.
+  further requests. The page edits the name, manages the domain list and
+  deletes the site; every control requires `site:manage` and is hidden without
+  it. Deleting asks to type the site name and is irreversible. Pages, patterns,
+  media and tokens will hang off this route; until then their sidebar items keep
+  `soon`.
 - Active item by `usePathname` through `isActivePath` (the root matches only
   itself). On narrow screens the sidebar moves into a left `Drawer`; the drawer
   closes on navigation.

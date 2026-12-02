@@ -44,7 +44,11 @@ export interface paths {
         get: operations["getSite"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a site
+         * @description Requires `site:manage`. Deletes the site and, by cascade, its domains and memberships. Irreversible: content belongs to the site and is gone with it.
+         */
+        delete: operations["deleteSite"];
         options?: never;
         head?: never;
         /**
@@ -52,6 +56,55 @@ export interface paths {
          * @description Requires `site:manage`.
          */
         patch: operations["updateSite"];
+        trace?: never;
+    };
+    "/api/v1/sites/{siteID}/domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Domains of a site
+         * @description Requires `site:manage`. The first one is the primary domain: it is what `Site.host` returns.
+         */
+        get: operations["listSiteDomains"];
+        put?: never;
+        /**
+         * Add a domain to a site
+         * @description Requires `site:manage`.
+         */
+        post: operations["addSiteDomain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{siteID}/domains/{host}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                host: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a domain from a site
+         * @description Requires `site:manage`. A site keeps at least one domain; removing the last one answers `409 last_domain`.
+         */
+        delete: operations["removeSiteDomain"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/auth/login": {
@@ -137,6 +190,17 @@ export interface components {
             id: string;
             name: string;
             /** @description The primary domain the site opens on. */
+            host: string;
+        };
+        Domain: {
+            host: string;
+        };
+        DomainList: {
+            items: components["schemas"]["Domain"][];
+            total: number;
+        };
+        AddDomainRequest: {
+            /** @description A DNS name, for example `blog.example.com`. Normalized to lowercase; must be unique across sites. */
             host: string;
         };
         SiteList: {
@@ -298,6 +362,53 @@ export interface operations {
             };
         };
     };
+    deleteSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The site is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The session lacks `site:manage`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     updateSite: {
         parameters: {
             query?: never;
@@ -351,6 +462,196 @@ export interface operations {
             };
             /** @description No such site. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listSiteDomains: {
+        parameters: {
+            query?: {
+                /** @description Page size, 1–100. */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                siteID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The domains of the site, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainList"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The session lacks `site:manage`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    addSiteDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddDomainRequest"];
+            };
+        };
+        responses: {
+            /** @description The added domain. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Domain"];
+                };
+            };
+            /** @description Missing or malformed host. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The session lacks `site:manage`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The host already belongs to a site. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    removeSiteDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                host: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The domain is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Malformed host. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The session lacks `site:manage`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site or domain. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The domain is the last one of the site. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
