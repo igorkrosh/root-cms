@@ -1,10 +1,10 @@
 "use client";
 
-import { Button, Drawer, useOverlayState } from "@heroui/react";
-import { Menu } from "lucide-react";
+import { Drawer, useOverlayState } from "@heroui/react";
 import type { ReactNode } from "react";
 
 import { SessionGate } from "@/features/auth";
+import { PageHeader } from "@/shared/ui/PageHeader";
 import { Sidebar, SidebarContent } from "@/shared/ui/Sidebar";
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
@@ -15,17 +15,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       <div className="flex min-h-dvh bg-background">
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex items-center gap-3 border-b border-border px-4 py-3 md:hidden">
-            <Button
-              aria-label="Open menu"
-              onPress={menu.open}
-              size="sm"
-              variant="secondary"
-            >
-              <Menu aria-hidden className="size-5" />
-            </Button>
-            <span className="font-semibold tracking-tight">Root CMS</span>
-          </header>
+          <PageHeader onOpenMenu={menu.open} />
           <main className="mx-auto w-full max-w-5xl flex-1 p-6">{children}</main>
         </div>
 

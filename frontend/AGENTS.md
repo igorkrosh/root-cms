@@ -13,10 +13,11 @@ against the real auth API: only users with `admin:access` can sign in, the
 session is the httpOnly `cms_session` cookie, and the panel redirects to
 `/login` without it. The admin shell has a sidebar: site switcher, navigation,
 settings and the user menu with profile, theme and sign out, in a drawer on
-narrow screens. `/profile` is a placeholder. Everything else below — sites,
-pages, media, tokens, users — is still the target state. The admin is a pure API
-client: it holds no business logic that the API does not expose (see the
-invariants in the root `AGENTS.md`).
+narrow screens. The content column has a sticky header with breadcrumbs.
+`/profile` is a placeholder. Everything else below — sites, pages, media,
+tokens, users — is still the target state. The admin is a pure API client: it
+holds no business logic that the API does not expose (see the invariants in the
+root `AGENTS.md`).
 
 ## Target structure
 
@@ -179,6 +180,10 @@ repository pins TypeScript 6.0.3.
 - Active item by `usePathname` through `isActivePath` (the root matches only
   itself). On narrow screens the sidebar moves into a left `Drawer`; the drawer
   closes on navigation.
+- The content header is `shared/ui/PageHeader`: a sticky bar with the mobile
+  menu button and breadcrumbs. `breadcrumbsFor` in `shared/ui/breadcrumbs.ts`
+  derives them from the pathname; special labels live in `ROUTE_LABELS`,
+  unknown segments are humanized, and every crumb but the last is a link.
 
 ## Themes
 
