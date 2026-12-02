@@ -4,6 +4,8 @@ const appDomain = process.env.APP_DOMAIN ?? "root-cms.localhost";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // The dev tools badge sits on top of the sidebar footer.
+  devIndicators: false,
   // In dev the browser reaches the server through Caddy on the admin host,
   // otherwise Next blocks cross-origin /_next/hmr and Fast Refresh breaks.
   allowedDevOrigins: [appDomain, `admin.${appDomain}`],

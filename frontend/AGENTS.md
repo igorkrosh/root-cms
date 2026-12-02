@@ -11,10 +11,12 @@ Zustand. Feature-first structure.
 Status: the login page, the session gate, `proxy.ts` and the API client work
 against the real auth API: only users with `admin:access` can sign in, the
 session is the httpOnly `cms_session` cookie, and the panel redirects to
-`/login` without it. Everything else below — sites, pages, media, tokens,
-users — is still the target state. The admin is a pure API client: it holds no
-business logic that the API does not expose (see the invariants in the root
-`AGENTS.md`).
+`/login` without it. The admin shell has a sidebar: site switcher, navigation,
+settings and the user menu with profile, theme and sign out, in a drawer on
+narrow screens. `/profile` is a placeholder. Everything else below — sites,
+pages, media, tokens, users — is still the target state. The admin is a pure API
+client: it holds no business logic that the API does not expose (see the
+invariants in the root `AGENTS.md`).
 
 ## Target structure
 
@@ -35,6 +37,7 @@ frontend/
 │   └── (admin)/
 │       ├── layout.tsx          # → layouts/admin (sidebar, site switcher)
 │       ├── page.tsx            # → views/dashboard
+│       ├── profile/page.tsx    # → views/profile (placeholder)
 │       ├── sites/page.tsx      # → views/sites (sites, domains, membership)
 │       ├── sites/[siteID]/
 │       │   ├── layout.tsx      # site context + permission gate
@@ -160,15 +163,22 @@ repository pins TypeScript 6.0.3.
 
 ## Navigation and site context
 
-- The sidebar is `shared/ui/Sidebar`, driven by `NAV_ITEMS`. Site-scoped items
-  appear only when a site is selected: Pages, Patterns, Media, Tokens, Settings.
-  Global items: Sites, Users.
+- The sidebar is `shared/ui/Sidebar`, driven by `SITE_NAV_ITEMS`,
+  `WORKSPACE_NAV_ITEMS` and `SETTINGS_ITEM` in `shared/ui/nav.ts`. Items whose
+  page does not exist yet carry `soon` and render as disabled with a "Soon"
+  label instead of a link; remove the flag when the route lands.
 - The current site comes from the URL (`/sites/[siteID]/...`). It is not hidden
-  state: links stay shareable and the site is visible in the address bar.
+  state: links stay shareable and the site is visible in the address bar. Until
+  the sites API exists, the switcher at the top of the sidebar shows a fixed
+  placeholder and lists one disabled entry.
+- The user menu in the footer holds the avatar (first letter of the email), the
+  email, the role label, a profile link, the light/dark/system toggle and sign
+  out.
 - Items carrying a `permission` are rendered only when the session has it. The
   site switcher lists only sites where the user is a member.
-- Active item by `usePathname`; the user menu at the bottom holds email, role,
-  profile, theme toggle and logout.
+- Active item by `usePathname` through `isActivePath` (the root matches only
+  itself). On narrow screens the sidebar moves into a left `Drawer`; the drawer
+  closes on navigation.
 
 ## Themes
 
