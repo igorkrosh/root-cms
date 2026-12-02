@@ -14,9 +14,10 @@ rules, an ADR explains the reasoning behind them.
 | [0004](0004-site-deletion-and-domains.md) | Site deletion and domains: hard delete, primary is the oldest domain | accepted |
 | [0005](0005-backend-stack.md) | Backend stack: Go, Gin, pgx, sqlc, goose, templ, river, Redis | accepted |
 | [0006](0006-admin-frontend.md) | Admin frontend: Next.js App Router, HeroUI v3, TanStack Query | accepted |
+| [0007](0007-content-model.md) | Content model: typed blocks, immutable revisions, explicit publishing | accepted |
 
-Planned, written together with the implementation: content model, agent API.
-Numbers are assigned when the ADR is written, so these two have none yet.
+Planned, written together with the implementation: agent API.
+The number is assigned when the ADR is written, so it has none yet.
 
 ## Rules
 

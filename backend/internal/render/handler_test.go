@@ -9,12 +9,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"root-cms/internal/page"
 	"root-cms/internal/site"
 )
-
-type fakePinger struct{ err error }
-
-func (f fakePinger) Ping(context.Context) error { return f.err }
 
 type fakeSites struct {
 	site site.Site
@@ -25,15 +22,73 @@ func (f fakeSites) ByHost(context.Context, string) (site.Site, error) {
 	return f.site, f.err
 }
 
-func TestPlaceholderReportsSiteStatus(t *testing.T) {
-	h := Placeholder{
-		Database: fakePinger{},
-		Cache:    fakePinger{err: errors.New("redis is down")},
+type fakePages struct {
+	published page.PublishedPage
+	err       error
+}
+
+func (f fakePages) PublishedByPath(context.Context, uuid.UUID, string) (page.PublishedPage, error) {
+	return f.published, f.err
+}
+
+func publishedPage(blocks []page.Block) page.PublishedPage {
+	return page.PublishedPage{
+		PageID: uuid.New(),
+		SiteID: uuid.New(),
+		Path:   "/about",
+		Revision: page.Revision{
+			Title:  "About us",
+			SEO:    page.SEO{Description: "What we do"},
+			Blocks: blocks,
+		},
+	}
+}
+
+func TestRendersPublishedBlocks(t *testing.T) {
+	h := Handler{
 		Sites: fakeSites{site: site.Site{
 			ID:   uuid.New(),
 			Name: "Site A",
 			Host: "site-a.localhost",
 		}},
+		Pages: fakePages{published: publishedPage([]page.Block{
+			{ID: "1", Type: "hero", Props: map[string]any{"heading": "Hello", "align": "center"}},
+			{ID: "2", Type: "rich_text", Props: map[string]any{"html": "<p>Body</p>"}},
+		})},
+	}
+
+	req := httptest.NewRequest("GET", "/about", nil)
+	req.Host = "site-a.localhost"
+	req.Header.Set("X-Forwarded-Proto", "https")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != 200 {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<title>About us · Site A</title>`,
+		`<meta name="description" content="What we do">`,
+		`<link rel="canonical" href="https://site-a.localhost/about">`,
+		`<h1 class="hero__heading">Hello</h1>`,
+		`<div class="rich-text"><p>Body</p></div>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body does not contain %q", want)
+		}
+	}
+}
+
+func TestSanitizesRichTextOnRender(t *testing.T) {
+	h := Handler{
+		Sites: fakeSites{site: site.Site{ID: uuid.New(), Name: "Site A", Host: "site-a.localhost"}},
+		Pages: fakePages{published: publishedPage([]page.Block{
+			{ID: "1", Type: "rich_text", Props: map[string]any{
+				"html": `<p onclick="alert(1)">ok</p><script>alert(1)</script>`,
+			}},
+		})},
 	}
 
 	req := httptest.NewRequest("GET", "/about", nil)
@@ -42,28 +97,16 @@ func TestPlaceholderReportsSiteStatus(t *testing.T) {
 	h.ServeHTTP(rec, req)
 
 	body := rec.Body.String()
-	if rec.Code != 200 {
-		t.Fatalf("status = %d, want 200", rec.Code)
+	if strings.Contains(body, "<script>") || strings.Contains(body, "onclick") {
+		t.Fatalf("unsafe markup reached the page: %q", body)
 	}
-	for _, want := range []string{
-		"Site A",
-		"host: site-a.localhost",
-		"path: /about",
-		"postgres: ok",
-		"redis: down",
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("body does not contain %q", want)
-		}
+	if !strings.Contains(body, "<p>ok</p>") {
+		t.Errorf("safe markup is missing: %q", body)
 	}
 }
 
-func TestPlaceholderUnknownHostIsNotFound(t *testing.T) {
-	h := Placeholder{
-		Database: fakePinger{},
-		Cache:    fakePinger{},
-		Sites:    fakeSites{err: site.ErrNotFound},
-	}
+func TestUnknownHostIsNotFound(t *testing.T) {
+	h := Handler{Sites: fakeSites{err: site.ErrNotFound}, Pages: fakePages{}}
 
 	req := httptest.NewRequest("GET", "/", nil)
 	req.Host = "unknown.localhost"
@@ -75,11 +118,26 @@ func TestPlaceholderUnknownHostIsNotFound(t *testing.T) {
 	}
 }
 
-func TestPlaceholderLookupFailureIsUnavailable(t *testing.T) {
-	h := Placeholder{
-		Database: fakePinger{},
-		Cache:    fakePinger{},
-		Sites:    fakeSites{err: errors.New("postgres is down")},
+func TestUnpublishedPageIsNotFound(t *testing.T) {
+	h := Handler{
+		Sites: fakeSites{site: site.Site{ID: uuid.New(), Name: "Site A", Host: "site-a.localhost"}},
+		Pages: fakePages{err: page.ErrNotFound},
+	}
+
+	req := httptest.NewRequest("GET", "/about", nil)
+	req.Host = "site-a.localhost"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != 404 {
+		t.Fatalf("status = %d, want 404", rec.Code)
+	}
+}
+
+func TestPageLookupFailureIsUnavailable(t *testing.T) {
+	h := Handler{
+		Sites: fakeSites{site: site.Site{ID: uuid.New(), Name: "Site A", Host: "site-a.localhost"}},
+		Pages: fakePages{err: errors.New("postgres is down")},
 	}
 
 	req := httptest.NewRequest("GET", "/", nil)
@@ -92,27 +150,44 @@ func TestPlaceholderLookupFailureIsUnavailable(t *testing.T) {
 	}
 }
 
-func TestPlaceholderEscapesSiteName(t *testing.T) {
-	h := Placeholder{
-		Database: fakePinger{},
-		Cache:    fakePinger{},
+func TestEscapesSiteName(t *testing.T) {
+	h := Handler{
 		Sites: fakeSites{site: site.Site{
 			ID:   uuid.New(),
 			Name: `<script>alert(1)</script>`,
 			Host: "site-a.localhost",
 		}},
+		Pages: fakePages{published: publishedPage(nil)},
 	}
 
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequest("GET", "/about", nil)
 	req.Host = "site-a.localhost"
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
 	body := rec.Body.String()
-	if strings.Contains(body, "<script>") {
+	if strings.Contains(body, "<script>alert(1)</script>") {
 		t.Fatal("site name reached the page unescaped")
 	}
 	if !strings.Contains(body, "&lt;script&gt;") {
 		t.Errorf("escaped site name missing from the page: %q", body)
+	}
+}
+
+func TestServesThemeStylesheet(t *testing.T) {
+	h := Handler{}
+
+	req := httptest.NewRequest("GET", "/assets/theme.css", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != 200 {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if got := rec.Header().Get("Content-Type"); !strings.HasPrefix(got, "text/css") {
+		t.Errorf("content type = %q, want text/css", got)
+	}
+	if !strings.Contains(rec.Body.String(), ".hero") {
+		t.Error("stylesheet body does not look like the theme")
 	}
 }

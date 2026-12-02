@@ -1,25 +1,26 @@
 # Architecture
 
 How Root CMS is put together: one entry point, one Go binary with three roles,
-Postgres as the source of truth. The content model and the agent guide are
-planned (`content-model.md`, `agents.md`); decisions and their reasoning live in
-[adr/](adr/).
+Postgres as the source of truth. The content model is in
+[content-model.md](content-model.md), the agent guide (`agents.md`) is planned;
+decisions and their reasoning live in [adr/](adr/).
 
 Status: Caddy, Postgres, Redis, admin authentication, sites and public host
-resolution run; the admin panel has its login and site list. The content API is
-still a stub (`cmd/api`). Everything else marked "planned" appears with the
-implementation.
+resolution run. Pages work end to end: the admin edits typed blocks, every save
+is an immutable revision, publishing moves a pointer and the public renderer
+serves the published revision at the page path. The agent API, media, patterns
+and the worker are still planned and marked as such.
 
 ## Containers
 
 | Container | Role | Status |
 |---|---|---|
 | `caddy` | The only exposed entry point: TLS and host routing | implemented |
-| `backend` | `cmd/api` — REST API, host resolution and public stub; `cmd/mcp` is built from the same image | stub, auth, sites |
+| `backend` | `cmd/api` — REST API, host resolution, pages and public renderer; `cmd/mcp` is built from the same image | auth, sites, pages, renderer |
 | `worker` | `cmd/worker` — background jobs (river, Postgres) | planned |
-| `frontend` | Admin panel (Next.js) | auth + sites |
+| `frontend` | Admin panel (Next.js) | auth, sites, pages |
 | `db` | Postgres 18, the source of truth | implemented |
-| `redis` | Rendered pages, rate limits, invalidation | implemented |
+| `redis` | Rate limits now; rendered pages and invalidation planned | implemented |
 
 `backend`, `worker` and `mcp` share one image and differ only by command.
 Only `caddy` publishes ports; every other service lives on the `internal`
@@ -47,11 +48,13 @@ client ──► caddy :80/:443
 - The HTTP→HTTPS redirect is explicit (`auto_https disable_redirects`), because
   Caddy's automatic redirect loses a non-standard `HTTPS_PORT`. It is `308` so
   that a method is never downgraded to `GET`.
-- Until rendering exists the backend resolves the host against `site_domains`
-  and answers a known host with a placeholder page (site name, path, Postgres
-  and Redis status). An unknown host is `404` before any site data is loaded.
-  Unknown `/api` paths return `404` with `{"code": "not_found", "message":
-  "..."}`; `/healthz` stays dependency-free liveness.
+- The backend resolves the host against `site_domains`, then the path against
+  the site's published pages. A known host with no published page is `404`; an
+  unknown host is `404` before any content is loaded. Unknown `/api` paths
+  return `404` with `{"code": "not_found", "message": "..."}`; `/healthz` stays
+  dependency-free liveness.
+- `/assets/theme.css` is served by the same public handler from the embedded
+  built-in theme; it is not a page and not a per-site setting.
 
 ## Admin authentication
 
@@ -101,7 +104,9 @@ domain cannot become a tenant.
   host lookup possible without a session, and `app.workspace` is set only for
   site managers.
 - The admin panel lists sites and opens one at `/sites/<id>`, where its name,
-  domains and deletion are managed; all of it requires `site:manage`.
+  domains and deletion are managed; all of it requires `site:manage`. Pages hang
+  off the same route at `/sites/<id>/pages`, gated by membership and
+  `content:write` / `content:publish` for the actions that need them.
 
 ## Host resolution
 
@@ -110,6 +115,27 @@ looks it up in `site_domains` and puts the site in the request context. An
 unknown host is `404` from the resolver, before any site data is loaded. The
 lookup runs with only `app.host` set, so the RLS policy exposes the requested
 domain row and nothing else.
+
+## Pages and rendering
+
+A page is a site-scoped row with a path and two pointers; the content lives in
+immutable revisions (`page_revisions`). Saving inserts a revision and moves the
+draft pointer; publishing and rollback move the published pointer. The full model
+is in [content-model.md](content-model.md) and [ADR 0007](adr/0007-content-model.md).
+
+- The admin calls the page API: list, create, save a revision, publish, roll back
+  and manage the path. Blocks are validated against the JSON Schema derived from
+  the component's Go props struct; every problem is returned with a JSON Pointer.
+- Components live in `backend/theme/` as Go + `templ` and are listed explicitly
+  in `theme/registry.go`. There is no template or script editing through the API.
+- Rich text is sanitized on write and again before rendering; `templ.Raw` is used
+  only there.
+- The public renderer reads the published revision only. It renders the blocks
+  through the theme registry inside `theme/layouts`, sets the title, meta
+  description and canonical URL, and returns `404` for a path without a published
+  revision.
+- Draft preview through signed links and rendered-page caching are not
+  implemented yet. Both will reuse the same renderer.
 
 ## TLS
 
@@ -177,13 +203,13 @@ sequences and functions, so tables created later by migrations are reachable by
 the app role without another grant.
 
 RLS belongs to the backend's migrations: `ENABLE` and `FORCE ROW LEVEL
-SECURITY` on every site-scoped table, policies comparing `site_id` with
-`current_setting('app.site_id', true)`; with no setting the policies match
-nothing. `site_domains` and `memberships` also compare `app.host`,
-`app.user_id` and `app.workspace`, which the backend sets per transaction
-(`internal/shared/database.WithScope`). A superuser connection skips all of
-this silently, so the runtime pool must never use `DATABASE_USER` — that would
-be an incident, not a bug.
+SECURITY` on every site-scoped table (`pages` and `page_revisions` included),
+policies comparing `site_id` with `current_setting('app.site_id', true)`; with no
+setting the policies match nothing. `site_domains` and `memberships` also compare
+`app.host`, `app.user_id` and `app.workspace`, which the backend sets per
+transaction (`internal/shared/database.WithScope`). A superuser connection skips
+all of this silently, so the runtime pool must never use `DATABASE_USER` — that
+would be an incident, not a bug.
 
 Backups go through compose (`infrastructure/db/scripts/backup.sh`, `restore.sh`) and
 land in `infrastructure/db/backups/`, which is gitignored. A restore drops
@@ -193,13 +219,17 @@ run again on the next start.
 
 ## Cache
 
-Redis holds rendered pages, per-site and per-token rate-limit counters and
-cache-invalidation signals. It is a cache, never a source of truth: losing it
+Redis holds per-site and per-token rate-limit counters today, and rendered pages
+and cache-invalidation signals when page caching lands. It is a cache, never a source of truth: losing it
 costs performance, never data, so there is no data volume and no persistence
 (`save ""`, `appendonly no`). A restart empties it.
 
 - Keys are prefixed `site:{id}:` and every purge is site-scoped — that is the
   backend's contract, the container only stores bytes.
+- Rendered pages are not cached yet: the renderer reads Postgres on each request.
+  Redis currently holds login rate-limit counters only. The future page key
+  includes the published revision id, so publishing and rollback switch keys
+  without scanning for stale entries.
 - `maxmemory` comes from `REDIS_MAXMEMORY` (default `256mb`), eviction is
   `allkeys-lru`: everything in the cache is rebuildable, counters carry TTLs.
 - The port is not published; only the `internal` network reaches it. There is

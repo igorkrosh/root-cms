@@ -13,6 +13,14 @@ tags:
     description: >
       Sites and their primary domain. A site is the tenancy boundary: every piece
       of content belongs to one site.
+  - name: pages
+    description: >
+      Pages, their immutable revisions and explicit publishing. A page's public
+      output is defined by its published revision alone.
+  - name: content
+    description: >
+      Component discovery: the typed blocks an agent or the admin composes pages
+      from. The schema is derived from the Go props struct at build time.
 
 paths:
   /api/v1/sites:
@@ -354,6 +362,464 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/pages:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listPages
+      tags: [pages]
+      summary: Pages of a site
+      description: >
+        Requires membership in the site. The list carries the title of the
+        current draft and the publishing state; blocks are loaded with the page.
+      parameters:
+        - name: limit
+          in: query
+          description: Page size, 1–100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: The pages of the site, by path.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageList"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or the session is not a member of it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: createPage
+      tags: [pages]
+      summary: Create a page with its first draft revision
+      description: >
+        Requires `content:write`. The page and its first revision are written in
+        one transaction; nothing is public until it is published.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePageRequest"
+      responses:
+        "201":
+          description: The created page and its draft.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageDetail"
+        "400":
+          description: Missing or malformed path or title.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `content:write`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or the session is not a member of it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: A page with this path already exists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Invalid blocks; see `problems`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/pages/{pageID}:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: pageID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getPage
+      tags: [pages]
+      summary: One page with its draft
+      description: Requires membership in the site.
+      responses:
+        "200":
+          description: The page and its current draft.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageDetail"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    patch:
+      operationId: updatePage
+      tags: [pages]
+      summary: Change the path of a page
+      description: >
+        Requires `content:write`. The public URL changes immediately for the
+        published revision; the old path stops resolving.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePageRequest"
+      responses:
+        "200":
+          description: The updated page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Page"
+        "400":
+          description: Missing or malformed path.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `content:write`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: A page with this path already exists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: deletePage
+      tags: [pages]
+      summary: Delete a page and its revisions
+      description: >
+        Requires `content:write`. Irreversible; the published URL stops
+        resolving.
+      responses:
+        "204":
+          description: The page is gone.
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `content:write`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/pages/{pageID}/revisions:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: pageID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listPageRevisions
+      tags: [pages]
+      summary: Revisions of a page, newest first
+      description: >
+        Requires membership in the site. Revisions are immutable and carry the
+        full block list, so an editor can load any of them.
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: The revisions of the page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageRevisionList"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: savePageRevision
+      tags: [pages]
+      summary: Save a new draft revision
+      description: >
+        Requires `content:write`. Inserts an immutable revision and moves the
+        draft pointer; nothing changes publicly until publishing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SavePageRevisionRequest"
+      responses:
+        "201":
+          description: The new draft revision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageRevision"
+        "400":
+          description: Missing or malformed title.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `content:write`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Invalid blocks; see `problems`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/pages/{pageID}/publish:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: pageID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: publishPage
+      tags: [pages]
+      summary: Publish or roll back a page
+      description: >
+        Requires `content:publish`. Moves the published pointer to the given
+        revision; without `revision_id` the current draft is published. Rolling
+        back is publishing an older revision: nothing is copied.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublishPageRequest"
+      responses:
+        "200":
+          description: The page after publishing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Page"
+        "400":
+          description: The revision does not belong to this page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `content:publish`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The page has no draft to publish.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/pages/{pageID}/unpublish:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: pageID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: unpublishPage
+      tags: [pages]
+      summary: Hide a page by clearing the published pointer
+      description: >
+        Requires `content:publish`. The draft and the whole revision history
+        stay; the public URL stops resolving. Idempotent: a page that is already
+        hidden is returned unchanged.
+      responses:
+        "200":
+          description: The page after hiding it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Page"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `content:publish`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/components:
+    get:
+      operationId: listComponents
+      tags: [content]
+      summary: Component discovery
+      description: >
+        The types, JSON Schemas and examples of the blocks a page can contain.
+        The schema is derived from the component's Go props struct at startup.
+      responses:
+        "200":
+          description: The available components.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ComponentList"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/auth/login:
     post:
       operationId: loginAdmin
@@ -563,6 +1029,236 @@ components:
           type: string
           minLength: 1
           maxLength: 120
+    Block:
+      type: object
+      additionalProperties: false
+      required: [id, type, props]
+      properties:
+        id:
+          type: string
+          description: Stable within the page; reordering uses it, never the index.
+        type:
+          type: string
+          description: A component type from `GET /api/v1/components`.
+        props:
+          type: object
+          additionalProperties: true
+          description: >
+            Component data, validated against the component's JSON Schema. It
+            carries no markup unless the component explicitly allows it.
+    PageSEO:
+      type: object
+      additionalProperties: false
+      required: [title, description]
+      properties:
+        title:
+          type: string
+          description: Overrides the document title when not empty.
+        description:
+          type: string
+          description: The meta description.
+    Page:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - path
+        - title
+        - draft_revision_id
+        - published
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        path:
+          type: string
+          description: Normalized absolute path, for example `/about`.
+        title:
+          type: string
+          description: The title of the current draft.
+        draft_revision_id:
+          type: string
+          format: uuid
+        published_revision_id:
+          type: string
+          format: uuid
+          nullable: true
+        published:
+          type: boolean
+        author:
+          $ref: "#/components/schemas/User"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    PageList:
+      type: object
+      additionalProperties: false
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Page"
+        total:
+          type: integer
+    PageRevision:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - page_id
+        - title
+        - seo
+        - blocks
+        - actor_kind
+        - message
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        page_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        seo:
+          $ref: "#/components/schemas/PageSEO"
+        blocks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Block"
+        author_id:
+          type: string
+          format: uuid
+          nullable: true
+        actor_kind:
+          type: string
+          enum: [human, agent, mcp]
+        message:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    PageRevisionList:
+      type: object
+      additionalProperties: false
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PageRevision"
+        total:
+          type: integer
+    PageDetail:
+      type: object
+      additionalProperties: false
+      required: [page, draft]
+      properties:
+        page:
+          $ref: "#/components/schemas/Page"
+        draft:
+          $ref: "#/components/schemas/PageRevision"
+    CreatePageRequest:
+      type: object
+      additionalProperties: false
+      required: [path, title]
+      properties:
+        path:
+          type: string
+          description: >
+            Absolute path, for example `/about`. Normalized to lowercase, no
+            trailing slash; unique within the site.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        seo:
+          $ref: "#/components/schemas/PageSEO"
+        blocks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Block"
+    UpdatePageRequest:
+      type: object
+      additionalProperties: false
+      required: [path]
+      properties:
+        path:
+          type: string
+    SavePageRevisionRequest:
+      type: object
+      additionalProperties: false
+      required: [title, blocks]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        seo:
+          $ref: "#/components/schemas/PageSEO"
+        blocks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Block"
+        message:
+          type: string
+          maxLength: 500
+          description: An optional note for the history.
+    PublishPageRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        revision_id:
+          type: string
+          format: uuid
+          description: An older revision to roll back to; defaults to the draft.
+    Component:
+      type: object
+      additionalProperties: false
+      required: [type, title, schema, example]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        schema:
+          type: object
+          additionalProperties: true
+          description: JSON Schema derived from the component's props struct.
+        example:
+          type: object
+          additionalProperties: true
+          description: A valid props object an agent can start from.
+    ComponentList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Component"
+    ValidationProblem:
+      type: object
+      additionalProperties: false
+      required: [code, message, pointer]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        pointer:
+          type: string
+          description: A JSON Pointer, for example `/blocks/2/props/heading`.
     Error:
       type: object
       additionalProperties: false
@@ -574,3 +1270,8 @@ components:
           type: string
         pointer:
           type: string
+        problems:
+          type: array
+          description: Every validation problem, not only the first one.
+          items:
+            $ref: "#/components/schemas/ValidationProblem"

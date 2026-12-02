@@ -43,8 +43,8 @@ duplicates Postgres.
   retries and locking; there is no second broker to operate, back up or
   monitor.
 - **templ renders components.** Typed props and compile-time markup; no
-  runtime template evaluation, and `templ.Raw` is reachable only through
-  `render.RichText`.
+  runtime template evaluation, and `templ.Raw` is allowed only in the rich text
+  component, on sanitized input.
 - **Configuration comes from env.** No config files and no defaults for
   secrets.
 

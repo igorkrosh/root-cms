@@ -1,0 +1,53 @@
+package layouts
+
+import "root-cms/theme/component"
+
+templ Base(meta component.Meta, body templ.Component) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ meta.Title }</title>
+			if meta.Description != "" {
+				<meta name="description" content={ meta.Description }/>
+			}
+			if meta.Canonical != "" {
+				<link rel="canonical" href={ meta.Canonical }/>
+			}
+			if meta.SiteName != "" {
+				<meta property="og:site_name" content={ meta.SiteName }/>
+			}
+			<link rel="stylesheet" href="/assets/theme.css"/>
+		</head>
+		<body>
+			<header class="site-header">
+				if meta.SiteName != "" {
+					<a class="site-title" href="/">{ meta.SiteName }</a>
+				}
+			</header>
+			<main class="site-main">
+				@body
+			</main>
+		</body>
+	</html>
+}
+
+templ ErrorPage(status string, title string, message string) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ title }</title>
+			<link rel="stylesheet" href="/assets/theme.css"/>
+		</head>
+		<body>
+			<div class="error">
+				<p class="error__status">{ status }</p>
+				<h1>{ title }</h1>
+				<p>{ message }</p>
+			</div>
+		</body>
+	</html>
+}

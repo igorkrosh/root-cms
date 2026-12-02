@@ -2,9 +2,9 @@
 
 Runs the compose environment on a development machine: `caddy`, `db`, `redis`,
 the backend and the admin panel. The panel asks for a login; the first admin
-comes from `.env`. Sites are created at `/sites` in the panel; a public host
-renders its site's stub page, and a host that belongs to no site is `404` and
-gets no certificate.
+comes from `.env`. Sites are created at `/sites`, pages at `/sites/<id>/pages`;
+a public host renders its published pages, and a host that belongs to no site is
+`404` and gets no certificate.
 
 ## Prerequisites
 
@@ -83,23 +83,42 @@ curl -b /tmp/cms.txt -H 'Content-Type: application/json' \
 curl -b /tmp/cms.txt https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/domains
 curl -b /tmp/cms.txt -X DELETE \
   https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/domains/blog.site-a.localhost  # 204
+# Pages: the block types and their JSON Schemas, then create, save and publish.
+# The admin editor uses the same component list to build its forms.
+# PAGE_ID is the page.id from the create response.
+curl -b /tmp/cms.txt https://admin.root-cms.localhost/api/v1/components
+curl -b /tmp/cms.txt -H 'Content-Type: application/json' \
+  -d '{"path":"/about","title":"About us"}' \
+  https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/pages        # 201
+curl -b /tmp/cms.txt -H 'Content-Type: application/json' \
+  -d '{"title":"About us","seo":{"title":"About","description":"What we do"},"blocks":[{"type":"hero","props":{"heading":"About us"}},{"type":"rich_text","props":{"html":"<p>Hello</p>"}}]}' \
+  https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/pages/$PAGE_ID/revisions  # 201
+curl -b /tmp/cms.txt -X POST \
+  https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/pages/$PAGE_ID/publish      # 200
+# Hide a published page; the draft and its history stay.
+curl -b /tmp/cms.txt -X POST \
+  https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/pages/$PAGE_ID/unpublish    # 200
 # Deleting a site is irreversible and cascades its domains and content:
 # curl -b /tmp/cms.txt -X DELETE https://admin.root-cms.localhost/api/v1/sites/$SITE_ID
 curl -I http://site-a.localhost                        # 308 to https://site-a.localhost/...
 curl -o /dev/null -w '%{http_code}\n' https://admin.root-cms.localhost/api/internal/tls/allow  # 404
-curl https://site-a.localhost/                          # "Site A": host, path, postgres, redis
+curl https://site-a.localhost/about                     # the published page at /about
+curl -o /dev/null -w '%{http_code}\n' https://site-a.localhost/missing  # 404
+curl https://site-a.localhost/assets/theme.css          # the built-in theme stylesheet
 curl https://site-a.localhost/api/v1/nope              # 404 {"code":"not_found",...}
 docker compose exec redis redis-cli ping               # PONG
 docker compose exec db pg_isready -U root_cms -d root_cms
 ```
 
 The public page proves the whole chain: DNS → Caddy → on-demand certificate
-(asked from the backend) → host routing → Postgres and Redis. The certificate is
-issued by the internal CA, so a browser needs the CA trusted.
+(asked from the backend) → host routing → Postgres → the published revision and
+the theme. The certificate is issued by the internal CA, so a browser needs the
+CA trusted.
 
 `admin.<APP_DOMAIN>` answers `/healthz` from Caddy itself; its `/` is the admin
-panel behind the login cookie. Public hosts are served by the backend stub once
-a site owns the host. Caddy asks the backend before issuing a certificate, and
+panel behind the login cookie. Public hosts are served by the backend renderer
+once a site owns the host; only published pages resolve. Caddy asks the backend
+before issuing a certificate, and
 only hosts in `site_domains` are allowed — in dev and prod alike. A site created
 through the API works without a Caddy restart; a host that belongs to no site
 fails the TLS handshake and never reaches the backend. Dev certificates come

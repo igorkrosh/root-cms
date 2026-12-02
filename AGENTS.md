@@ -17,11 +17,13 @@ Monorepo: backend, admin frontend, infrastructure, documentation.
 ## Status
 
 Status: the compose environment runs; the backend implements admin
-authentication, sites with primary and extra domains, site deletion and public
-host resolution, plus a stub public page. The admin panel has its login, the
-site list and site settings. This file and the per-container `AGENTS.md` files
-record the decisions the implementation must follow. Each container file keeps
-its own `Status` section up to date once something runs.
+authentication, sites with primary and extra domains, site deletion, public host
+resolution, pages with immutable revisions and explicit publishing, and the
+public renderer for published pages. The admin panel has its login, the site
+list, site settings and the pages list with the block editor. This file and the
+per-container `AGENTS.md` files record the decisions the implementation must
+follow. Each container file keeps its own `Status` section up to date once
+something runs.
 
 ## Invariants
 
@@ -40,8 +42,9 @@ and ask.
    a revision; publishing and rollback are explicit, reversible operations.
 5. **Attribution.** Every mutation records actor, kind (`human`|`agent`|`mcp`)
    and token. Mutating POSTs accept `Idempotency-Key`.
-6. **Sanitized HTML.** Rich text is sanitized on write against an allowlist.
-   `templ.Raw` is reachable only through `render.RichText()`.
+6. **Sanitized HTML.** Rich text is sanitized on write against an allowlist
+   and again before rendering. `templ.Raw` is allowed only in the rich text
+   component and receives sanitized input only.
 7. **Forward-only migrations.** Migrations are embedded in the binary and
    applied at startup; an applied migration is never edited.
 8. **Configuration.** Secrets come only from env. Redis is a cache, never a

@@ -37,11 +37,11 @@ commands and OpenAPI keys are English.
 Decided: `0001` — Apache-2.0 license (see `adr/0001-apache-2-0-license.md`);
 `0002` — admin authentication; `0003` — multi-site, memberships and RLS;
 `0004` — site deletion and domains; `0005` — backend stack; `0006` — admin
-frontend.
+frontend; `0007` — content model: typed blocks, immutable revisions and
+explicit publishing.
 
 Planned, written together with the implementation:
 
-- content model: typed blocks, compile-time components, no runtime templates.
 - agent API: OpenAPI as source of truth, MCP adapter, scopes and audit.
 
-Numbers are assigned when an ADR is written; these two stay unnumbered.
+Numbers are assigned when an ADR is written; the agent API stays unnumbered.

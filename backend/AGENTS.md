@@ -13,9 +13,12 @@ generated OpenAPI stubs. Admin authentication works: users, roles,
 permissions, sessions, login/logout/me and the bootstrap of the first admin.
 Sites work: creation with a primary domain, the site list for the session,
 membership, RLS-scoped reads, renaming, extra domains, deletion, public host
-resolution and the on-demand TLS ask against `site_domains`. `/healthz` and the
-placeholder public page are there too. The remaining features (pages, media,
-renderer), river, `cmd/worker` and `cmd/mcp` are planned; this file describes
+resolution and the on-demand TLS ask against `site_domains`. Pages work:
+revision history, explicit publishing and rollback, block validation against the
+built-in `hero` and `rich_text` components, component discovery with JSON
+Schema, and a public renderer that serves the published revision at its path.
+`/healthz` is there too. Media, patterns, locales, signed draft preview, the
+agent API, river and `cmd/worker`/`cmd/mcp` are planned; this file describes
 their target state.
 
 ## Target structure
@@ -33,7 +36,7 @@ backend/
 ├── internal/
 │   ├── site/           # feature: sites, domains, memberships
 │   ├── page/           # feature: pages, drafts, revisions
-│   ├── content/        # feature: block registry, validation, patterns, publish
+│   ├── content/        # feature: block registry, validation, JSON Schema, patterns
 │   ├── media/          # feature: uploads, image metadata, asset paths
 │   ├── render/         # feature: host resolution, page assembly, sitemap, feeds
 │   ├── user/           # feature: users, roles, permissions
@@ -84,7 +87,7 @@ Features form levels; dependencies point strictly down and the graph is acyclic.
 | Level | Packages | Responsibility |
 |---|---|---|
 | 0 — base | `site`, `page`, `media`, `user` | Domain, business logic, HTTP and repository of the feature |
-| 1 — overlays | `content`, `auth`, `agent` | Logic over base features: blocks and publishing, sessions and tokens, audit and idempotency |
+| 1 — overlays | `content`, `auth`, `agent` | Logic over base features: block registry and validation, sessions and tokens, audit and idempotency |
 | 2 — orchestrator | `render` | Host → site → published page → components → HTML |
 | Components | `theme` | Compile-time component library imported by `content` and `render` |
 | Platform | `shared` | config, database, sqlc, oapi, httpx, jobs, cache, logging |
@@ -113,19 +116,24 @@ Rules:
   and used by the admin to render forms. The struct is the only source of
   truth — no hand-written schema files.
 - Unknown `type` or invalid `props` → `422` with a JSON Pointer per problem.
-- `pages`: `site_id`, `path`, `locale`, `title`, `seo`, `draft_revision_id`,
-  `published_revision_id`, timestamps. A page's public output is defined by the
-  published revision alone.
+- `pages`: `site_id`, `path`, `draft_revision_id`, `published_revision_id`,
+  timestamps. The path is normalized, unique per site and must not collide with
+  `/api`, `/assets`, `/_`, `/healthz`, `/sitemap.xml` or `/robots.txt`. A page's
+  public output is defined by the published revision alone. The API exposes the
+  page author (the first revision's author, with the user's email) for the admin
+  list. Locale and locale-prefixed URLs are planned, not implemented.
 - `page_revisions` are immutable: insert only, never update. A revision stores
   the full block list, title, SEO and editor metadata (`author_id`, `actor_kind`,
   `message`).
-- Publishing and rollback move pointers and invalidate the render cache. No
-  content is copied, so history is exact and rollback is instant.
+- Publishing and rollback move pointers; unpublishing (hiding) clears the
+  published pointer. The render cache, when it lands, is keyed by the published
+  revision. No content is copied, so history is exact and rollback is instant.
 - Patterns are saved reusable block compositions (`site_id`, `name`, `blocks`,
   defaults). They are data; instantiating a pattern writes blocks into the page.
 - Rich text is sanitized on write with a bluemonday allowlist: no `<script>`,
-  no `on*` attributes, no `javascript:` URLs, no inline styles. Rendering goes
-  through `render.RichText` only.
+  no `on*` attributes, no `javascript:` URLs, no inline styles. It is sanitized
+  again before rendering; `templ.Raw` exists only in
+  `theme/components/richtext` and receives sanitized input only.
 - Per-site styling is `sites.theme` (built-in theme name) plus
   `sites.custom_css` (tokens and overrides). No `@import` and no external
   `url()` in custom CSS.
@@ -139,11 +147,12 @@ Rules:
   scanning at runtime.
 - A component is registered once, next to its directory, with the component
   function and its props type. Registration is compile-time checked.
-- `templ.Raw` is allowed only inside `render.RichText()`; anything else that
+- `templ.Raw` is allowed only in `theme/components/richtext`; anything else that
   emits raw HTML is a review blocker.
-- Rendered HTML is cached in Redis by site, path, locale and published revision:
-  `site:{id}:page:{path}:{locale}:{revision}`. Publishing or rolling back purges
-  the site's page keys.
+- Rendered HTML is not cached yet; the renderer reads Postgres on each request.
+  When caching lands it is keyed by site, path and published revision
+  (`site:{id}:page:{path}:{revision}`), so publishing and rollback switch keys
+  without a purge.
 - Draft preview uses a short-lived signed token, responds with
   `Cache-Control: no-store` and `X-Robots-Tag: noindex`, and never enters the
   public cache.
@@ -289,8 +298,8 @@ Docker tag and the `go:generate` directive.
 - Secrets only from env; validated at startup (`internal/shared/config`).
 - Sanitize at the trust boundary: on write for content, on render for anything
   that bypasses the escaper.
-- Do not call the renderer from handlers; publishing invalidates the cache and
-  the renderer reads the published revision.
+- Do not call the renderer from handlers; publishing moves the published pointer
+  and the renderer reads the revision that pointer selects.
 
 ## Testing
 
@@ -308,7 +317,7 @@ Docker tag and the `go:generate` directive.
   - site management — domain add/remove, the last domain is refused, deleting a
     site cascades its domains and memberships;
   - rich text sanitization — script, handlers and `javascript:` are stripped;
-  - publish/rollback — the public render follows pointers and the cache;
+  - publish/rollback — the public render follows the published pointer;
   - props struct ↔ JSON Schema stay in sync;
   - every component renders a golden snapshot.
 - Tests live next to the code, package name with `_test`.

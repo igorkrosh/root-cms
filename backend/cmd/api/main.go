@@ -17,8 +17,11 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"root-cms/internal/auth"
+	"root-cms/internal/content"
+	"root-cms/internal/page"
 	"root-cms/internal/render"
 	"root-cms/internal/shared/cache"
 	"root-cms/internal/shared/config"
@@ -86,12 +89,18 @@ func run(logger *slog.Logger) error {
 	}
 
 	siteService := site.NewService(site.NewRepository(pool))
+	contentRegistry := content.NewRegistry()
+	pageService := page.NewService(
+		page.NewRepository(pool),
+		siteAccess{sites: siteService},
+		contentRegistry,
+	)
 
 	router := newRouter(cfg, logger, dependencies{
-		database: pool,
-		cache:    cacheClient,
-		auth:     authService,
-		sites:    siteService,
+		auth:    authService,
+		sites:   siteService,
+		pages:   pageService,
+		content: contentRegistry,
 	})
 
 	srv := &http.Server{
@@ -125,20 +134,47 @@ func run(logger *slog.Logger) error {
 
 // dependencies are the wired features, passed to the router from run.
 type dependencies struct {
-	database render.Pinger
-	cache    render.Pinger
-	auth     *auth.Service
-	sites    *site.Service
+	auth    *auth.Service
+	sites   *site.Service
+	pages   *page.Service
+	content *content.Registry
 }
 
-// authAPI and siteAPI exist so the generated contract can be composed from
-// feature handlers without both embedding a field named Handler.
+// siteAccess adapts the site service to the page feature's access port. The
+// page feature cannot import site, so cmd injects the implementation.
+type siteAccess struct {
+	sites *site.Service
+}
+
+// CanAccess reports whether the user may work on the site.
+func (a siteAccess) CanAccess(
+	ctx context.Context,
+	siteID, userID uuid.UUID,
+	workspace bool,
+) (bool, error) {
+	_, err := a.sites.Get(ctx, site.Viewer{UserID: userID, Workspace: workspace}, siteID)
+	switch {
+	case errors.Is(err, site.ErrNotFound):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+
+	return true, nil
+}
+
+// The *API types exist so the generated contract can be composed from feature
+// handlers without two embedded fields named Handler.
 type authAPI struct{ *auth.Handler }
 type siteAPI struct{ *site.Handler }
+type pageAPI struct{ *page.Handler }
+type contentAPI struct{ *content.Handler }
 
 type apiHandler struct {
 	authAPI
 	siteAPI
+	pageAPI
+	contentAPI
 }
 
 var _ oapi.StrictServerInterface = apiHandler{}
@@ -184,8 +220,10 @@ func newRouter(cfg config.Config, logger *slog.Logger, deps dependencies) *gin.E
 
 	strict := oapi.NewStrictHandlerWithOptions(
 		apiHandler{
-			authAPI: authAPI{Handler: auth.NewHandler(deps.auth)},
-			siteAPI: siteAPI{Handler: site.NewHandler(deps.sites)},
+			authAPI:    authAPI{Handler: auth.NewHandler(deps.auth)},
+			siteAPI:    siteAPI{Handler: site.NewHandler(deps.sites)},
+			pageAPI:    pageAPI{Handler: page.NewHandler(deps.pages)},
+			contentAPI: contentAPI{Handler: content.NewHandler(deps.content)},
 		},
 		nil,
 		oapi.StrictGinServerOptions{
@@ -216,13 +254,13 @@ func newRouter(cfg config.Config, logger *slog.Logger, deps dependencies) *gin.E
 	// missing session or permission means.
 	oapi.RegisterHandlers(router.Group("", deps.auth.Middleware()), strict)
 
-	page := render.Placeholder{Database: deps.database, Cache: deps.cache, Sites: deps.sites}
+	public := render.Handler{Sites: deps.sites, Pages: deps.pages}
 	router.NoRoute(func(c *gin.Context) {
 		if strings.HasPrefix(c.Request.URL.Path, "/api/") {
 			c.JSON(http.StatusNotFound, gin.H{"code": "not_found", "message": "no such endpoint"})
 			return
 		}
-		page.ServeHTTP(c.Writer, c.Request)
+		public.ServeHTTP(c.Writer, c.Request)
 	})
 
 	return router

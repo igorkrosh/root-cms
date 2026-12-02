@@ -1,0 +1,17 @@
+package hero
+
+templ Hero(props Props) {
+	<section class={ "hero hero--" + align(props.Align) }>
+		<h1 class="hero__heading">{ props.Heading }</h1>
+		if props.Subheading != "" {
+			<p class="hero__subheading">{ props.Subheading }</p>
+		}
+	</section>
+}
+
+func align(value string) string {
+	if value == "" {
+		return "left"
+	}
+	return value
+}

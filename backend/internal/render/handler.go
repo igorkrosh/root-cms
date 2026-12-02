@@ -1,106 +1,186 @@
-// Package render turns resolved content into public HTML.
+// Package render turns the published revision of a page into public HTML.
 package render
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"html"
 	"net/http"
 	"time"
 
-	"root-cms/internal/site"
-)
+	"github.com/a-h/templ"
+	"github.com/google/uuid"
 
-// Pinger reports whether a dependency answers.
-type Pinger interface {
-	Ping(context.Context) error
-}
+	"root-cms/internal/page"
+	"root-cms/internal/site"
+	"root-cms/theme"
+	"root-cms/theme/component"
+	"root-cms/theme/layouts"
+)
 
 // SiteResolver resolves a request host to its site.
 type SiteResolver interface {
 	ByHost(ctx context.Context, host string) (site.Site, error)
 }
 
-// Placeholder is the stub public page used until real rendering exists.
-type Placeholder struct {
-	Database Pinger
-	Cache    Pinger
-	Sites    SiteResolver
+// PageReader answers with the revision the published pointer selects.
+type PageReader interface {
+	PublishedByPath(ctx context.Context, siteID uuid.UUID, path string) (page.PublishedPage, error)
 }
 
-// ServeHTTP resolves the host and writes the site status. An unknown host is a
-// 404 before any site data is loaded.
-func (p Placeholder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+// Handler is the public page renderer. It never reads drafts.
+type Handler struct {
+	Sites SiteResolver
+	Pages PageReader
+}
+
+// ServeHTTP resolves the host and the path, then renders the published page.
+// An unknown host or a path without a published revision is a 404 before any
+// content is rendered.
+func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/assets/theme.css" {
+		serveAsset(w, r)
+		return
+	}
+
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		writeError(w, r, http.StatusMethodNotAllowed, "Method not allowed", "This page answers GET and HEAD only.")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	resolved, err := h.Sites.ByHost(ctx, r.Host)
+	switch {
+	case errors.Is(err, site.ErrNotFound):
+		writeError(w, r, http.StatusNotFound, "Page not found", "There is no site on this host.")
+		return
+	case err != nil:
+		writeError(w, r, http.StatusServiceUnavailable, "Page unavailable", "The site could not be loaded. Try again later.")
+		return
+	}
+
+	path, err := page.NormalizePath(r.URL.Path)
+	if err != nil {
+		writeError(w, r, http.StatusNotFound, "Page not found", "This page does not exist.")
+		return
+	}
+
+	published, err := h.Pages.PublishedByPath(ctx, resolved.ID, path)
+	switch {
+	case errors.Is(err, page.ErrNotFound):
+		writeError(w, r, http.StatusNotFound, "Page not found", "This page does not exist.")
+		return
+	case err != nil:
+		writeError(w, r, http.StatusServiceUnavailable, "Page unavailable", "The page could not be loaded. Try again later.")
+		return
+	}
+
+	meta := component.Meta{
+		Title:       documentTitle(resolved.Name, published.Revision),
+		Description: published.Revision.SEO.Description,
+		Canonical:   canonicalURL(r, resolved.Host, published.Path),
+		SiteName:    resolved.Name,
+	}
+
+	body := Blocks(blockComponents(published.Revision.Blocks))
+
+	var rendered bytes.Buffer
+	if err := layouts.Base(meta, body).Render(ctx, &rendered); err != nil {
+		writeError(w, r, http.StatusInternalServerError, "Page unavailable", "The page could not be rendered.")
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=0, must-revalidate")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+	w.WriteHeader(http.StatusOK)
+
+	if r.Method == http.MethodHead {
+		return
+	}
+	_, _ = w.Write(rendered.Bytes())
+}
+
+func blockComponents(blocks []page.Block) []templ.Component {
+	components := make([]templ.Component, 0, len(blocks))
+	for _, block := range blocks {
+		rendered, err := theme.Render(block.Type, block.Props)
+		if err != nil {
+			// Revisions are validated on write; a bad row is skipped rather than
+			// breaking the whole page.
+			continue
+		}
+		components = append(components, rendered)
+	}
+
+	return components
+}
+
+func documentTitle(siteName string, revision page.Revision) string {
+	title := revision.SEO.Title
+	if title == "" {
+		title = revision.Title
+	}
+	if siteName == "" || title == siteName {
+		return title
+	}
+
+	return fmt.Sprintf("%s · %s", title, siteName)
+}
+
+func canonicalURL(r *http.Request, host, path string) string {
+	scheme := "https"
+	if proto := r.Header.Get("X-Forwarded-Proto"); proto != "" {
+		scheme = proto
+	} else if r.TLS == nil {
+		scheme = "http"
+	}
+
+	if host == "" {
+		host = r.Host
+	}
+	if path == "" {
+		path = "/"
+	}
+
+	return scheme + "://" + host + path
+}
+
+func serveAsset(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+
+	if r.Method == http.MethodHead {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	_, _ = w.Write(theme.CSS)
+}
+
+func writeError(w http.ResponseWriter, r *http.Request, status int, title, message string) {
+	var rendered bytes.Buffer
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 
-	resolved, err := p.Sites.ByHost(ctx, r.Host)
-	switch {
-	case errors.Is(err, site.ErrNotFound):
-		writeHTML(w, http.StatusNotFound, notFoundHTML)
-		return
-	case err != nil:
-		writeHTML(w, http.StatusServiceUnavailable, unavailableHTML)
+	// A layout failure must still produce a response.
+	if err := layouts.ErrorPage(http.StatusText(status), title, message).Render(ctx, &rendered); err != nil {
+		http.Error(w, title, status)
 		return
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusOK)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(status)
 
-	// Everything from the request and the database is escaped before it reaches
-	// the page.
-	_, _ = fmt.Fprintf(w, pageHTML,
-		html.EscapeString(resolved.Name),
-		html.EscapeString(resolved.Name),
-		html.EscapeString(resolved.Host),
-		html.EscapeString(r.URL.Path),
-		status(ctx, p.Database),
-		status(ctx, p.Cache),
-	)
-}
-
-func status(ctx context.Context, p Pinger) string {
-	if p == nil {
-		return "disabled"
+	if r.Method == http.MethodHead {
+		return
 	}
-	if err := p.Ping(ctx); err != nil {
-		return "down"
-	}
-	return "ok"
+	_, _ = w.Write(rendered.Bytes())
 }
-
-func writeHTML(w http.ResponseWriter, code int, body string) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(code)
-	_, _ = fmt.Fprint(w, body)
-}
-
-const pageHTML = `<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><title>%s</title></head>
-<body>
-<h1>%s</h1>
-<p>host: %s</p>
-<p>path: %s</p>
-<p>postgres: %s</p>
-<p>redis: %s</p>
-</body>
-</html>
-`
-
-const notFoundHTML = `<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><title>Site not found</title></head>
-<body><h1>No site on this host</h1></body>
-</html>
-`
-
-const unavailableHTML = `<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><title>Unavailable</title></head>
-<body><h1>Site lookup failed</h1></body>
-</html>
-`
