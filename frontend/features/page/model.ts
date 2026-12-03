@@ -6,19 +6,22 @@ export type Page = components["schemas"]["Page"];
 /** A page of pages. */
 export type PageList = components["schemas"]["PageList"];
 
-/** A page with its current draft. */
+/** A page with the caller's draft and the published version. */
 export type PageDetail = components["schemas"]["PageDetail"];
 
-/** One immutable revision. */
-export type PageRevision = components["schemas"]["PageRevision"];
+/** The caller's personal draft. */
+export type PageDraft = components["schemas"]["PageDraft"];
 
-/** The revisions of a page. */
-export type PageRevisionList = components["schemas"]["PageRevisionList"];
+/** One immutable version. */
+export type PageVersion = components["schemas"]["PageVersion"];
+
+/** The versions of a page. */
+export type PageVersionList = components["schemas"]["PageVersionList"];
 
 /** One block of a page. */
 export type Block = components["schemas"]["Block"];
 
-/** The search metadata of a revision. */
+/** The search metadata of a draft or version. */
 export type PageSEO = components["schemas"]["PageSEO"];
 
 /** Body of `POST /api/v1/sites/{siteID}/pages`. */
@@ -27,38 +30,56 @@ export type CreatePageRequest = components["schemas"]["CreatePageRequest"];
 /** Body of `PATCH /api/v1/sites/{siteID}/pages/{pageID}`. */
 export type UpdatePageRequest = components["schemas"]["UpdatePageRequest"];
 
-/** Body of `POST /api/v1/sites/{siteID}/pages/{pageID}/revisions`. */
-export type SavePageRevisionRequest = components["schemas"]["SavePageRevisionRequest"];
+/** Body of `PUT /api/v1/sites/{siteID}/pages/{pageID}/draft`. */
+export type SaveDraftRequest = components["schemas"]["SaveDraftRequest"];
 
-/** A short-lived link to an unpublished revision. */
+/** Body of `POST /api/v1/sites/{siteID}/pages/{pageID}/draft/from-version`. */
+export type StartDraftFromVersionRequest =
+  components["schemas"]["StartDraftFromVersionRequest"];
+
+/** Body of `POST /api/v1/sites/{siteID}/pages/{pageID}/draft/resolve`. */
+export type ResolveDraftConflictRequest =
+  components["schemas"]["ResolveDraftConflictRequest"];
+
+/** The result of resolving a draft conflict. */
+export type DraftResolution = components["schemas"]["DraftResolution"];
+
+/** Body of `POST /api/v1/sites/{siteID}/pages/{pageID}/versions`. */
+export type CreateVersionRequest = components["schemas"]["CreateVersionRequest"];
+
+/** A short-lived link to a draft or version. */
 export type PreviewLink = components["schemas"]["PreviewLink"];
 
-/** The editable state of a page. */
+/** The editable content of a draft. */
 export type EditorState = {
   title: string;
   seo: PageSEO;
   blocks: Block[];
-  message: string;
 };
 
 /** The permissions that allow editing and publishing pages. */
 export const PERMISSION_CONTENT_WRITE = "content:write";
 export const PERMISSION_CONTENT_PUBLISH = "content:publish";
 
-/** Copies a revision into editor state; blocks are cloned so edits stay local. */
-export function editorStateFromRevision(revision: PageRevision): EditorState {
+/** Copies a draft into editor state; blocks are cloned so edits stay local. */
+export function editorStateFromDraft(draft: PageDraft): EditorState {
   return {
-    title: revision.title,
-    seo: { ...revision.seo },
-    blocks: revision.blocks.map((block) => ({
-      ...block,
-      props: JSON.parse(JSON.stringify(block.props)) as Block["props"],
-    })),
-    message: "",
+    title: draft.title,
+    seo: { ...draft.seo },
+    blocks: cloneBlocks(draft.blocks),
   };
 }
 
-/** Two editor states are equal when their content is; the message is a hint. */
+/** Copies a version into editor state. */
+export function editorStateFromVersion(version: PageVersion): EditorState {
+  return {
+    title: version.title,
+    seo: { ...version.seo },
+    blocks: cloneBlocks(version.blocks),
+  };
+}
+
+/** Two editor states are equal when their content is. */
 export function sameContent(left: EditorState, right: EditorState): boolean {
   return (
     left.title === right.title &&
@@ -66,6 +87,13 @@ export function sameContent(left: EditorState, right: EditorState): boolean {
     left.seo.description === right.seo.description &&
     JSON.stringify(left.blocks) === JSON.stringify(right.blocks)
   );
+}
+
+function cloneBlocks(blocks: Block[]): Block[] {
+  return blocks.map((block) => ({
+    ...block,
+    props: JSON.parse(JSON.stringify(block.props)) as Block["props"],
+  }));
 }
 
 /** Page numbers for the pagination control, with ellipses for long lists. */

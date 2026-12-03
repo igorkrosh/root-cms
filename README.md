@@ -18,7 +18,8 @@ driven by agents as much as by people.
 ## Repository layout
 
 - `backend/` — Go API (`cmd/api`): health, admin auth, sites, domains, pages,
-  revisions, publishing, the public renderer and the on-demand TLS check.
+  personal drafts, versions, publishing, the public renderer and the on-demand
+  TLS check.
 - `frontend/` — admin panel on React/Next.js + HeroUI (login, session gate,
   sites, site settings, pages and the block editor).
 - `infrastructure/` — Caddy, Postgres, Redis, helper scripts.
@@ -38,10 +39,11 @@ first migration; RLS is on the site-scoped tables. Redis is a bounded,
 non-persistent cache. The API answers health and the on-demand TLS check,
 authenticates the admin panel, creates sites with their primary and extra
 domains, deletes them and resolves public hosts to them. Pages are edited as
-typed blocks in the admin: every save is an immutable revision, publishing moves
-a pointer, rollback is instant, and the backend renders the published revision at
-the page path. Saved drafts can be previewed through short-lived signed links
-without publishing. Media, patterns, locales and the agent API are next. The design is recorded as decisions in the `AGENTS.md` files and
+typed blocks in the admin: each user autosaves a personal draft, explicit
+versions and publish anchors are immutable, publishing moves a pointer, rollback
+is instant, and the backend renders the published version at the page path.
+Drafts and versions can be previewed through short-lived signed links without
+publishing. Media, patterns, locales and the agent API are next. The design is recorded as decisions in the `AGENTS.md` files and
 `docs/adr/`, which the implementation must follow.
 
 ## Documentation
@@ -50,7 +52,7 @@ without publishing. Media, patterns, locales and the agent API are next. The des
 - [Backend](backend/AGENTS.md), [frontend](frontend/AGENTS.md),
   [infrastructure](infrastructure/AGENTS.md), [documentation](docs/AGENTS.md).
 - [Architecture](docs/architecture.md) — containers, request flow, TLS.
-- [Content model](docs/content-model.md) — pages, blocks, revisions,
+- [Content model](docs/content-model.md) — pages, blocks, drafts, versions,
   publishing.
 - [Local setup](docs/guides/local-dev.md) — env, CA, dev hosts.
 - [Architecture decisions](docs/adr/) — why the design is what it is.
@@ -60,7 +62,7 @@ without publishing. Media, patterns, locales and the agent API are next. The des
 
 The non-negotiables live in [AGENTS.md](AGENTS.md#invariants): API parity,
 content is never code, tenant isolation with fail-closed RLS, explicit
-publishing with revisions, and attribution of every mutation.
+publishing with versions, and attribution of every mutation.
 
 ## License
 

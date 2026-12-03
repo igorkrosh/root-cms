@@ -88,8 +88,8 @@ export function DeletePageButton({
               </Modal.Icon>
               <Modal.Heading>Delete {page.path}?</Modal.Heading>
               <p className="mt-1.5 text-sm text-muted">
-                The page, its draft and the whole revision history are removed
-                forever. The public URL stops resolving.
+                The page, its drafts and all versions are removed forever. The
+                public URL stops resolving.
               </p>
             </Modal.Header>
             <Modal.Body>

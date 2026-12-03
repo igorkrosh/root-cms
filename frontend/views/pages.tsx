@@ -39,8 +39,8 @@ export default function Pages({ siteID }: { siteID: string }) {
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Pages</h1>
           <p className="text-sm text-muted">
-            Every page is a draft until it is published. Revisions keep the full
-            history.
+            Every page has personal drafts. Explicit versions keep the history
+            you choose to keep.
           </p>
         </div>
         {canWrite ? (

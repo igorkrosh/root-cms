@@ -21,12 +21,12 @@ switcher reads the same list. Pages work: the HeroUI table at
 (`limit`/`offset`, `total`) and row actions (edit, open publicly in a new tab,
 hide/unpublish, delete), and the
 editor at `/sites/<id>/pages/<pageID>` with schema-generated block forms,
-unsaved-change tracking, explicit Save, publish, rollback and the revision
-history. `/profile` is a placeholder, and media, patterns, tokens and users are
-still the target state. A saved revision can be previewed through a short-lived
-signed link without publishing. The admin is a pure API client: it holds no
-business logic that the API does not expose (see the invariants in the root
-`AGENTS.md`).
+autosave into a personal draft, explicit versions, a versions history, publish,
+rollback and conflict handling. `/profile` is a placeholder, and media, patterns,
+tokens and users are still the target state. Drafts and versions can be previewed
+through short-lived signed links without publishing. The admin is a pure API
+client: it holds no business logic that the API does not expose (see the
+invariants in the root `AGENTS.md`).
 
 ## Target structure
 
@@ -63,7 +63,7 @@ frontend/
 ├── features/                   # domain slices; never render a route
 │   ├── auth/  user/            # login, session, RBAC, users
 │   ├── site/                   # sites, domains, membership, theme, custom CSS
-│   ├── page/                   # pages, revisions, publish, rollback, preview
+│   ├── page/                   # pages, drafts, versions, publish, preview
 │   ├── content/                # component schema, block list, props forms
 │   ├── media/                  # uploads, asset metadata
 │   └── token/                  # agent API tokens and scopes
@@ -137,16 +137,22 @@ repository pins TypeScript 6.0.3.
   objects; an unsupported shape falls back to a JSON editor.
 - Unknown component types in a draft are shown as read-only with a warning; the
   editor must never silently drop blocks it does not understand.
-- The editor tracks unsaved changes and disables publishing while dirty:
-  publishing uses the last saved revision. Saving inserts a new revision;
-  `RevisionList` can load an old revision into the editor (then Save) or publish
-  it directly as a rollback. Both require the matching permission.
+- Autosave and Save write the caller's personal draft; neither creates a
+  version. The draft is keyed by the session and the page, so another user's
+  draft is never visible or touched. `draft_version` drives optimistic locking;
+  a `409 draft_conflict` stops autosave and shows the Reload / Save my version
+  and continue actions. The second action snapshots the server draft and the local
+  content as versions, then keeps editing the local content.
+- `VersionList` shows explicit versions and publish anchors. It can preview any
+  version, start the caller's draft from one, publish one, and delete one. The
+  current published version cannot be deleted; an older published version asks
+  for confirmation. Publish and Create version are disabled while the draft is
+  dirty or saving, so they never snapshot stale content.
 - Preview asks the API for a short-lived signed link and opens it in a new tab.
   The editor opens the tab synchronously before the request so a popup blocker
-  does not eat it. Preview is disabled while there are unsaved changes: it shows
-  the last saved revision. `RevisionList` can preview any historical revision
-  the same way. The link is a bearer token and expires; it is not an access
-  check.
+  does not eat it. Without a version it previews the caller's draft; a version is
+  previewed from `VersionList`. The link is a bearer token and expires; it is not
+  an access check.
 - Background image upload goes through `features/media`; the editor stores only
   media IDs in props.
 
@@ -304,7 +310,7 @@ repository pins TypeScript 6.0.3.
 - App Router routes: `page.tsx`, `layout.tsx`, `route.ts`; segments kebab-case.
 - Views: `views/<route>.tsx` with a default export, mirroring the route path.
 - Layouts: `layouts/<name>.tsx`.
-- Hooks: `useXxx` (`usePageRevisions.ts`).
+- Hooks: `useXxx` (`usePageVersions.ts`).
 - Variables/functions camelCase; types/interfaces PascalCase without `I`.
 - Constants UPPER_SNAKE_CASE.
 - Zustand stores: `useXxxStore`.
