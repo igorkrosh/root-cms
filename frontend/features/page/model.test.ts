@@ -4,6 +4,7 @@ import {
   editorStateFromRevision,
   pageIDFromPath,
   pageNumbers,
+  previewURL,
   sameContent,
   type PageRevision,
 } from "./model";
@@ -45,6 +46,30 @@ describe("pageNumbers", () => {
 
   it("keeps the last page without a trailing ellipsis", () => {
     expect(pageNumbers(12, 12)).toEqual([1, "ellipsis", 11, 12]);
+  });
+});
+
+describe("previewURL", () => {
+  const link = {
+    url: "https://site-a.localhost/_preview/token",
+    path: "/_preview/token",
+    expires_at: "2026-01-01T00:15:00Z",
+  };
+
+  it("uses the API URL when the host is unknown", () => {
+    expect(previewURL(link)).toBe(link.url);
+  });
+
+  it("keeps the current port in development", () => {
+    expect(previewURL(link, "site-a.localhost", "18443")).toBe(
+      "https://site-a.localhost:18443/_preview/token",
+    );
+  });
+
+  it("uses the default port when none is given", () => {
+    expect(previewURL(link, "site-a.localhost", "")).toBe(
+      "https://site-a.localhost/_preview/token",
+    );
   });
 });
 

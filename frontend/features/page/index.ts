@@ -1,6 +1,7 @@
 export {
   PAGE_SIZE,
   createPage,
+  createPagePreview,
   deletePage,
   fetchPage,
   fetchPages,
@@ -17,6 +18,7 @@ export { PageActions } from "./components/PageActions";
 export { RevisionList } from "./components/RevisionList";
 export {
   useCreatePage,
+  useCreatePreview,
   useDeletePage,
   usePage,
   usePageRevisions,
@@ -33,6 +35,7 @@ export {
   pageErrorMessage,
   pageIDFromPath,
   pageNumbers,
+  previewURL,
   sameContent,
 } from "./model";
 export type {
@@ -45,6 +48,7 @@ export type {
   PageRevision,
   PageRevisionList,
   PageSEO,
+  PreviewLink,
   SavePageRevisionRequest,
   UpdatePageRequest,
 } from "./model";

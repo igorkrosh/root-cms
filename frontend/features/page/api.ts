@@ -7,6 +7,7 @@ import type {
   PageList,
   PageRevision,
   PageRevisionList,
+  PreviewLink,
   SavePageRevisionRequest,
   UpdatePageRequest,
 } from "./model";
@@ -106,6 +107,21 @@ export function publishPage(
 ): Promise<Page> {
   return apiRequest<Page>(
     `/v1/sites/${encodeURIComponent(siteID)}/pages/${encodeURIComponent(pageID)}/publish`,
+    {
+      method: "POST",
+      body: JSON.stringify(revisionID ? { revision_id: revisionID } : {}),
+    },
+  );
+}
+
+/** POST /api/v1/sites/{siteID}/pages/{pageID}/preview */
+export function createPagePreview(
+  siteID: string,
+  pageID: string,
+  revisionID?: string,
+): Promise<PreviewLink> {
+  return apiRequest<PreviewLink>(
+    `/v1/sites/${encodeURIComponent(siteID)}/pages/${encodeURIComponent(pageID)}/preview`,
     {
       method: "POST",
       body: JSON.stringify(revisionID ? { revision_id: revisionID } : {}),

@@ -30,6 +30,9 @@ export type UpdatePageRequest = components["schemas"]["UpdatePageRequest"];
 /** Body of `POST /api/v1/sites/{siteID}/pages/{pageID}/revisions`. */
 export type SavePageRevisionRequest = components["schemas"]["SavePageRevisionRequest"];
 
+/** A short-lived link to an unpublished revision. */
+export type PreviewLink = components["schemas"]["PreviewLink"];
+
 /** The editable state of a page. */
 export type EditorState = {
   title: string;
@@ -90,6 +93,18 @@ export function pageNumbers(current: number, total: number): (number | "ellipsis
   pages.push(total);
 
   return pages;
+}
+
+/**
+ * The preview URL on the site's host. The API builds it for the default HTTPS
+ * port; in development the current port has to be kept.
+ */
+export function previewURL(link: PreviewLink, host?: string, port?: string): string {
+  if (!host) {
+    return link.url;
+  }
+
+  return `https://${host}${port ? `:${port}` : ""}${link.path}`;
 }
 
 /** The page id from `/sites/[siteID]/pages/[pageID]/...`, or null. */

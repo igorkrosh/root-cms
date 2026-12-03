@@ -237,6 +237,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sites/{siteID}/pages/{pageID}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                pageID: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a short-lived link to an unpublished revision
+         * @description Requires membership in the site. The link is a bearer token: anyone who has it can open the revision until it expires. Previews are no-store and noindex; they never enter the public page cache.
+         */
+        post: operations["createPagePreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/components": {
         parameters: {
             query?: never;
@@ -450,6 +473,21 @@ export interface components {
              * @description An older revision to roll back to; defaults to the draft.
              */
             revision_id?: string;
+        };
+        CreatePreviewRequest: {
+            /**
+             * Format: uuid
+             * @description The revision to preview; defaults to the current draft.
+             */
+            revision_id?: string;
+        };
+        PreviewLink: {
+            /** @description Absolute preview URL on the site's primary host. In a development environment with a non-standard HTTPS port, prefer `path` and build the URL with the current port. */
+            url: string;
+            /** @description The preview path on the site host, for example `/_preview/<token>`. */
+            path: string;
+            /** Format: date-time */
+            expires_at: string;
         };
         Component: {
             type: string;
@@ -1434,6 +1472,51 @@ export interface operations {
                 };
             };
             /** @description No such site or page. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createPagePreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                pageID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CreatePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The preview link and its expiry. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewLink"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site, page or revision. */
             404: {
                 headers: {
                     [name: string]: unknown;

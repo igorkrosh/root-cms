@@ -1,13 +1,13 @@
 "use client";
 
 import { Button, Card } from "@heroui/react";
-import { History, RotateCcw, Upload } from "lucide-react";
+import { Eye, History, RotateCcw, Upload } from "lucide-react";
 import { useState } from "react";
 
 import { FormError } from "@/shared/ui/FormError";
 
-import { usePageRevisions, usePublishPage } from "../hooks";
-import type { PageRevision } from "../model";
+import { useCreatePreview, usePageRevisions, usePublishPage } from "../hooks";
+import { pageErrorMessage, previewURL, type PageRevision } from "../model";
 
 /** The immutable history: load an old revision into the editor or publish it. */
 export function RevisionList({
@@ -17,6 +17,7 @@ export function RevisionList({
   canWrite,
   canPublish,
   onLoad,
+  publicHost,
 }: {
   siteID: string;
   pageID: string;
@@ -24,6 +25,7 @@ export function RevisionList({
   canWrite: boolean;
   canPublish: boolean;
   onLoad: (revision: PageRevision) => void;
+  publicHost?: string;
 }) {
   const { data, error, isPending } = usePageRevisions(siteID, pageID);
   const publish = usePublishPage(siteID, pageID);
@@ -82,7 +84,13 @@ export function RevisionList({
                   <p className="text-xs text-muted">{revision.message}</p>
                 ) : null}
 
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <PreviewRevisionButton
+                    pageID={pageID}
+                    publicHost={publicHost}
+                    revisionID={revision.id}
+                    siteID={siteID}
+                  />
                   {canWrite ? (
                     <Button size="sm" variant="secondary" onPress={() => onLoad(revision)}>
                       <RotateCcw aria-hidden className="size-4" />
@@ -109,6 +117,57 @@ export function RevisionList({
         <FormError>{publishError}</FormError>
       </Card.Content>
     </Card>
+  );
+}
+
+/** Opens one saved revision in a short-lived preview tab. */
+function PreviewRevisionButton({
+  siteID,
+  pageID,
+  revisionID,
+  publicHost,
+}: {
+  siteID: string;
+  pageID: string;
+  revisionID: string;
+  publicHost?: string;
+}) {
+  const preview = useCreatePreview(siteID, pageID);
+  const [error, setError] = useState<string | null>(null);
+
+  function open() {
+    setError(null);
+    const tab = window.open("", "_blank");
+
+    preview.mutate(revisionID, {
+      onSuccess: (link) => {
+        const url = previewURL(link, publicHost, window.location.port);
+        if (tab) {
+          tab.opener = null;
+          tab.location.href = url;
+          return;
+        }
+        window.open(url, "_blank", "noopener,noreferrer");
+      },
+      onError: (cause) => {
+        tab?.close();
+        setError(pageErrorMessage(cause, "Could not create a preview link."));
+      },
+    });
+  }
+
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <Button isDisabled={preview.isPending} size="sm" variant="ghost" onPress={open}>
+        <Eye aria-hidden className="size-4" />
+        Preview
+      </Button>
+      {error ? (
+        <span className="text-xs text-danger" role="alert">
+          {error}
+        </span>
+      ) : null}
+    </span>
   );
 }
 

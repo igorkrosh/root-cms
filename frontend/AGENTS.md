@@ -23,9 +23,10 @@ hide/unpublish, delete), and the
 editor at `/sites/<id>/pages/<pageID>` with schema-generated block forms,
 unsaved-change tracking, explicit Save, publish, rollback and the revision
 history. `/profile` is a placeholder, and media, patterns, tokens and users are
-still the target state. Draft preview and signed preview links are planned. The
-admin is a pure API client: it holds no business logic that the API does not
-expose (see the invariants in the root `AGENTS.md`).
+still the target state. A saved revision can be previewed through a short-lived
+signed link without publishing. The admin is a pure API client: it holds no
+business logic that the API does not expose (see the invariants in the root
+`AGENTS.md`).
 
 ## Target structure
 
@@ -140,8 +141,12 @@ repository pins TypeScript 6.0.3.
   publishing uses the last saved revision. Saving inserts a new revision;
   `RevisionList` can load an old revision into the editor (then Save) or publish
   it directly as a rollback. Both require the matching permission.
-- Preview through signed links is still planned; today the editor links to the
-  public URL after publishing.
+- Preview asks the API for a short-lived signed link and opens it in a new tab.
+  The editor opens the tab synchronously before the request so a popup blocker
+  does not eat it. Preview is disabled while there are unsaved changes: it shows
+  the last saved revision. `RevisionList` can preview any historical revision
+  the same way. The link is a bearer token and expires; it is not an access
+  check.
 - Background image upload goes through `features/media`; the editor stores only
   media IDs in props.
 

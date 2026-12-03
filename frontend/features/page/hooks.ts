@@ -10,6 +10,7 @@ import {
 import {
   PAGE_SIZE,
   createPage,
+  createPagePreview,
   deletePage,
   fetchPage,
   fetchPages,
@@ -101,6 +102,14 @@ export function usePublishPage(siteID: string, pageID: string) {
       });
       void queryClient.invalidateQueries({ queryKey: pageKeys.list(siteID) });
     },
+  });
+}
+
+/** Creates a short-lived preview link for the draft or one revision. */
+export function useCreatePreview(siteID: string, pageID: string) {
+  return useMutation({
+    mutationFn: (revisionID?: string) =>
+      createPagePreview(siteID, pageID, revisionID),
   });
 }
 

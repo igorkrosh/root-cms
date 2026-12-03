@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, Card, Input, Label, TextArea, TextField } from "@heroui/react";
-import { ExternalLink, Save, Upload } from "lucide-react";
+import { ExternalLink, Eye, Save, Upload } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -15,7 +15,9 @@ import {
   RevisionList,
   editorStateFromRevision,
   pageErrorMessage,
+  previewURL,
   sameContent,
+  useCreatePreview,
   usePage,
   usePublishPage,
   useSaveRevision,
@@ -42,6 +44,7 @@ export default function PageEditor({
 
   const save = useSaveRevision(siteID, pageID);
   const publish = usePublishPage(siteID, pageID);
+  const preview = useCreatePreview(siteID, pageID);
   const rename = useUpdatePagePath(siteID, pageID);
 
   const [editorState, setEditorState] = useState<EditorState | null>(null);
@@ -50,6 +53,7 @@ export default function PageEditor({
   const [formKey, setFormKey] = useState(0);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [publishError, setPublishError] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [pathError, setPathError] = useState<string | null>(null);
 
   const canWrite = session?.permissions.includes(PERMISSION_CONTENT_WRITE) ?? false;
@@ -119,6 +123,32 @@ export default function PageEditor({
     });
   }
 
+  function handlePreview(revisionID?: string) {
+    setPreviewError(null);
+
+    // Opening the tab synchronously keeps the popup blocker out of the way;
+    // the signed URL arrives after the request.
+    const tab = window.open("", "_blank");
+
+    preview.mutate(revisionID, {
+      onSuccess: (link) => {
+        const url = previewURL(link, site?.host, window.location.port);
+        if (tab) {
+          tab.opener = null;
+          tab.location.href = url;
+          return;
+        }
+        window.open(url, "_blank", "noopener,noreferrer");
+      },
+      onError: (cause) => {
+        tab?.close();
+        setPreviewError(
+          pageErrorMessage(cause, "Could not create a preview link. Try again."),
+        );
+      },
+    });
+  }
+
   function handleRename(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPathError(null);
@@ -175,6 +205,14 @@ export default function PageEditor({
               Open page
             </Link>
           ) : null}
+          <Button
+            isDisabled={preview.isPending || isDirty || save.isPending}
+            variant="secondary"
+            onPress={() => handlePreview()}
+          >
+            <Eye aria-hidden className="size-4" />
+            {preview.isPending ? "Preparing…" : "Preview"}
+          </Button>
           {canPublish ? (
             <Button
               isDisabled={publish.isPending || isDirty || save.isPending}
@@ -194,14 +232,15 @@ export default function PageEditor({
         </div>
       </div>
 
-      {canPublish && isDirty ? (
+      {isDirty ? (
         <p className="text-sm text-muted">
-          Save the draft before publishing; publishing uses the last saved revision.
+          Save the draft to preview or publish; both use the last saved revision.
         </p>
       ) : null}
 
       <FormError>{saveError}</FormError>
       <FormError>{publishError}</FormError>
+      <FormError>{previewError}</FormError>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-6">
@@ -363,6 +402,7 @@ export default function PageEditor({
             canPublish={canPublish}
             canWrite={canWrite}
             pageID={pageID}
+            publicHost={site?.host}
             publishedRevisionID={data.page.published_revision_id}
             siteID={siteID}
             onLoad={loadRevision}
