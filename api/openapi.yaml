@@ -799,6 +799,53 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/pages/{pageID}/preview:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: pageID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: createPagePreview
+      tags: [pages]
+      summary: Create a short-lived link to an unpublished revision
+      description: >
+        Requires membership in the site. The link is a bearer token: anyone who
+        has it can open the revision until it expires. Previews are no-store and
+        noindex; they never enter the public page cache.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePreviewRequest"
+      responses:
+        "200":
+          description: The preview link and its expiry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PreviewLink"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site, page or revision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/v1/components:
     get:
       operationId: listComponents
@@ -1219,6 +1266,31 @@ components:
           type: string
           format: uuid
           description: An older revision to roll back to; defaults to the draft.
+    CreatePreviewRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        revision_id:
+          type: string
+          format: uuid
+          description: The revision to preview; defaults to the current draft.
+    PreviewLink:
+      type: object
+      additionalProperties: false
+      required: [url, path, expires_at]
+      properties:
+        url:
+          type: string
+          description: >
+            Absolute preview URL on the site's primary host. In a development
+            environment with a non-standard HTTPS port, prefer `path` and build
+            the URL with the current port.
+        path:
+          type: string
+          description: The preview path on the site host, for example `/_preview/<token>`.
+        expires_at:
+          type: string
+          format: date-time
     Component:
       type: object
       additionalProperties: false

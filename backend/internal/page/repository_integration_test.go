@@ -171,6 +171,21 @@ func TestRepositoryPublishAndRollback(t *testing.T) {
 		t.Fatalf("revisions = %d/%d, want 2/2", len(revisions), total)
 	}
 
+	draftRevision, err := repo.Revision(ctx, viewer, siteID, created.Page.ID, uuid.Nil)
+	if err != nil {
+		t.Fatalf("Revision(draft) error = %v", err)
+	}
+	if draftRevision.ID != saved.ID {
+		t.Errorf("draft revision = %s, want %s", draftRevision.ID, saved.ID)
+	}
+	oldRevision, err := repo.Revision(ctx, viewer, siteID, created.Page.ID, created.Draft.ID)
+	if err != nil {
+		t.Fatalf("Revision(old) error = %v", err)
+	}
+	if oldRevision.ID != created.Draft.ID {
+		t.Errorf("old revision = %s, want %s", oldRevision.ID, created.Draft.ID)
+	}
+
 	published, err := repo.Publish(ctx, viewer, siteID, created.Page.ID, created.Draft.ID)
 	if err != nil {
 		t.Fatalf("Publish(first) error = %v", err)

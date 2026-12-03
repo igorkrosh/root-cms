@@ -2,13 +2,20 @@ package page
 
 import (
 	"context"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
 	"root-cms/internal/shared/httpx"
 	"root-cms/internal/shared/oapi"
+	"root-cms/internal/shared/preview"
 )
+
+func testSigner() *preview.Signer {
+	return preview.NewSigner("0123456789abcdef0123456789abcdef", time.Minute)
+}
 
 func writerPrincipal() httpx.Principal {
 	return httpx.Principal{
@@ -144,6 +151,67 @@ func TestListPagesIncludesAuthor(t *testing.T) {
 	}
 	if body.Items[0].Author.Id != authorID || body.Items[0].Author.Email != "author@example.test" {
 		t.Errorf("author = %+v", body.Items[0].Author)
+	}
+}
+
+func TestCreatePagePreview(t *testing.T) {
+	revision := Revision{ID: uuid.New(), SiteID: uuid.New(), PageID: uuid.New(), Title: "About"}
+	signer := testSigner()
+	h := NewHandler(
+		NewService(&fakeStore{revision: revision}, &fakeAccess{allowed: true, host: "site-a.localhost"}, &fakeValidator{}),
+		signer,
+	)
+
+	response, err := h.CreatePagePreview(
+		httpx.WithPrincipal(context.Background(), writerPrincipal()),
+		oapi.CreatePagePreviewRequestObject{
+			SiteID: revision.SiteID,
+			PageID: revision.PageID,
+		},
+	)
+	if err != nil {
+		t.Fatalf("CreatePagePreview() error = %v", err)
+	}
+
+	body, ok := response.(oapi.CreatePagePreview200JSONResponse)
+	if !ok {
+		t.Fatalf("response = %T, want 200", response)
+	}
+	if !strings.HasPrefix(body.Path, "/_preview/") {
+		t.Errorf("path = %q, want a preview path", body.Path)
+	}
+	if !strings.HasPrefix(body.Url, "https://site-a.localhost/_preview/") {
+		t.Errorf("url = %q", body.Url)
+	}
+
+	token := strings.TrimPrefix(body.Path, "/_preview/")
+	claims, err := signer.Verify(token)
+	if err != nil {
+		t.Fatalf("Verify() error = %v", err)
+	}
+	if claims.SiteID != revision.SiteID || claims.PageID != revision.PageID || claims.RevisionID != revision.ID {
+		t.Errorf("claims = %+v", claims)
+	}
+}
+
+func TestCreatePagePreviewNotFound(t *testing.T) {
+	h := NewHandler(
+		NewService(&fakeStore{err: ErrNotFound}, &fakeAccess{allowed: true, host: "site-a.localhost"}, &fakeValidator{}),
+		testSigner(),
+	)
+
+	response, err := h.CreatePagePreview(
+		httpx.WithPrincipal(context.Background(), writerPrincipal()),
+		oapi.CreatePagePreviewRequestObject{
+			SiteID: uuid.New(),
+			PageID: uuid.New(),
+		},
+	)
+	if err != nil {
+		t.Fatalf("CreatePagePreview() error = %v", err)
+	}
+	if _, ok := response.(oapi.CreatePagePreview404JSONResponse); !ok {
+		t.Fatalf("response = %T, want 404", response)
 	}
 }
 

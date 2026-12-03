@@ -17,9 +17,10 @@ resolution and the on-demand TLS ask against `site_domains`. Pages work:
 revision history, explicit publishing and rollback, block validation against the
 built-in `hero` and `rich_text` components, component discovery with JSON
 Schema, and a public renderer that serves the published revision at its path.
-`/healthz` is there too. Media, patterns, locales, signed draft preview, the
-agent API, river and `cmd/worker`/`cmd/mcp` are planned; this file describes
-their target state.
+A saved revision can be previewed through a short-lived signed link without
+publishing. `/healthz` is there too. Media, patterns, locales, the agent API,
+river and `cmd/worker`/`cmd/mcp` are planned; this file describes their target
+state.
 
 ## Target structure
 
@@ -153,9 +154,11 @@ Rules:
   When caching lands it is keyed by site, path and published revision
   (`site:{id}:page:{path}:{revision}`), so publishing and rollback switch keys
   without a purge.
-- Draft preview uses a short-lived signed token, responds with
-  `Cache-Control: no-store` and `X-Robots-Tag: noindex`, and never enters the
-  public cache.
+- Draft preview uses a short-lived HMAC token (`PREVIEW_SECRET`, `PREVIEW_TTL`)
+  at `/_preview/<token>` on the site host. The token carries site, page,
+  revision and expiry; a foreign site, expired or tampered token is `404`. The
+  response is `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow` and
+  `Referrer-Policy: no-referrer`, and it never enters the public cache.
 - `sitemap.xml` and `robots.txt` are per site; feeds come later.
 - Error pages (404, 500) use the site's theme. An unknown host returns 404 from
   the host resolver, before any site data is loaded.
@@ -318,6 +321,8 @@ Docker tag and the `go:generate` directive.
     site cascades its domains and memberships;
   - rich text sanitization — script, handlers and `javascript:` are stripped;
   - publish/rollback — the public render follows the published pointer;
+  - preview — a valid token renders the saved draft with no-store and noindex,
+    while an expired, tampered or foreign-site token is `404`;
   - props struct ↔ JSON Schema stay in sync;
   - every component renders a golden snapshot.
 - Tests live next to the code, package name with `_test`.

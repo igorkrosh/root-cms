@@ -18,9 +18,10 @@ Monorepo: backend, admin frontend, infrastructure, documentation.
 
 Status: the compose environment runs; the backend implements admin
 authentication, sites with primary and extra domains, site deletion, public host
-resolution, pages with immutable revisions and explicit publishing, and the
-public renderer for published pages. The admin panel has its login, the site
-list, site settings and the pages list with the block editor. This file and the
+resolution, pages with immutable revisions and explicit publishing, signed
+short-lived preview links for saved drafts, and the public renderer for
+published pages. The admin panel has its login, the site list, site settings and
+the pages list with the block editor. This file and the
 per-container `AGENTS.md` files record the decisions the implementation must
 follow. Each container file keeps its own `Status` section up to date once
 something runs.

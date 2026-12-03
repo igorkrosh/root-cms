@@ -8,6 +8,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Config is the validated runtime configuration of the API.
@@ -17,6 +18,8 @@ type Config struct {
 	Database          Database
 	RedisAddr         string
 	InternalAPISecret string
+	PreviewSecret     string
+	PreviewTTL        time.Duration
 	AdminEmail        string
 	AdminPassword     string
 }
@@ -66,12 +69,18 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	previewTTL, err := envDuration("PREVIEW_TTL", 15*time.Minute)
+	if err != nil {
+		return Config{}, err
+	}
 
 	cfg := Config{
 		BuildEnv:          env("BUILD_ENV", "dev"),
 		APIPort:           apiPort,
 		RedisAddr:         env("REDIS_ADDR", "redis:6379"),
 		InternalAPISecret: os.Getenv("INTERNAL_API_SECRET"),
+		PreviewSecret:     os.Getenv("PREVIEW_SECRET"),
+		PreviewTTL:        previewTTL,
 		AdminEmail:        strings.ToLower(strings.TrimSpace(os.Getenv("ADMIN_EMAIL"))),
 		AdminPassword:     os.Getenv("ADMIN_PASSWORD"),
 		Database: Database{
@@ -98,6 +107,7 @@ func Load() (Config, error) {
 		{"DATABASE_PASSWORD", cfg.Database.OwnerPassword},
 		{"DATABASE_USER", cfg.Database.OwnerUser},
 		{"INTERNAL_API_SECRET", cfg.InternalAPISecret},
+		{"PREVIEW_SECRET", cfg.PreviewSecret},
 		{"ADMIN_EMAIL", cfg.AdminEmail},
 		{"ADMIN_PASSWORD", cfg.AdminPassword},
 	}
@@ -112,6 +122,12 @@ func Load() (Config, error) {
 	}
 	if len(cfg.AdminPassword) < 12 {
 		return Config{}, fmt.Errorf("ADMIN_PASSWORD: want at least 12 characters")
+	}
+	if len(cfg.PreviewSecret) < 32 {
+		return Config{}, fmt.Errorf("PREVIEW_SECRET: want at least 32 characters")
+	}
+	if cfg.PreviewTTL <= 0 || cfg.PreviewTTL > 24*time.Hour {
+		return Config{}, fmt.Errorf("PREVIEW_TTL: want a positive duration up to 24h")
 	}
 
 	return cfg, nil
@@ -132,6 +148,18 @@ func envInt(name string, def int) (int, error) {
 	value, err := strconv.Atoi(raw)
 	if err != nil {
 		return 0, fmt.Errorf("%s: want an integer, got %q", name, raw)
+	}
+	return value, nil
+}
+
+func envDuration(name string, def time.Duration) (time.Duration, error) {
+	raw := os.Getenv(name)
+	if raw == "" {
+		return def, nil
+	}
+	value, err := time.ParseDuration(raw)
+	if err != nil {
+		return 0, fmt.Errorf("%s: want a duration, got %q", name, raw)
 	}
 	return value, nil
 }

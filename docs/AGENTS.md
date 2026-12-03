@@ -38,7 +38,7 @@ Decided: `0001` — Apache-2.0 license (see `adr/0001-apache-2-0-license.md`);
 `0002` — admin authentication; `0003` — multi-site, memberships and RLS;
 `0004` — site deletion and domains; `0005` — backend stack; `0006` — admin
 frontend; `0007` — content model: typed blocks, immutable revisions and
-explicit publishing.
+explicit publishing; `0008` — draft preview: signed short-lived links.
 
 Planned, written together with the implementation:
 

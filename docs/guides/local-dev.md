@@ -20,8 +20,8 @@ From the repository root:
 ```bash
 cp .env.example .env
 # fill in the required secrets, the environment does not start without them:
-#   INTERNAL_API_SECRET, DATABASE_PASSWORD, DATABASE_APP_PASSWORD,
-#   ADMIN_EMAIL, ADMIN_PASSWORD
+#   INTERNAL_API_SECRET, PREVIEW_SECRET, DATABASE_PASSWORD,
+#   DATABASE_APP_PASSWORD, ADMIN_EMAIL, ADMIN_PASSWORD
 openssl rand -hex 32
 docker compose up -d
 docker compose logs -f caddy
@@ -98,6 +98,9 @@ curl -b /tmp/cms.txt -X POST \
 # Hide a published page; the draft and its history stay.
 curl -b /tmp/cms.txt -X POST \
   https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/pages/$PAGE_ID/unpublish    # 200
+# Preview the saved draft without publishing; the link expires after PREVIEW_TTL.
+curl -b /tmp/cms.txt -H 'Content-Type: application/json' -d '{}' \
+  https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/pages/$PAGE_ID/preview     # 200
 # Deleting a site is irreversible and cascades its domains and content:
 # curl -b /tmp/cms.txt -X DELETE https://admin.root-cms.localhost/api/v1/sites/$SITE_ID
 curl -I http://site-a.localhost                        # 308 to https://site-a.localhost/...
@@ -193,6 +196,8 @@ must stay 80 and 443, otherwise ACME cannot validate the domain.
 | `API_PORT` | `8080` | Backend upstream port |
 | `FRONTEND_PORT` | `3000` | Admin frontend upstream port |
 | `INTERNAL_API_SECRET` | — | Required; shared secret for `/api/internal/tls/allow` |
+| `PREVIEW_SECRET` | — | Required; signs short-lived draft preview links (32+ chars) |
+| `PREVIEW_TTL` | `15m` | Lifetime of a preview link, as a Go duration |
 | `DATABASE_USER` | `root_cms` | Schema owner and migration role (image superuser) |
 | `DATABASE_PASSWORD` | — | Required; password of `DATABASE_USER` |
 | `DATABASE_NAME` | `root_cms` | Database name |

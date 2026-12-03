@@ -28,6 +28,7 @@ type Store interface {
 	Delete(ctx context.Context, viewer Viewer, siteID, pageID uuid.UUID) error
 	ListRevisions(ctx context.Context, viewer Viewer, siteID, pageID uuid.UUID, limit, offset int32) ([]Revision, int64, error)
 	SaveRevision(ctx context.Context, viewer Viewer, siteID, pageID uuid.UUID, revision Revision) (Revision, error)
+	Revision(ctx context.Context, viewer Viewer, siteID, pageID, revisionID uuid.UUID) (Revision, error)
 	Publish(ctx context.Context, viewer Viewer, siteID, pageID, revisionID uuid.UUID) (Page, error)
 	Unpublish(ctx context.Context, viewer Viewer, siteID, pageID uuid.UUID) (Page, error)
 	PublishedByPath(ctx context.Context, siteID uuid.UUID, path string) (PublishedPage, error)
@@ -52,7 +53,7 @@ func (s *Service) List(
 	siteID uuid.UUID,
 	limit, offset int,
 ) ([]Page, int64, error) {
-	if err := s.ensureAccess(ctx, viewer, siteID); err != nil {
+	if _, err := s.ensureAccess(ctx, viewer, siteID); err != nil {
 		return nil, 0, err
 	}
 
@@ -68,7 +69,7 @@ func (s *Service) Create(
 	seo SEO,
 	blocks []Block,
 ) (PageDetail, error) {
-	if err := s.ensureAccess(ctx, actor.Viewer(), siteID); err != nil {
+	if _, err := s.ensureAccess(ctx, actor.Viewer(), siteID); err != nil {
 		return PageDetail{}, err
 	}
 
@@ -113,7 +114,7 @@ func (s *Service) Get(
 	viewer Viewer,
 	siteID, pageID uuid.UUID,
 ) (PageDetail, error) {
-	if err := s.ensureAccess(ctx, viewer, siteID); err != nil {
+	if _, err := s.ensureAccess(ctx, viewer, siteID); err != nil {
 		return PageDetail{}, err
 	}
 
@@ -127,7 +128,7 @@ func (s *Service) UpdatePath(
 	siteID, pageID uuid.UUID,
 	path string,
 ) (Page, error) {
-	if err := s.ensureAccess(ctx, actor.Viewer(), siteID); err != nil {
+	if _, err := s.ensureAccess(ctx, actor.Viewer(), siteID); err != nil {
 		return Page{}, err
 	}
 
@@ -145,7 +146,7 @@ func (s *Service) Delete(
 	actor Actor,
 	siteID, pageID uuid.UUID,
 ) error {
-	if err := s.ensureAccess(ctx, actor.Viewer(), siteID); err != nil {
+	if _, err := s.ensureAccess(ctx, actor.Viewer(), siteID); err != nil {
 		return err
 	}
 
@@ -159,7 +160,7 @@ func (s *Service) ListRevisions(
 	siteID, pageID uuid.UUID,
 	limit, offset int,
 ) ([]Revision, int64, error) {
-	if err := s.ensureAccess(ctx, viewer, siteID); err != nil {
+	if _, err := s.ensureAccess(ctx, viewer, siteID); err != nil {
 		return nil, 0, err
 	}
 
@@ -176,7 +177,7 @@ func (s *Service) SaveRevision(
 	blocks []Block,
 	message string,
 ) (Revision, error) {
-	if err := s.ensureAccess(ctx, actor.Viewer(), siteID); err != nil {
+	if _, err := s.ensureAccess(ctx, actor.Viewer(), siteID); err != nil {
 		return Revision{}, err
 	}
 
@@ -217,7 +218,7 @@ func (s *Service) Publish(
 	siteID, pageID uuid.UUID,
 	revisionID *uuid.UUID,
 ) (Page, error) {
-	if err := s.ensureAccess(ctx, actor.Viewer(), siteID); err != nil {
+	if _, err := s.ensureAccess(ctx, actor.Viewer(), siteID); err != nil {
 		return Page{}, err
 	}
 
@@ -236,11 +237,46 @@ func (s *Service) Unpublish(
 	actor Actor,
 	siteID, pageID uuid.UUID,
 ) (Page, error) {
-	if err := s.ensureAccess(ctx, actor.Viewer(), siteID); err != nil {
+	if _, err := s.ensureAccess(ctx, actor.Viewer(), siteID); err != nil {
 		return Page{}, err
 	}
 
 	return s.store.Unpublish(ctx, actor.Viewer(), siteID, pageID)
+}
+
+// Preview returns a revision for a signed preview link and the site host used
+// to build that link. uuid.Nil selects the current draft.
+func (s *Service) Preview(
+	ctx context.Context,
+	actor Actor,
+	siteID, pageID uuid.UUID,
+	revisionID *uuid.UUID,
+) (Revision, string, error) {
+	host, err := s.ensureAccess(ctx, actor.Viewer(), siteID)
+	if err != nil {
+		return Revision{}, "", err
+	}
+
+	target := uuid.Nil
+	if revisionID != nil {
+		target = *revisionID
+	}
+
+	revision, err := s.store.Revision(ctx, actor.Viewer(), siteID, pageID, target)
+	if err != nil {
+		return Revision{}, "", err
+	}
+
+	return revision, host, nil
+}
+
+// Revision returns one revision for the preview renderer. The signed token is
+// the authorization; the caller already checked that the site matches.
+func (s *Service) Revision(
+	ctx context.Context,
+	siteID, pageID, revisionID uuid.UUID,
+) (Revision, error) {
+	return s.store.Revision(ctx, Viewer{}, siteID, pageID, revisionID)
 }
 
 // PublishedByPath returns the published revision at a public path. It runs
@@ -343,16 +379,20 @@ func (s *Service) validateBlocks(blocks []Block) ([]Block, error) {
 	return normalized, nil
 }
 
-func (s *Service) ensureAccess(ctx context.Context, viewer Viewer, siteID uuid.UUID) error {
-	allowed, err := s.access.CanAccess(ctx, siteID, viewer.UserID, viewer.Workspace)
+func (s *Service) ensureAccess(
+	ctx context.Context,
+	viewer Viewer,
+	siteID uuid.UUID,
+) (string, error) {
+	host, allowed, err := s.access.Site(ctx, siteID, viewer.UserID, viewer.Workspace)
 	if err != nil {
-		return fmt.Errorf("checking site access: %w", err)
+		return "", fmt.Errorf("checking site access: %w", err)
 	}
 	if !allowed {
-		return ErrNotFound
+		return "", ErrNotFound
 	}
 
-	return nil
+	return host, nil
 }
 
 func pageLimit(limit int) int32 {

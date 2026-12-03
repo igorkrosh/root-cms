@@ -38,4 +38,5 @@ type Meta struct {
 	Description string
 	Canonical   string
 	SiteName    string
+	NoIndex     bool
 }

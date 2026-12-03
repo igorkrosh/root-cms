@@ -149,9 +149,36 @@ curl -b /tmp/cms.txt -X POST \
   https://admin.<domain>/api/v1/sites/$SITE_ID/pages/$PAGE_ID/publish
 ```
 
+## Draft preview
+
+A saved revision can be opened without publishing it. The admin asks the API
+for a link:
+
+```bash
+curl -b /tmp/cms.txt -H 'Content-Type: application/json' -d '{}' \
+  https://admin.<domain>/api/v1/sites/$SITE_ID/pages/$PAGE_ID/preview
+# {"url":"https://site-a.localhost/_preview/<token>","path":"/_preview/<token>","expires_at":"..."}
+```
+
+- The link is a bearer token: anyone who has it can open the revision until it
+  expires (`PREVIEW_TTL`, 15 minutes by default).
+- It is revision-scoped, so it can show a historical revision too. Saving again
+  produces a new revision and a new link; the old link keeps showing the old
+  revision until it expires.
+- The preview is rendered on the real site host with the theme, but with
+  `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`,
+  `Referrer-Policy: no-referrer` and a robots meta tag. It is not in the sitemap
+  and never enters the public cache.
+- Only saved revisions are previewed. The editor disables Preview while there
+  are unsaved changes.
+- The admin opens previews in a new tab. The signed link is not an access-control
+  list: revoking a membership does not revoke a link already handed out; only
+  expiry or rotating `PREVIEW_SECRET` does.
+- The decision is in [ADR 0008](adr/0008-draft-preview.md).
+
 ## Not implemented yet
 
-Patterns, media and images in props, locales, signed draft preview, sitemap,
-robots and feeds, rendered-page caching, and per-site theming. Idempotency keys
-and the audit log arrive with the agent API. The sidebar and the `AGENTS.md`
-files mark them as later work.
+Patterns, media and images in props, locales, sitemap, robots and feeds,
+rendered-page caching, and per-site theming. Idempotency keys and the audit log
+arrive with the agent API. The sidebar and the `AGENTS.md` files mark them as
+later work.

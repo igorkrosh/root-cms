@@ -9,16 +9,24 @@ import (
 
 	"root-cms/internal/shared/httpx"
 	"root-cms/internal/shared/oapi"
+	"root-cms/internal/shared/preview"
 )
 
 // Handler implements the page endpoints of the generated contract.
 type Handler struct {
-	svc *Service
+	svc    *Service
+	signer *preview.Signer
 }
 
-// NewHandler binds the handler to the service.
-func NewHandler(svc *Service) *Handler {
-	return &Handler{svc: svc}
+// NewHandler binds the handler to the service and the preview signer. The
+// signer is optional for handlers that do not create preview links.
+func NewHandler(svc *Service, signers ...*preview.Signer) *Handler {
+	var signer *preview.Signer
+	if len(signers) > 0 {
+		signer = signers[0]
+	}
+
+	return &Handler{svc: svc, signer: signer}
 }
 
 // ListPages returns the pages of a site.
@@ -285,6 +293,51 @@ func (h *Handler) PublishPage(
 	}
 
 	return oapi.PublishPage200JSONResponse(toOAPIPage(published)), nil
+}
+
+// CreatePagePreview returns a short-lived link to an unpublished revision.
+func (h *Handler) CreatePagePreview(
+	ctx context.Context,
+	request oapi.CreatePagePreviewRequestObject,
+) (oapi.CreatePagePreviewResponseObject, error) {
+	principal, ok := httpx.PrincipalFromContext(ctx)
+	if !ok {
+		return oapi.CreatePagePreview401JSONResponse(apiError("unauthorized", "no session")), nil
+	}
+	if h.signer == nil {
+		return nil, errors.New("preview signer is not configured")
+	}
+
+	var revisionID *uuid.UUID
+	if request.Body != nil && request.Body.RevisionId != nil {
+		id := *request.Body.RevisionId
+		revisionID = &id
+	}
+
+	revision, host, err := h.svc.Preview(
+		ctx,
+		actorFor(principal),
+		request.SiteID,
+		request.PageID,
+		revisionID,
+	)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return oapi.CreatePagePreview404JSONResponse(
+			apiError("not_found", "no such site, page or revision"),
+		), nil
+	case err != nil:
+		return nil, fmt.Errorf("creating page preview: %w", err)
+	}
+
+	token, expiresAt := h.signer.Sign(request.SiteID, request.PageID, revision.ID)
+	path := "/_preview/" + token
+
+	return oapi.CreatePagePreview200JSONResponse(oapi.PreviewLink{
+		Url:       "https://" + host + path,
+		Path:      path,
+		ExpiresAt: expiresAt,
+	}), nil
 }
 
 // UnpublishPage hides a page by clearing the published pointer.

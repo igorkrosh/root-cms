@@ -6,11 +6,13 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
 	"root-cms/internal/page"
+	"root-cms/internal/shared/preview"
 	"root-cms/internal/site"
 )
 
@@ -24,12 +26,18 @@ func (f fakeSites) ByHost(context.Context, string) (site.Site, error) {
 }
 
 type fakePages struct {
-	published page.PublishedPage
-	err       error
+	published   page.PublishedPage
+	err         error
+	revision    page.Revision
+	revisionErr error
 }
 
 func (f fakePages) PublishedByPath(context.Context, uuid.UUID, string) (page.PublishedPage, error) {
 	return f.published, f.err
+}
+
+func (f fakePages) Revision(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (page.Revision, error) {
+	return f.revision, f.revisionErr
 }
 
 func publishedPage(blocks []page.Block) page.PublishedPage {
@@ -173,6 +181,85 @@ func TestEscapesSiteName(t *testing.T) {
 	}
 	if !strings.Contains(body, "&lt;script&gt;") {
 		t.Errorf("escaped site name missing from the page: %q", body)
+	}
+}
+
+func TestPreviewRendersUnpublishedRevision(t *testing.T) {
+	siteID := uuid.New()
+	pageID := uuid.New()
+	revisionID := uuid.New()
+	signer := preview.NewSigner("0123456789abcdef0123456789abcdef", time.Minute)
+	token, _ := signer.Sign(siteID, pageID, revisionID)
+
+	h := Handler{
+		Sites:   fakeSites{site: site.Site{ID: siteID, Name: "Site A", Host: "site-a.localhost"}},
+		Pages:   fakePages{revision: page.Revision{Title: "Draft", Blocks: []page.Block{{ID: "1", Type: "hero", Props: map[string]any{"heading": "Preview"}}}}},
+		Preview: signer,
+	}
+
+	req := httptest.NewRequest("GET", "/_preview/"+token, nil)
+	req.Host = "site-a.localhost"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != 200 {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store", got)
+	}
+	if got := rec.Header().Get("X-Robots-Tag"); got != "noindex, nofollow" {
+		t.Errorf("X-Robots-Tag = %q", got)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, `<meta name="robots" content="noindex, nofollow">`) {
+		t.Error("preview body is missing the robots meta tag")
+	}
+	if !strings.Contains(body, `<h1 class="hero__heading">Preview</h1>`) {
+		t.Error("preview body is missing the revision block")
+	}
+}
+
+func TestPreviewRejectsWrongSite(t *testing.T) {
+	signer := preview.NewSigner("0123456789abcdef0123456789abcdef", time.Minute)
+	token, _ := signer.Sign(uuid.New(), uuid.New(), uuid.New())
+
+	h := Handler{
+		Sites:   fakeSites{site: site.Site{ID: uuid.New(), Name: "Site A", Host: "site-a.localhost"}},
+		Pages:   fakePages{},
+		Preview: signer,
+	}
+
+	req := httptest.NewRequest("GET", "/_preview/"+token, nil)
+	req.Host = "site-a.localhost"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != 404 {
+		t.Fatalf("status = %d, want 404", rec.Code)
+	}
+}
+
+func TestPreviewRejectsExpiredAndTamperedTokens(t *testing.T) {
+	siteID := uuid.New()
+	expired := preview.NewSigner("0123456789abcdef0123456789abcdef", -time.Minute)
+	token, _ := expired.Sign(siteID, uuid.New(), uuid.New())
+
+	h := Handler{
+		Sites:   fakeSites{site: site.Site{ID: siteID, Name: "Site A", Host: "site-a.localhost"}},
+		Pages:   fakePages{},
+		Preview: preview.NewSigner("0123456789abcdef0123456789abcdef", time.Minute),
+	}
+
+	for _, value := range []string{token, token + "x"} {
+		req := httptest.NewRequest("GET", "/_preview/"+value, nil)
+		req.Host = "site-a.localhost"
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+
+		if rec.Code != 404 {
+			t.Errorf("token %q: status = %d, want 404", value, rec.Code)
+		}
 	}
 }
 

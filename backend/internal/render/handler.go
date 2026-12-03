@@ -7,12 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/a-h/templ"
 	"github.com/google/uuid"
 
 	"root-cms/internal/page"
+	"root-cms/internal/shared/preview"
 	"root-cms/internal/site"
 	"root-cms/theme"
 	"root-cms/theme/component"
@@ -24,15 +26,19 @@ type SiteResolver interface {
 	ByHost(ctx context.Context, host string) (site.Site, error)
 }
 
-// PageReader answers with the revision the published pointer selects.
+// PageReader answers with the revision the published pointer selects and,
+// for a signed preview, with one explicit revision.
 type PageReader interface {
 	PublishedByPath(ctx context.Context, siteID uuid.UUID, path string) (page.PublishedPage, error)
+	Revision(ctx context.Context, siteID, pageID, revisionID uuid.UUID) (page.Revision, error)
 }
 
-// Handler is the public page renderer. It never reads drafts.
+// Handler is the public page renderer. It never reads drafts except through a
+// verified preview token.
 type Handler struct {
-	Sites SiteResolver
-	Pages PageReader
+	Sites   SiteResolver
+	Pages   PageReader
+	Preview *preview.Signer
 }
 
 // ServeHTTP resolves the host and the path, then renders the published page.
@@ -41,6 +47,11 @@ type Handler struct {
 func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/assets/theme.css" {
 		serveAsset(w, r)
+		return
+	}
+
+	if strings.HasPrefix(r.URL.Path, "/_preview/") {
+		h.servePreview(w, r)
 		return
 	}
 
@@ -151,6 +162,75 @@ func canonicalURL(r *http.Request, host, path string) string {
 	return scheme + "://" + host + path
 }
 
+func (h Handler) servePreview(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		writeError(w, r, http.StatusMethodNotAllowed, "Method not allowed", "This page answers GET and HEAD only.")
+		return
+	}
+
+	token := strings.TrimPrefix(r.URL.Path, "/_preview/")
+	if token == "" || h.Preview == nil {
+		writeError(w, r, http.StatusNotFound, "Preview not found", "This preview link is invalid or has expired.")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	resolved, err := h.Sites.ByHost(ctx, r.Host)
+	switch {
+	case errors.Is(err, site.ErrNotFound):
+		writeError(w, r, http.StatusNotFound, "Preview not found", "This preview link is invalid or has expired.")
+		return
+	case err != nil:
+		writeError(w, r, http.StatusServiceUnavailable, "Preview unavailable", "The preview could not be loaded. Try again later.")
+		return
+	}
+
+	claims, err := h.Preview.Verify(token)
+	if err != nil || claims.SiteID != resolved.ID {
+		writeError(w, r, http.StatusNotFound, "Preview not found", "This preview link is invalid or has expired.")
+		return
+	}
+
+	revision, err := h.Pages.Revision(ctx, resolved.ID, claims.PageID, claims.RevisionID)
+	switch {
+	case errors.Is(err, page.ErrNotFound):
+		writeError(w, r, http.StatusNotFound, "Preview not found", "This page or revision no longer exists.")
+		return
+	case err != nil:
+		writeError(w, r, http.StatusServiceUnavailable, "Preview unavailable", "The preview could not be loaded. Try again later.")
+		return
+	}
+
+	meta := component.Meta{
+		Title:       documentTitle(resolved.Name, revision),
+		Description: revision.SEO.Description,
+		SiteName:    resolved.Name,
+		NoIndex:     true,
+	}
+	body := Blocks(blockComponents(revision.Blocks))
+
+	var rendered bytes.Buffer
+	if err := layouts.Base(meta, body).Render(ctx, &rendered); err != nil {
+		writeError(w, r, http.StatusInternalServerError, "Preview unavailable", "The preview could not be rendered.")
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+
+	if r.Method == http.MethodHead {
+		return
+	}
+	_, _ = w.Write(rendered.Bytes())
+}
+
 func serveAsset(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
@@ -176,6 +256,8 @@ func writeError(w http.ResponseWriter, r *http.Request, status int, title, messa
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Robots-Tag", "noindex")
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(status)
 

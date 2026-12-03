@@ -11,13 +11,14 @@ import (
 
 type fakeAccess struct {
 	allowed bool
+	host    string
 	err     error
 	calls   int
 }
 
-func (f *fakeAccess) CanAccess(context.Context, uuid.UUID, uuid.UUID, bool) (bool, error) {
+func (f *fakeAccess) Site(context.Context, uuid.UUID, uuid.UUID, bool) (string, bool, error) {
 	f.calls++
-	return f.allowed, f.err
+	return f.host, f.allowed, f.err
 }
 
 type fakeValidator struct {
@@ -34,6 +35,7 @@ type fakeStore struct {
 	total       int64
 	revs        []Revision
 	rev         Revision
+	revision    Revision
 	page        Page
 	err         error
 	created     Page
@@ -100,6 +102,10 @@ func (f *fakeStore) SaveRevision(
 ) (Revision, error) {
 	f.viewer, f.saved = viewer, revision
 	return f.rev, f.err
+}
+
+func (f *fakeStore) Revision(context.Context, Viewer, uuid.UUID, uuid.UUID, uuid.UUID) (Revision, error) {
+	return f.revision, f.err
 }
 
 func (f *fakeStore) Publish(

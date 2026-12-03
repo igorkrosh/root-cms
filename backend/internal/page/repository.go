@@ -381,6 +381,55 @@ func (r *Repository) SaveRevision(
 	return saved, nil
 }
 
+// Revision returns one revision of a page. uuid.Nil selects the current draft.
+func (r *Repository) Revision(
+	ctx context.Context,
+	viewer Viewer,
+	siteID, pageID, revisionID uuid.UUID,
+) (Revision, error) {
+	var revision Revision
+
+	err := database.WithScope(ctx, r.pool, viewerScope(viewer, siteID), func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+
+		target := revisionID
+		if target == uuid.Nil {
+			page, err := q.GetPage(ctx, sqlc.GetPageParams{ID: pageID, SiteID: siteID})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return fmt.Errorf("getting page: %w", err)
+			}
+
+			target = uuidFromPg(page.DraftRevisionID)
+			if target == uuid.Nil {
+				return ErrNotFound
+			}
+		}
+
+		row, err := q.GetPageRevision(ctx, sqlc.GetPageRevisionParams{
+			ID:     target,
+			PageID: pageID,
+			SiteID: siteID,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("getting revision: %w", err)
+		}
+
+		revision = revisionFromRow(row)
+		return nil
+	})
+	if err != nil {
+		return Revision{}, err
+	}
+
+	return revision, nil
+}
+
 // Publish moves the published pointer. uuid.Nil publishes the current draft;
 // any other id must belong to the page.
 func (r *Repository) Publish(

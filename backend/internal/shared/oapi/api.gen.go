@@ -85,6 +85,12 @@ type CreatePageRequest struct {
 	Title string   `json:"title"`
 }
 
+// CreatePreviewRequest defines model for CreatePreviewRequest.
+type CreatePreviewRequest struct {
+	// RevisionId The revision to preview; defaults to the current draft.
+	RevisionId *openapi_types.UUID `json:"revision_id,omitempty"`
+}
+
 // CreateSiteRequest defines model for CreateSiteRequest.
 type CreateSiteRequest struct {
 	// Host The primary domain, for example `site-a.localhost`. Normalized to lowercase; must be a valid DNS name and unique across sites.
@@ -177,6 +183,17 @@ type PageSEO struct {
 
 	// Title Overrides the document title when not empty.
 	Title string `json:"title"`
+}
+
+// PreviewLink defines model for PreviewLink.
+type PreviewLink struct {
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Path The preview path on the site host, for example `/_preview/<token>`.
+	Path string `json:"path"`
+
+	// Url Absolute preview URL on the site's primary host. In a development environment with a non-standard HTTPS port, prefer `path` and build the URL with the current port.
+	Url string `json:"url"`
 }
 
 // PublishPageRequest defines model for PublishPageRequest.
@@ -285,6 +302,9 @@ type CreatePageJSONRequestBody = CreatePageRequest
 // UpdatePageJSONRequestBody defines body for UpdatePage for application/json ContentType.
 type UpdatePageJSONRequestBody = UpdatePageRequest
 
+// CreatePagePreviewJSONRequestBody defines body for CreatePagePreview for application/json ContentType.
+type CreatePagePreviewJSONRequestBody = CreatePreviewRequest
+
 // PublishPageJSONRequestBody defines body for PublishPage for application/json ContentType.
 type PublishPageJSONRequestBody = PublishPageRequest
 
@@ -344,6 +364,9 @@ type ServerInterface interface {
 	// UpdatePage Change the path of a page
 	// (PATCH /api/v1/sites/{siteID}/pages/{pageID})
 	UpdatePage(c *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID)
+	// CreatePagePreview Create a short-lived link to an unpublished revision
+	// (POST /api/v1/sites/{siteID}/pages/{pageID}/preview)
+	CreatePagePreview(c *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID)
 	// PublishPage Publish or roll back a page
 	// (POST /api/v1/sites/{siteID}/pages/{pageID}/publish)
 	PublishPage(c *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID)
@@ -816,6 +839,40 @@ func (siw *ServerInterfaceWrapper) UpdatePage(c *gin.Context) {
 	siw.Handler.UpdatePage(c, siteID, pageID)
 }
 
+// CreatePagePreview operation middleware
+func (siw *ServerInterfaceWrapper) CreatePagePreview(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "siteID" -------------
+	var siteID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "siteID", c.Param("siteID"), &siteID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter siteID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "pageID" -------------
+	var pageID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageID", c.Param("pageID"), &pageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter pageID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreatePagePreview(c, siteID, pageID)
+}
+
 // PublishPage operation middleware
 func (siw *ServerInterfaceWrapper) PublishPage(c *gin.Context) {
 
@@ -1015,6 +1072,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID/revisions", wrapper.SavePageRevision)
 	router.POST(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID/publish", wrapper.PublishPage)
 	router.POST(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID/unpublish", wrapper.UnpublishPage)
+	router.POST(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID/preview", wrapper.CreatePagePreview)
 	router.GET(options.BaseURL+"/api/v1/components", wrapper.ListComponents)
 	router.POST(options.BaseURL+"/api/auth/login", wrapper.LoginAdmin)
 	router.POST(options.BaseURL+"/api/auth/logout", wrapper.LogoutAdmin)
@@ -2164,6 +2222,58 @@ func (response UpdatePage409JSONResponse) VisitUpdatePageResponse(w http.Respons
 	return err
 }
 
+type CreatePagePreviewRequestObject struct {
+	SiteID openapi_types.UUID `json:"siteID"`
+	PageID openapi_types.UUID `json:"pageID"`
+	Body   *CreatePagePreviewJSONRequestBody
+}
+
+type CreatePagePreviewResponseObject interface {
+	VisitCreatePagePreviewResponse(w http.ResponseWriter) error
+}
+
+type CreatePagePreview200JSONResponse PreviewLink
+
+func (response CreatePagePreview200JSONResponse) VisitCreatePagePreviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePagePreview401JSONResponse Error
+
+func (response CreatePagePreview401JSONResponse) VisitCreatePagePreviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePagePreview404JSONResponse Error
+
+func (response CreatePagePreview404JSONResponse) VisitCreatePagePreviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PublishPageRequestObject struct {
 	SiteID openapi_types.UUID `json:"siteID"`
 	PageID openapi_types.UUID `json:"pageID"`
@@ -2522,6 +2632,9 @@ type StrictServerInterface interface {
 	// UpdatePage Change the path of a page
 	// (PATCH /api/v1/sites/{siteID}/pages/{pageID})
 	UpdatePage(ctx context.Context, request UpdatePageRequestObject) (UpdatePageResponseObject, error)
+	// CreatePagePreview Create a short-lived link to an unpublished revision
+	// (POST /api/v1/sites/{siteID}/pages/{pageID}/preview)
+	CreatePagePreview(ctx context.Context, request CreatePagePreviewRequestObject) (CreatePagePreviewResponseObject, error)
 	// PublishPage Publish or roll back a page
 	// (POST /api/v1/sites/{siteID}/pages/{pageID}/publish)
 	PublishPage(ctx context.Context, request PublishPageRequestObject) (PublishPageResponseObject, error)
@@ -3135,6 +3248,54 @@ func (sh *strictHandler) UpdatePage(ctx *gin.Context, siteID openapi_types.UUID,
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(UpdatePageResponseObject); ok {
 		if err := validResponse.VisitUpdatePageResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreatePagePreview operation middleware
+func (sh *strictHandler) CreatePagePreview(ctx *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID) {
+	var request CreatePagePreviewRequestObject
+
+	request.SiteID = siteID
+	request.PageID = pageID
+
+	var body CreatePagePreviewJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(ctx, err)
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.CreatePagePreview(ctx, request.(CreatePagePreviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreatePagePreview")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CreatePagePreviewResponseObject); ok {
+		if err := validResponse.VisitCreatePagePreviewResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

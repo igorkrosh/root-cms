@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func setRequired(t *testing.T) {
 	t.Helper()
@@ -9,6 +12,7 @@ func setRequired(t *testing.T) {
 	t.Setenv("DATABASE_USER", "root_cms")
 	t.Setenv("DATABASE_PASSWORD", "owner-secret")
 	t.Setenv("INTERNAL_API_SECRET", "internal")
+	t.Setenv("PREVIEW_SECRET", "0123456789abcdef0123456789abcdef")
 	t.Setenv("ADMIN_EMAIL", "Admin@Example.com")
 	t.Setenv("ADMIN_PASSWORD", "correct horse battery")
 }
@@ -39,6 +43,9 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.AdminEmail != "admin@example.com" {
 		t.Errorf("AdminEmail = %q, want the normalized address", cfg.AdminEmail)
 	}
+	if cfg.PreviewTTL != 15*time.Minute {
+		t.Errorf("PreviewTTL = %s, want 15m", cfg.PreviewTTL)
+	}
 }
 
 func TestLoadRequiresSecrets(t *testing.T) {
@@ -46,6 +53,7 @@ func TestLoadRequiresSecrets(t *testing.T) {
 		"DATABASE_APP_PASSWORD",
 		"DATABASE_PASSWORD",
 		"DATABASE_USER",
+		"PREVIEW_SECRET",
 		"ADMIN_EMAIL",
 		"ADMIN_PASSWORD",
 	} {
@@ -66,6 +74,24 @@ func TestLoadRejectsShortAdminPassword(t *testing.T) {
 
 	if _, err := Load(); err == nil {
 		t.Fatal("Load() accepted a short ADMIN_PASSWORD")
+	}
+}
+
+func TestLoadRejectsShortPreviewSecret(t *testing.T) {
+	setRequired(t)
+	t.Setenv("PREVIEW_SECRET", "short")
+
+	if _, err := Load(); err == nil {
+		t.Fatal("Load() accepted a short PREVIEW_SECRET")
+	}
+}
+
+func TestLoadRejectsBadPreviewTTL(t *testing.T) {
+	setRequired(t)
+	t.Setenv("PREVIEW_TTL", "soon")
+
+	if _, err := Load(); err == nil {
+		t.Fatal("Load() accepted a non-duration PREVIEW_TTL")
 	}
 }
 

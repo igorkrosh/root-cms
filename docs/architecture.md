@@ -8,8 +8,9 @@ decisions and their reasoning live in [adr/](adr/).
 Status: Caddy, Postgres, Redis, admin authentication, sites and public host
 resolution run. Pages work end to end: the admin edits typed blocks, every save
 is an immutable revision, publishing moves a pointer and the public renderer
-serves the published revision at the page path. The agent API, media, patterns
-and the worker are still planned and marked as such.
+serves the published revision at the page path. Saved drafts preview through
+short-lived signed links without publishing. The agent API, media, patterns and
+the worker are still planned and marked as such.
 
 ## Containers
 
@@ -134,8 +135,13 @@ is in [content-model.md](content-model.md) and [ADR 0007](adr/0007-content-model
   through the theme registry inside `theme/layouts`, sets the title, meta
   description and canonical URL, and returns `404` for a path without a published
   revision.
-- Draft preview through signed links and rendered-page caching are not
-  implemented yet. Both will reuse the same renderer.
+- Draft preview uses a short-lived HMAC link (`/_preview/<token>`) on the site
+  host. The renderer verifies the site, page and revision, renders the saved
+  revision, and responds with `no-store`, `noindex` and `no-referrer`. It never
+  enters the public path or cache. The decision is in
+  [ADR 0008](adr/0008-draft-preview.md).
+- Rendered-page caching is not implemented yet; the renderer reads Postgres on
+  each request.
 
 ## TLS
 

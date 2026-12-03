@@ -40,8 +40,8 @@ authenticates the admin panel, creates sites with their primary and extra
 domains, deletes them and resolves public hosts to them. Pages are edited as
 typed blocks in the admin: every save is an immutable revision, publishing moves
 a pointer, rollback is instant, and the backend renders the published revision at
-the page path. Media, patterns, locales, draft preview and the agent API are
-next. The design is recorded as decisions in the `AGENTS.md` files and
+the page path. Saved drafts can be previewed through short-lived signed links
+without publishing. Media, patterns, locales and the agent API are next. The design is recorded as decisions in the `AGENTS.md` files and
 `docs/adr/`, which the implementation must follow.
 
 ## Documentation

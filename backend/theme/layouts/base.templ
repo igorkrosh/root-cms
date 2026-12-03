@@ -18,6 +18,9 @@ templ Base(meta component.Meta, body templ.Component) {
 			if meta.Canonical != "" {
 				<link rel="canonical" href={ meta.Canonical }/>
 			}
+			if meta.NoIndex {
+				<meta name="robots" content="noindex, nofollow"/>
+			}
 			if meta.SiteName != "" {
 				<meta property="og:site_name" content={ meta.SiteName }/>
 			}

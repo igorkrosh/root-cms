@@ -28,6 +28,7 @@ import (
 	"root-cms/internal/shared/database"
 	"root-cms/internal/shared/migrate"
 	"root-cms/internal/shared/oapi"
+	"root-cms/internal/shared/preview"
 	"root-cms/internal/site"
 	"root-cms/internal/user"
 )
@@ -95,12 +96,14 @@ func run(logger *slog.Logger) error {
 		siteAccess{sites: siteService},
 		contentRegistry,
 	)
+	previewSigner := preview.NewSigner(cfg.PreviewSecret, cfg.PreviewTTL)
 
 	router := newRouter(cfg, logger, dependencies{
 		auth:    authService,
 		sites:   siteService,
 		pages:   pageService,
 		content: contentRegistry,
+		preview: previewSigner,
 	})
 
 	srv := &http.Server{
@@ -138,6 +141,7 @@ type dependencies struct {
 	sites   *site.Service
 	pages   *page.Service
 	content *content.Registry
+	preview *preview.Signer
 }
 
 // siteAccess adapts the site service to the page feature's access port. The
@@ -146,21 +150,21 @@ type siteAccess struct {
 	sites *site.Service
 }
 
-// CanAccess reports whether the user may work on the site.
-func (a siteAccess) CanAccess(
+// Site reports whether the user may work on the site and returns its host.
+func (a siteAccess) Site(
 	ctx context.Context,
 	siteID, userID uuid.UUID,
 	workspace bool,
-) (bool, error) {
-	_, err := a.sites.Get(ctx, site.Viewer{UserID: userID, Workspace: workspace}, siteID)
+) (string, bool, error) {
+	found, err := a.sites.Get(ctx, site.Viewer{UserID: userID, Workspace: workspace}, siteID)
 	switch {
 	case errors.Is(err, site.ErrNotFound):
-		return false, nil
+		return "", false, nil
 	case err != nil:
-		return false, err
+		return "", false, err
 	}
 
-	return true, nil
+	return found.Host, true, nil
 }
 
 // The *API types exist so the generated contract can be composed from feature
@@ -222,7 +226,7 @@ func newRouter(cfg config.Config, logger *slog.Logger, deps dependencies) *gin.E
 		apiHandler{
 			authAPI:    authAPI{Handler: auth.NewHandler(deps.auth)},
 			siteAPI:    siteAPI{Handler: site.NewHandler(deps.sites)},
-			pageAPI:    pageAPI{Handler: page.NewHandler(deps.pages)},
+			pageAPI:    pageAPI{Handler: page.NewHandler(deps.pages, deps.preview)},
 			contentAPI: contentAPI{Handler: content.NewHandler(deps.content)},
 		},
 		nil,
@@ -254,7 +258,7 @@ func newRouter(cfg config.Config, logger *slog.Logger, deps dependencies) *gin.E
 	// missing session or permission means.
 	oapi.RegisterHandlers(router.Group("", deps.auth.Middleware()), strict)
 
-	public := render.Handler{Sites: deps.sites, Pages: deps.pages}
+	public := render.Handler{Sites: deps.sites, Pages: deps.pages, Preview: deps.preview}
 	router.NoRoute(func(c *gin.Context) {
 		if strings.HasPrefix(c.Request.URL.Path, "/api/") {
 			c.JSON(http.StatusNotFound, gin.H{"code": "not_found", "message": "no such endpoint"})

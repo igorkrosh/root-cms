@@ -134,10 +134,11 @@ func (e *ValidationError) Error() string {
 	return fmt.Sprintf("invalid blocks: %d problem(s)", len(e.Problems))
 }
 
-// Access decides whether a user may work on a site. It is implemented by the
-// site feature and injected in cmd.
+// Access decides whether a user may work on a site and returns its primary
+// host for preview links. It is implemented by the site feature and injected in
+// cmd.
 type Access interface {
-	CanAccess(ctx context.Context, siteID, userID uuid.UUID, workspace bool) (bool, error)
+	Site(ctx context.Context, siteID, userID uuid.UUID, workspace bool) (host string, ok bool, err error)
 }
 
 // Validator validates and normalizes blocks. It is implemented by the content
