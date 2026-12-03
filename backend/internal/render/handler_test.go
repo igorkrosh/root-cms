@@ -26,18 +26,18 @@ func (f fakeSites) ByHost(context.Context, string) (site.Site, error) {
 }
 
 type fakePages struct {
-	published   page.PublishedPage
-	err         error
-	revision    page.Revision
-	revisionErr error
+	published  page.PublishedPage
+	err        error
+	content    page.Content
+	contentErr error
 }
 
 func (f fakePages) PublishedByPath(context.Context, uuid.UUID, string) (page.PublishedPage, error) {
 	return f.published, f.err
 }
 
-func (f fakePages) Revision(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (page.Revision, error) {
-	return f.revision, f.revisionErr
+func (f fakePages) PreviewContent(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID) (page.Content, error) {
+	return f.content, f.contentErr
 }
 
 func publishedPage(blocks []page.Block) page.PublishedPage {
@@ -45,7 +45,7 @@ func publishedPage(blocks []page.Block) page.PublishedPage {
 		PageID: uuid.New(),
 		SiteID: uuid.New(),
 		Path:   "/about",
-		Revision: page.Revision{
+		Version: page.Version{
 			Title:  "About us",
 			SEO:    page.SEO{Description: "What we do"},
 			Blocks: blocks,
@@ -184,16 +184,16 @@ func TestEscapesSiteName(t *testing.T) {
 	}
 }
 
-func TestPreviewRendersUnpublishedRevision(t *testing.T) {
+func TestPreviewRendersDraft(t *testing.T) {
 	siteID := uuid.New()
 	pageID := uuid.New()
-	revisionID := uuid.New()
+	draftID := uuid.New()
 	signer := preview.NewSigner("0123456789abcdef0123456789abcdef", time.Minute)
-	token, _ := signer.Sign(siteID, pageID, revisionID)
+	token, _ := signer.Sign(siteID, pageID, draftID, uuid.Nil)
 
 	h := Handler{
 		Sites:   fakeSites{site: site.Site{ID: siteID, Name: "Site A", Host: "site-a.localhost"}},
-		Pages:   fakePages{revision: page.Revision{Title: "Draft", Blocks: []page.Block{{ID: "1", Type: "hero", Props: map[string]any{"heading": "Preview"}}}}},
+		Pages:   fakePages{content: page.Content{Title: "Draft", Blocks: []page.Block{{ID: "1", Type: "hero", Props: map[string]any{"heading": "Preview"}}}}},
 		Preview: signer,
 	}
 
@@ -216,13 +216,13 @@ func TestPreviewRendersUnpublishedRevision(t *testing.T) {
 		t.Error("preview body is missing the robots meta tag")
 	}
 	if !strings.Contains(body, `<h1 class="hero__heading">Preview</h1>`) {
-		t.Error("preview body is missing the revision block")
+		t.Error("preview body is missing the draft block")
 	}
 }
 
 func TestPreviewRejectsWrongSite(t *testing.T) {
 	signer := preview.NewSigner("0123456789abcdef0123456789abcdef", time.Minute)
-	token, _ := signer.Sign(uuid.New(), uuid.New(), uuid.New())
+	token, _ := signer.Sign(uuid.New(), uuid.New(), uuid.New(), uuid.Nil)
 
 	h := Handler{
 		Sites:   fakeSites{site: site.Site{ID: uuid.New(), Name: "Site A", Host: "site-a.localhost"}},
@@ -243,7 +243,7 @@ func TestPreviewRejectsWrongSite(t *testing.T) {
 func TestPreviewRejectsExpiredAndTamperedTokens(t *testing.T) {
 	siteID := uuid.New()
 	expired := preview.NewSigner("0123456789abcdef0123456789abcdef", -time.Minute)
-	token, _ := expired.Sign(siteID, uuid.New(), uuid.New())
+	token, _ := expired.Sign(siteID, uuid.New(), uuid.New(), uuid.Nil)
 
 	h := Handler{
 		Sites:   fakeSites{site: site.Site{ID: siteID, Name: "Site A", Host: "site-a.localhost"}},

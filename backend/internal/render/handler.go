@@ -1,4 +1,4 @@
-// Package render turns the published revision of a page into public HTML.
+// Package render turns the published version of a page into public HTML.
 package render
 
 import (
@@ -26,11 +26,11 @@ type SiteResolver interface {
 	ByHost(ctx context.Context, host string) (site.Site, error)
 }
 
-// PageReader answers with the revision the published pointer selects and,
-// for a signed preview, with one explicit revision.
+// PageReader answers with the version the published pointer selects and, for a
+// signed preview, with one explicit draft or version.
 type PageReader interface {
 	PublishedByPath(ctx context.Context, siteID uuid.UUID, path string) (page.PublishedPage, error)
-	Revision(ctx context.Context, siteID, pageID, revisionID uuid.UUID) (page.Revision, error)
+	PreviewContent(ctx context.Context, siteID, pageID, draftID, versionID uuid.UUID) (page.Content, error)
 }
 
 // Handler is the public page renderer. It never reads drafts except through a
@@ -42,7 +42,7 @@ type Handler struct {
 }
 
 // ServeHTTP resolves the host and the path, then renders the published page.
-// An unknown host or a path without a published revision is a 404 before any
+// An unknown host or a path without a published version is a 404 before any
 // content is rendered.
 func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/assets/theme.css" {
@@ -90,14 +90,15 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	content := published.Version.Content()
 	meta := component.Meta{
-		Title:       documentTitle(resolved.Name, published.Revision),
-		Description: published.Revision.SEO.Description,
+		Title:       documentTitle(resolved.Name, content),
+		Description: content.SEO.Description,
 		Canonical:   canonicalURL(r, resolved.Host, published.Path),
 		SiteName:    resolved.Name,
 	}
 
-	body := Blocks(blockComponents(published.Revision.Blocks))
+	body := Blocks(blockComponents(content.Blocks))
 
 	var rendered bytes.Buffer
 	if err := layouts.Base(meta, body).Render(ctx, &rendered); err != nil {
@@ -122,7 +123,7 @@ func blockComponents(blocks []page.Block) []templ.Component {
 	for _, block := range blocks {
 		rendered, err := theme.Render(block.Type, block.Props)
 		if err != nil {
-			// Revisions are validated on write; a bad row is skipped rather than
+			// Drafts and versions are validated on write; a bad row is skipped rather than
 			// breaking the whole page.
 			continue
 		}
@@ -132,10 +133,10 @@ func blockComponents(blocks []page.Block) []templ.Component {
 	return components
 }
 
-func documentTitle(siteName string, revision page.Revision) string {
-	title := revision.SEO.Title
+func documentTitle(siteName string, content page.Content) string {
+	title := content.SEO.Title
 	if title == "" {
-		title = revision.Title
+		title = content.Title
 	}
 	if siteName == "" || title == siteName {
 		return title
@@ -194,10 +195,10 @@ func (h Handler) servePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	revision, err := h.Pages.Revision(ctx, resolved.ID, claims.PageID, claims.RevisionID)
+	content, err := h.Pages.PreviewContent(ctx, resolved.ID, claims.PageID, claims.DraftID, claims.VersionID)
 	switch {
 	case errors.Is(err, page.ErrNotFound):
-		writeError(w, r, http.StatusNotFound, "Preview not found", "This page or revision no longer exists.")
+		writeError(w, r, http.StatusNotFound, "Preview not found", "This page, draft or version no longer exists.")
 		return
 	case err != nil:
 		writeError(w, r, http.StatusServiceUnavailable, "Preview unavailable", "The preview could not be loaded. Try again later.")
@@ -205,12 +206,12 @@ func (h Handler) servePreview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	meta := component.Meta{
-		Title:       documentTitle(resolved.Name, revision),
-		Description: revision.SEO.Description,
+		Title:       documentTitle(resolved.Name, content),
+		Description: content.SEO.Description,
 		SiteName:    resolved.Name,
 		NoIndex:     true,
 	}
-	body := Blocks(blockComponents(revision.Blocks))
+	body := Blocks(blockComponents(content.Blocks))
 
 	var rendered bytes.Buffer
 	if err := layouts.Base(meta, body).Render(ctx, &rendered); err != nil {

@@ -1,6 +1,6 @@
 # 0007 — Content model: blocks, immutable revisions and explicit publishing
 
-- Status: accepted
+- Status: superseded by 0009
 - Date: 2026-12-02
 
 ## Context

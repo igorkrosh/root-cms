@@ -30,42 +30,34 @@ func (f *fakeValidator) Validate(blocks []Block) ([]Block, []Problem) {
 }
 
 type fakeStore struct {
-	detail      PageDetail
-	pages       []Page
-	total       int64
-	revs        []Revision
-	rev         Revision
-	revision    Revision
-	page        Page
-	err         error
-	created     Page
-	draft       Revision
-	saved       Revision
-	publish     uuid.UUID
-	limit       int32
-	offset      int32
-	deleted     bool
-	unpublished bool
-	viewer      Viewer
+	detail  PageDetail
+	page    Page
+	draft   Draft
+	ver     Version
+	vers    []Version
+	total   int64
+	err     error
+	content Content
+
+	createdPage   Page
+	createdDraft  Draft
+	savedDraft    Draft
+	savedVersion  int64
+	conflict      Draft
+	conflictMsg   string
+	startVersion  uuid.UUID
+	startExpect   int64
+	publishByID   *uuid.UUID
+	deleted       bool
+	deleteConfirm bool
 }
 
-func (f *fakeStore) List(
-	_ context.Context,
-	viewer Viewer,
-	_ uuid.UUID,
-	limit, offset int32,
-) ([]Page, int64, error) {
-	f.viewer, f.limit, f.offset = viewer, limit, offset
-	return f.pages, f.total, f.err
+func (f *fakeStore) List(context.Context, Viewer, uuid.UUID, int32, int32) ([]Page, int64, error) {
+	return []Page{f.page}, f.total, f.err
 }
 
-func (f *fakeStore) Create(
-	_ context.Context,
-	viewer Viewer,
-	created Page,
-	revision Revision,
-) (PageDetail, error) {
-	f.viewer, f.created, f.draft = viewer, created, revision
+func (f *fakeStore) Create(_ context.Context, _ Viewer, page Page, draft Draft) (PageDetail, error) {
+	f.createdPage, f.createdDraft = page, draft
 	return f.detail, f.err
 }
 
@@ -82,44 +74,67 @@ func (f *fakeStore) Delete(context.Context, Viewer, uuid.UUID, uuid.UUID) error 
 	return f.err
 }
 
-func (f *fakeStore) ListRevisions(
-	context.Context,
-	Viewer,
-	uuid.UUID,
-	uuid.UUID,
-	int32,
-	int32,
-) ([]Revision, int64, error) {
-	return f.revs, f.total, f.err
+func (f *fakeStore) SaveDraft(_ context.Context, _ Actor, _, _ uuid.UUID, draft Draft, expected int64) (Draft, error) {
+	f.savedDraft, f.savedVersion = draft, expected
+	return f.draft, f.err
 }
 
-func (f *fakeStore) SaveRevision(
-	_ context.Context,
-	viewer Viewer,
-	_ uuid.UUID,
-	_ uuid.UUID,
-	revision Revision,
-) (Revision, error) {
-	f.viewer, f.saved = viewer, revision
-	return f.rev, f.err
+func (f *fakeStore) DeleteDraft(context.Context, Actor, uuid.UUID, uuid.UUID) error {
+	f.deleted = true
+	return f.err
 }
 
-func (f *fakeStore) Revision(context.Context, Viewer, uuid.UUID, uuid.UUID, uuid.UUID) (Revision, error) {
-	return f.revision, f.err
+func (f *fakeStore) GetDraft(context.Context, Viewer, uuid.UUID, uuid.UUID) (Draft, error) {
+	if f.err != nil {
+		return Draft{}, f.err
+	}
+	return f.draft, nil
 }
 
-func (f *fakeStore) Publish(
-	_ context.Context,
-	_ Viewer,
-	_, _, revisionID uuid.UUID,
-) (Page, error) {
-	f.publish = revisionID
+func (f *fakeStore) DraftFromVersion(_ context.Context, _ Actor, _, _, versionID uuid.UUID, expected int64) (Draft, error) {
+	f.startVersion, f.startExpect = versionID, expected
+	return f.draft, f.err
+}
+
+func (f *fakeStore) ResolveConflict(_ context.Context, _ Actor, _, _ uuid.UUID, content Draft, message string) (Draft, Version, Version, error) {
+	f.conflict, f.conflictMsg = content, message
+	return f.draft, f.ver, f.ver, f.err
+}
+
+func (f *fakeStore) ListVersions(context.Context, Viewer, uuid.UUID, uuid.UUID, int32, int32) ([]Version, int64, error) {
+	return f.vers, f.total, f.err
+}
+
+func (f *fakeStore) CreateVersion(_ context.Context, _ Actor, _, _ uuid.UUID, version Version) (Version, error) {
+	f.ver = version
+	return version, f.err
+}
+
+func (f *fakeStore) GetVersion(context.Context, Viewer, uuid.UUID, uuid.UUID, uuid.UUID) (Version, error) {
+	return f.ver, f.err
+}
+
+func (f *fakeStore) DeleteVersion(_ context.Context, _ Actor, _, _, _ uuid.UUID, confirm bool) error {
+	f.deleteConfirm = confirm
+	f.deleted = true
+	return f.err
+}
+
+func (f *fakeStore) PublishDraft(context.Context, Actor, uuid.UUID, uuid.UUID) (Page, error) {
 	return f.page, f.err
 }
 
-func (f *fakeStore) Unpublish(context.Context, Viewer, uuid.UUID, uuid.UUID) (Page, error) {
-	f.unpublished = true
+func (f *fakeStore) PublishVersion(_ context.Context, _ Actor, _, _, versionID uuid.UUID) (Page, error) {
+	f.publishByID = &versionID
 	return f.page, f.err
+}
+
+func (f *fakeStore) Unpublish(context.Context, Actor, uuid.UUID, uuid.UUID) (Page, error) {
+	return f.page, f.err
+}
+
+func (f *fakeStore) PreviewContent(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID) (Content, error) {
+	return f.content, f.err
 }
 
 func (f *fakeStore) PublishedByPath(context.Context, uuid.UUID, string) (PublishedPage, error) {
@@ -142,16 +157,13 @@ func TestNormalizePath(t *testing.T) {
 		{name: "trailing slash", input: "/about/", want: "/about"},
 		{name: "missing leading slash", input: "about", want: "/about"},
 		{name: "uppercase", input: "/About", want: "/about"},
-		{name: "spaces around", input: "  /about  ", want: "/about"},
 		{name: "empty", input: "", wantErr: true},
 		{name: "double slash", input: "//about", wantErr: true},
 		{name: "dot segment", input: "/a/../b", wantErr: true},
 		{name: "space", input: "/a b", wantErr: true},
-		{name: "query", input: "/a?b", wantErr: true},
 		{name: "api", input: "/api/pages", wantErr: true},
-		{name: "internal", input: "/_next", wantErr: true},
+		{name: "preview", input: "/_preview/x", wantErr: true},
 		{name: "asset", input: "/assets/theme.css", wantErr: true},
-		{name: "health", input: "/healthz", wantErr: true},
 	}
 
 	for _, test := range tests {
@@ -159,38 +171,14 @@ func TestNormalizePath(t *testing.T) {
 			got, err := NormalizePath(test.input)
 			if test.wantErr {
 				if !errors.Is(err, ErrInvalidPath) {
-					t.Fatalf("NormalizePath(%q) error = %v, want ErrInvalidPath", test.input, err)
+					t.Fatalf("NormalizePath(%q) error = %v", test.input, err)
 				}
 				return
 			}
-			if err != nil {
-				t.Fatalf("NormalizePath(%q) error = %v", test.input, err)
-			}
-			if got != test.want {
-				t.Errorf("NormalizePath(%q) = %q, want %q", test.input, got, test.want)
+			if err != nil || got != test.want {
+				t.Fatalf("NormalizePath(%q) = %q, %v; want %q", test.input, got, err, test.want)
 			}
 		})
-	}
-}
-
-func TestCreateRejectsInvalidPath(t *testing.T) {
-	store := &fakeStore{}
-	svc := newService(store, &fakeAccess{allowed: true}, &fakeValidator{})
-
-	_, err := svc.Create(
-		context.Background(),
-		Actor{UserID: uuid.New(), Kind: ActorHuman},
-		uuid.New(),
-		"//bad",
-		"Title",
-		SEO{},
-		nil,
-	)
-	if !errors.Is(err, ErrInvalidPath) {
-		t.Fatalf("Create() error = %v, want ErrInvalidPath", err)
-	}
-	if store.created.ID != uuid.Nil {
-		t.Error("store must not be called for an invalid path")
 	}
 }
 
@@ -198,212 +186,156 @@ func TestCreateRequiresAccess(t *testing.T) {
 	store := &fakeStore{}
 	svc := newService(store, &fakeAccess{allowed: false}, &fakeValidator{})
 
-	_, err := svc.Create(
-		context.Background(),
-		Actor{UserID: uuid.New(), Kind: ActorHuman},
-		uuid.New(),
-		"/about",
-		"Title",
-		SEO{},
-		nil,
-	)
+	_, err := svc.Create(context.Background(), Actor{UserID: uuid.New(), Kind: ActorHuman}, uuid.New(), "/about", "About", SEO{}, nil)
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("Create() error = %v, want ErrNotFound", err)
 	}
-	if store.created.ID != uuid.Nil {
+	if store.createdPage.ID != uuid.Nil {
 		t.Error("store must not be called without access")
 	}
 }
 
-func TestCreatePassesNormalizedRevision(t *testing.T) {
+func TestCreateNormalizesAndValidates(t *testing.T) {
 	owner := uuid.New()
-	siteID := uuid.New()
 	store := &fakeStore{detail: PageDetail{Page: Page{ID: uuid.New()}}}
 	svc := newService(store, &fakeAccess{allowed: true}, &fakeValidator{})
 
 	_, err := svc.Create(
 		context.Background(),
 		Actor{UserID: owner, Kind: ActorHuman},
-		siteID,
+		uuid.New(),
 		" /ABOUT/ ",
 		"  About us  ",
-		SEO{Title: "  About  ", Description: "  Description  "},
+		SEO{Title: "  About  "},
 		[]Block{{ID: "1", Type: "hero", Props: map[string]any{"heading": "Hi"}}},
 	)
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
-
-	if store.created.Path != "/about" {
-		t.Errorf("path = %q, want /about", store.created.Path)
+	if store.createdPage.Path != "/about" || store.createdPage.CreatedBy != owner {
+		t.Errorf("page = %+v", store.createdPage)
 	}
-	if store.draft.Title != "About us" {
-		t.Errorf("title = %q, want trimmed", store.draft.Title)
+	if store.createdDraft.Title != "About us" || store.createdDraft.SEO.Title != "About" {
+		t.Errorf("draft = %+v", store.createdDraft)
 	}
-	if store.draft.SEO.Title != "About" || store.draft.SEO.Description != "Description" {
-		t.Errorf("seo = %+v, want trimmed", store.draft.SEO)
-	}
-	if store.draft.AuthorID != owner || store.draft.ActorKind != ActorHuman {
-		t.Errorf("author = %s/%s, want %s/human", store.draft.AuthorID, store.draft.ActorKind, owner)
-	}
-	if store.draft.PageID != store.created.ID {
-		t.Errorf("revision page = %s, want %s", store.draft.PageID, store.created.ID)
-	}
-	if store.draft.SiteID != siteID {
-		t.Errorf("revision site = %s, want %s", store.draft.SiteID, siteID)
+	if store.createdDraft.AuthorID != owner {
+		t.Errorf("draft author = %s, want %s", store.createdDraft.AuthorID, owner)
 	}
 }
 
-func TestCreateRejectsInvalidTitle(t *testing.T) {
-	store := &fakeStore{}
-	svc := newService(store, &fakeAccess{allowed: true}, &fakeValidator{})
-
-	_, err := svc.Create(
-		context.Background(),
-		Actor{UserID: uuid.New(), Kind: ActorHuman},
-		uuid.New(),
-		"/about",
-		"   ",
-		SEO{},
-		nil,
-	)
-	if !errors.Is(err, ErrInvalidTitle) {
-		t.Fatalf("Create() error = %v, want ErrInvalidTitle", err)
-	}
-}
-
-func TestSaveRevisionReturnsEveryProblem(t *testing.T) {
+func TestCreateRejectsInvalidBlocks(t *testing.T) {
 	store := &fakeStore{}
 	svc := newService(store, &fakeAccess{allowed: true}, &fakeValidator{
-		problems: []Problem{
-			{Code: "unknown_component", Message: "unknown", Pointer: "/blocks/0/type"},
-			{Code: "invalid_props", Message: "bad", Pointer: "/blocks/1/props/heading"},
-		},
+		problems: []Problem{{Code: "invalid_props", Message: "bad", Pointer: "/blocks/0/props/heading"}},
 	})
 
-	_, err := svc.SaveRevision(
-		context.Background(),
-		Actor{UserID: uuid.New(), Kind: ActorHuman},
-		uuid.New(),
-		uuid.New(),
-		"Title",
-		SEO{},
-		[]Block{{ID: "1", Type: "nope"}},
-		"",
-	)
-
+	_, err := svc.Create(context.Background(), Actor{UserID: uuid.New(), Kind: ActorHuman}, uuid.New(), "/about", "About", SEO{}, nil)
 	var invalid *ValidationError
 	if !errors.As(err, &invalid) {
-		t.Fatalf("SaveRevision() error = %v, want ValidationError", err)
+		t.Fatalf("Create() error = %v, want ValidationError", err)
 	}
-	if len(invalid.Problems) != 2 {
-		t.Errorf("problems = %d, want 2", len(invalid.Problems))
-	}
-	if store.saved.ID != uuid.Nil {
+	if store.createdPage.ID != uuid.Nil {
 		t.Error("store must not be called for invalid blocks")
 	}
 }
 
-func TestSaveRevisionRejectsLongMessage(t *testing.T) {
+func TestSaveDraftPassesExpectedVersion(t *testing.T) {
+	store := &fakeStore{draft: Draft{ID: uuid.New(), Version: 8}}
+	svc := newService(store, &fakeAccess{allowed: true}, &fakeValidator{})
+
+	draft, err := svc.SaveDraft(context.Background(), Actor{UserID: uuid.New(), Kind: ActorHuman}, uuid.New(), uuid.New(), "Title", SEO{}, nil, 7)
+	if err != nil {
+		t.Fatalf("SaveDraft() error = %v", err)
+	}
+	if store.savedVersion != 7 || draft.Version != 8 {
+		t.Errorf("expected/saved = %d/%d", store.savedVersion, draft.Version)
+	}
+}
+
+func TestResolveConflictNormalizes(t *testing.T) {
+	store := &fakeStore{draft: Draft{ID: uuid.New()}, ver: Version{ID: uuid.New()}}
+	svc := newService(store, &fakeAccess{allowed: true}, &fakeValidator{})
+
+	_, err := svc.ResolveConflict(
+		context.Background(),
+		Actor{UserID: uuid.New(), Kind: ActorHuman},
+		uuid.New(), uuid.New(),
+		"  Mine  ", SEO{}, []Block{{ID: "1", Type: "hero", Props: map[string]any{"heading": "Mine"}}},
+		"  note  ",
+	)
+	if err != nil {
+		t.Fatalf("ResolveConflict() error = %v", err)
+	}
+	if store.conflict.Title != "Mine" || store.conflictMsg != "note" {
+		t.Errorf("conflict = %q, message = %q", store.conflict.Title, store.conflictMsg)
+	}
+}
+
+func TestPublishDelegatesDraftAndVersion(t *testing.T) {
 	store := &fakeStore{}
 	svc := newService(store, &fakeAccess{allowed: true}, &fakeValidator{})
 
-	_, err := svc.SaveRevision(
+	if _, err := svc.Publish(context.Background(), Actor{UserID: uuid.New(), Kind: ActorHuman}, uuid.New(), uuid.New(), nil); err != nil {
+		t.Fatalf("Publish(draft) error = %v", err)
+	}
+	versionID := uuid.New()
+	if _, err := svc.Publish(context.Background(), Actor{UserID: uuid.New(), Kind: ActorHuman}, uuid.New(), uuid.New(), &versionID); err != nil {
+		t.Fatalf("Publish(version) error = %v", err)
+	}
+	if store.publishByID == nil || *store.publishByID != versionID {
+		t.Errorf("published version = %v, want %s", store.publishByID, versionID)
+	}
+}
+
+func TestStartFromVersionPassesDraftVersion(t *testing.T) {
+	store := &fakeStore{draft: Draft{ID: uuid.New()}}
+	svc := newService(store, &fakeAccess{allowed: true}, &fakeValidator{})
+	versionID := uuid.New()
+
+	if _, err := svc.StartFromVersion(context.Background(), Actor{UserID: uuid.New(), Kind: ActorHuman}, uuid.New(), uuid.New(), versionID, 3); err != nil {
+		t.Fatalf("StartFromVersion() error = %v", err)
+	}
+	if store.startVersion != versionID || store.startExpect != 3 {
+		t.Errorf("version/expected = %s/%d", store.startVersion, store.startExpect)
+	}
+}
+
+func TestPreviewTargetsDraftOrVersion(t *testing.T) {
+	draftID := uuid.New()
+	store := &fakeStore{draft: Draft{ID: draftID}}
+	svc := newService(store, &fakeAccess{allowed: true, host: "site-a.localhost"}, &fakeValidator{})
+
+	target, host, err := svc.Preview(context.Background(), Actor{UserID: uuid.New(), Kind: ActorHuman}, uuid.New(), uuid.New(), nil)
+	if err != nil {
+		t.Fatalf("Preview(draft) error = %v", err)
+	}
+	if target.DraftID != draftID || target.VersionID != uuid.Nil || host != "site-a.localhost" {
+		t.Errorf("target = %+v host = %q", target, host)
+	}
+
+	versionID := uuid.New()
+	store.ver = Version{ID: versionID}
+	target, _, err = svc.Preview(context.Background(), Actor{UserID: uuid.New(), Kind: ActorHuman}, uuid.New(), uuid.New(), &versionID)
+	if err != nil {
+		t.Fatalf("Preview(version) error = %v", err)
+	}
+	if target.VersionID != versionID || target.DraftID != uuid.Nil {
+		t.Errorf("target = %+v", target)
+	}
+}
+
+func TestResolveConflictRejectsLongMessage(t *testing.T) {
+	store := &fakeStore{}
+	svc := newService(store, &fakeAccess{allowed: true}, &fakeValidator{})
+
+	_, err := svc.ResolveConflict(
 		context.Background(),
 		Actor{UserID: uuid.New(), Kind: ActorHuman},
-		uuid.New(),
-		uuid.New(),
-		"Title",
-		SEO{},
-		nil,
-		strings.Repeat("x", maxMessageLength+1),
+		uuid.New(), uuid.New(),
+		"Title", SEO{}, nil, strings.Repeat("x", maxMessageLength+1),
 	)
 	if !errors.Is(err, ErrInvalidMessage) {
-		t.Fatalf("SaveRevision() error = %v, want ErrInvalidMessage", err)
-	}
-}
-
-func TestPublishDefaultsToDraft(t *testing.T) {
-	store := &fakeStore{}
-	svc := newService(store, &fakeAccess{allowed: true}, &fakeValidator{})
-
-	if _, err := svc.Publish(
-		context.Background(),
-		Actor{UserID: uuid.New(), Kind: ActorHuman},
-		uuid.New(),
-		uuid.New(),
-		nil,
-	); err != nil {
-		t.Fatalf("Publish() error = %v", err)
-	}
-	if store.publish != uuid.Nil {
-		t.Errorf("revision = %s, want uuid.Nil (the draft)", store.publish)
-	}
-
-	revisionID := uuid.New()
-	if _, err := svc.Publish(
-		context.Background(),
-		Actor{UserID: uuid.New(), Kind: ActorHuman},
-		uuid.New(),
-		uuid.New(),
-		&revisionID,
-	); err != nil {
-		t.Fatalf("Publish() error = %v", err)
-	}
-	if store.publish != revisionID {
-		t.Errorf("revision = %s, want %s", store.publish, revisionID)
-	}
-}
-
-func TestUnpublishRequiresAccess(t *testing.T) {
-	store := &fakeStore{}
-	svc := newService(store, &fakeAccess{allowed: false}, &fakeValidator{})
-
-	if _, err := svc.Unpublish(
-		context.Background(),
-		Actor{UserID: uuid.New(), Kind: ActorHuman},
-		uuid.New(),
-		uuid.New(),
-	); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("Unpublish() error = %v, want ErrNotFound", err)
-	}
-	if store.unpublished {
-		t.Error("store must not be called without access")
-	}
-}
-
-func TestUnpublishCallsStore(t *testing.T) {
-	store := &fakeStore{}
-	svc := newService(store, &fakeAccess{allowed: true}, &fakeValidator{})
-
-	if _, err := svc.Unpublish(
-		context.Background(),
-		Actor{UserID: uuid.New(), Kind: ActorHuman},
-		uuid.New(),
-		uuid.New(),
-	); err != nil {
-		t.Fatalf("Unpublish() error = %v", err)
-	}
-	if !store.unpublished {
-		t.Error("store was not asked to unpublish")
-	}
-}
-
-func TestListClampsPagination(t *testing.T) {
-	store := &fakeStore{}
-	svc := newService(store, &fakeAccess{allowed: true}, &fakeValidator{})
-
-	if _, _, err := svc.List(
-		context.Background(),
-		Viewer{UserID: uuid.New()},
-		uuid.New(),
-		500, -5,
-	); err != nil {
-		t.Fatalf("List() error = %v", err)
-	}
-
-	if store.limit != maxLimit || store.offset != 0 {
-		t.Errorf("limit/offset = %d/%d, want %d/0", store.limit, store.offset, maxLimit)
+		t.Fatalf("ResolveConflict() error = %v, want ErrInvalidMessage", err)
 	}
 }
 

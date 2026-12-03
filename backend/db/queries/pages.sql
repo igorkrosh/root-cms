@@ -1,98 +1,141 @@
 -- name: CreatePage :one
-INSERT INTO pages (id, site_id, path)
-VALUES ($1, $2, $3)
-RETURNING id, site_id, path, draft_revision_id, published_revision_id, created_at, updated_at;
+INSERT INTO pages (id, site_id, path, created_by)
+VALUES ($1, $2, $3, $4)
+RETURNING id, site_id, path, created_by, published_version_id, created_at, updated_at;
 
 -- name: UpdatePagePath :one
 UPDATE pages
 SET path = $2, updated_at = now()
 WHERE id = $1 AND site_id = $3
-RETURNING id, site_id, path, draft_revision_id, published_revision_id, created_at, updated_at;
+RETURNING id, site_id, path, created_by, published_version_id, created_at, updated_at;
 
 -- name: DeletePage :execrows
 DELETE FROM pages WHERE id = $1 AND site_id = $2;
 
 -- name: LockPage :one
-SELECT id, site_id, path, draft_revision_id, published_revision_id, created_at, updated_at
+SELECT id, site_id, path, created_by, published_version_id, created_at, updated_at
 FROM pages
 WHERE id = $1 AND site_id = $2
 FOR UPDATE;
 
 -- name: GetPage :one
-SELECT p.id, p.site_id, p.path, r.title, p.draft_revision_id,
-	p.published_revision_id, first.author_id, COALESCE(u.email, '') AS author_email,
-	p.created_at, p.updated_at
+SELECT p.id, p.site_id, p.path, p.created_by, COALESCE(u.email, '') AS author_email,
+	p.published_version_id, p.created_at, p.updated_at
 FROM pages p
-JOIN page_revisions r ON r.id = p.draft_revision_id
-JOIN LATERAL (
-	SELECT pr.author_id
-	FROM page_revisions pr
-	WHERE pr.page_id = p.id
-	ORDER BY pr.created_at, pr.id
-	LIMIT 1
-) first ON true
-LEFT JOIN users u ON u.id = first.author_id
+LEFT JOIN users u ON u.id = p.created_by
 WHERE p.id = $1 AND p.site_id = $2;
 
 -- name: ListPages :many
-SELECT p.id, p.site_id, p.path, r.title, p.draft_revision_id,
-	p.published_revision_id, first.author_id, COALESCE(u.email, '') AS author_email,
-	p.created_at, p.updated_at
+SELECT p.id, p.site_id, p.path,
+	COALESCE(d.title, v.title, p.path) AS title,
+	p.created_by, COALESCE(u.email, '') AS author_email,
+	p.published_version_id, p.created_at, p.updated_at
 FROM pages p
-JOIN page_revisions r ON r.id = p.draft_revision_id
-JOIN LATERAL (
-	SELECT pr.author_id
-	FROM page_revisions pr
-	WHERE pr.page_id = p.id
-	ORDER BY pr.created_at, pr.id
-	LIMIT 1
-) first ON true
-LEFT JOIN users u ON u.id = first.author_id
+LEFT JOIN page_drafts d ON d.page_id = p.id AND d.author_id = $2
+LEFT JOIN page_versions v ON v.id = p.published_version_id
+LEFT JOIN users u ON u.id = p.created_by
 WHERE p.site_id = $1
 ORDER BY p.path
-LIMIT $2 OFFSET $3;
+LIMIT $3 OFFSET $4;
 
 -- name: CountPages :one
 SELECT count(*) FROM pages WHERE site_id = $1;
 
--- name: CreatePageRevision :one
-INSERT INTO page_revisions (
-	id, site_id, page_id, title, seo, blocks, author_id, actor_kind, message
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+-- name: GetPageTitle :one
+SELECT COALESCE(d.title, v.title, p.path) AS title
+FROM pages p
+LEFT JOIN page_drafts d ON d.page_id = p.id AND d.author_id = $2
+LEFT JOIN page_versions v ON v.id = p.published_version_id
+WHERE p.id = $1 AND p.site_id = $3;
+
+-- name: GetDraft :one
+SELECT id, site_id, page_id, author_id, base_version_id, title, seo, blocks,
+	draft_version, created_at, updated_at
+FROM page_drafts
+WHERE page_id = $1 AND author_id = $2 AND site_id = $3;
+
+-- name: GetDraftByID :one
+SELECT id, site_id, page_id, author_id, base_version_id, title, seo, blocks,
+	draft_version, created_at, updated_at
+FROM page_drafts
+WHERE id = $1 AND page_id = $2 AND site_id = $3;
+
+-- name: InsertDraft :one
+INSERT INTO page_drafts (
+	id, site_id, page_id, author_id, base_version_id, title, seo, blocks
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (page_id, author_id) DO NOTHING
+RETURNING id, site_id, page_id, author_id, base_version_id, title, seo, blocks,
+	draft_version, created_at, updated_at;
+
+-- name: UpdateDraft :one
+UPDATE page_drafts
+SET title = $4, seo = $5, blocks = $6, draft_version = draft_version + 1,
+	updated_at = now()
+WHERE page_id = $1 AND author_id = $2 AND site_id = $3 AND draft_version = $7
+RETURNING id, site_id, page_id, author_id, base_version_id, title, seo, blocks,
+	draft_version, created_at, updated_at;
+
+-- name: ReplaceDraft :one
+UPDATE page_drafts
+SET title = $4, seo = $5, blocks = $6, base_version_id = $7,
+	draft_version = draft_version + 1, updated_at = now()
+WHERE page_id = $1 AND author_id = $2 AND site_id = $3 AND draft_version = $8
+RETURNING id, site_id, page_id, author_id, base_version_id, title, seo, blocks,
+	draft_version, created_at, updated_at;
+
+-- name: DeleteDraft :execrows
+DELETE FROM page_drafts WHERE page_id = $1 AND author_id = $2 AND site_id = $3;
+
+-- name: InsertVersion :one
+INSERT INTO page_versions (
+	id, site_id, page_id, title, seo, blocks, author_id, actor_kind, message,
+	published_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING id, site_id, page_id, title, seo, blocks, author_id, actor_kind,
-	message, created_at;
+	message, published_at, created_at;
 
--- name: SetDraftRevision :one
-UPDATE pages
-SET draft_revision_id = $2, updated_at = now()
-WHERE id = $1 AND site_id = $3
-RETURNING id, site_id, path, draft_revision_id, published_revision_id, created_at, updated_at;
+-- name: MarkVersionPublished :one
+UPDATE page_versions
+SET published_at = COALESCE(published_at, now())
+WHERE id = $1 AND page_id = $2 AND site_id = $3
+RETURNING id, site_id, page_id, title, seo, blocks, author_id, actor_kind,
+	message, published_at, created_at;
 
--- name: SetPublishedRevision :one
-UPDATE pages
-SET published_revision_id = $2, updated_at = now()
-WHERE id = $1 AND site_id = $3
-RETURNING id, site_id, path, draft_revision_id, published_revision_id, created_at, updated_at;
-
--- name: ListPageRevisions :many
+-- name: GetVersion :one
 SELECT id, site_id, page_id, title, seo, blocks, author_id, actor_kind,
-	message, created_at
-FROM page_revisions
-WHERE site_id = $1 AND page_id = $2
+	message, published_at, created_at
+FROM page_versions
+WHERE id = $1 AND page_id = $2 AND site_id = $3;
+
+-- name: ListVersions :many
+SELECT id, site_id, page_id, title, seo, blocks, author_id, actor_kind,
+	message, published_at, created_at
+FROM page_versions
+WHERE page_id = $1 AND site_id = $2
 ORDER BY created_at DESC, id
 LIMIT $3 OFFSET $4;
 
--- name: CountPageRevisions :one
-SELECT count(*) FROM page_revisions WHERE site_id = $1 AND page_id = $2;
+-- name: CountVersions :one
+SELECT count(*) FROM page_versions WHERE page_id = $1 AND site_id = $2;
 
--- name: GetPageRevision :one
-SELECT id, site_id, page_id, title, seo, blocks, author_id, actor_kind,
-	message, created_at
-FROM page_revisions
-WHERE id = $1 AND page_id = $2 AND site_id = $3;
+-- name: DeleteVersion :execrows
+DELETE FROM page_versions WHERE id = $1 AND page_id = $2 AND site_id = $3;
+
+-- name: SetPublishedVersion :one
+UPDATE pages
+SET published_version_id = $2, updated_at = now()
+WHERE id = $1 AND site_id = $3
+RETURNING id, site_id, path, created_by, published_version_id, created_at, updated_at;
+
+-- name: ClearPublishedVersion :one
+UPDATE pages
+SET published_version_id = NULL, updated_at = now()
+WHERE id = $1 AND site_id = $2
+RETURNING id, site_id, path, created_by, published_version_id, created_at, updated_at;
 
 -- name: GetPublishedPage :one
-SELECT p.id AS page_id, p.site_id, p.path, r.id AS revision_id, r.title, r.seo, r.blocks
+SELECT p.id AS page_id, p.site_id, p.path, v.id AS version_id, v.title, v.seo, v.blocks
 FROM pages p
-JOIN page_revisions r ON r.id = p.published_revision_id
+JOIN page_versions v ON v.id = p.published_version_id
 WHERE p.site_id = $1 AND p.path = $2;

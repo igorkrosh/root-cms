@@ -5,8 +5,8 @@
 
 ## Context
 
-Editors and agents need to see a saved revision before it is published. The
-public renderer serves only the published revision, and the admin session cookie
+Editors and agents need to see a saved draft or version before it is published. The
+public renderer serves only the published version, and the admin session cookie
 lives on `admin.<domain>`, not on the site domains. A preview therefore cannot
 rely on the admin session while rendering on the real site host. Preview links
 also need to be usable by an external agent or a manager who is not sitting in
@@ -16,22 +16,22 @@ the admin panel.
 
 - **A preview is a bearer link with a signed token.** The API creates
   `https://<site-host>/_preview/<token>`; the token is
-  `v1.<payload>.<HMAC-SHA256>` and carries the site, page, revision and expiry.
-- **The token is revision-scoped.** A link shows the revision it was created for,
-  including historical revisions. Saving again means asking for a new link; the
-  old one keeps working until it expires and shows the old revision.
+  `v1.<payload>.<HMAC-SHA256>` and carries the site, page, draft or version, and expiry.
+- **The token is target-scoped.** A link shows the draft or the version it was
+  created for. A draft link follows that user's current draft; a version link is
+  an immutable snapshot. Asking for Preview again produces a new link.
 - **The link is short-lived.** `PREVIEW_TTL` defaults to 15 minutes; the secret is
   `PREVIEW_SECRET`, separate from `INTERNAL_API_SECRET`, so Caddy's internal
   secret cannot mint preview links. Rotating the secret invalidates every link.
 - **The renderer trusts only a valid token.** It resolves the host to a site,
-  requires the token's site to match, fetches exactly that revision and renders
+  requires the token's site to match, fetches exactly that draft or version and renders
   it with the theme. An invalid, expired, tampered or foreign-site token is a
   `404`.
 - **Previews never enter the public path or cache.** The response is
   `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`,
   `Referrer-Policy: no-referrer`; the layout adds a robots meta tag and omits the
   canonical URL. The route is reserved under `/_preview/`, outside page paths.
-- **Only saved revisions are previewed.** The editor disables Preview while there
+- **Only saved content is previewed.** The editor disables Preview while there
   are unsaved changes; there is no stateless "render these blocks" endpoint.
 - **The admin opens previews in a new tab.** The editor opens a blank tab
   synchronously and navigates it after the API answers, so a popup blocker does
@@ -39,7 +39,7 @@ the admin panel.
 
 ## Consequences
 
-- Anyone who has the link can read that revision until it expires. A short TTL,
+- Anyone who has the link can read that draft or version until it expires. A short TTL,
   no-referrer, no-store and noindex limit the exposure, but they do not turn the
   token into an access-control list. A revoked membership does not revoke an
   already-issued link; only expiry or secret rotation does.
@@ -62,4 +62,4 @@ the admin panel.
 - **Stored preview tokens in Postgres/Redis:** enables per-link revocation, but
   adds state and cleanup for a link that already has a short TTL.
 - **A stateless endpoint that renders posted blocks:** useful for live editing,
-  but it bypasses revisions and is a larger security surface. Deferred.
+  but it bypasses drafts and versions and is a larger security surface. Deferred.

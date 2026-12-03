@@ -18,26 +18,41 @@ type Membership struct {
 }
 
 type Page struct {
-	ID                  uuid.UUID   `json:"id"`
-	SiteID              uuid.UUID   `json:"site_id"`
-	Path                string      `json:"path"`
-	DraftRevisionID     pgtype.UUID `json:"draft_revision_id"`
-	PublishedRevisionID pgtype.UUID `json:"published_revision_id"`
-	CreatedAt           time.Time   `json:"created_at"`
-	UpdatedAt           time.Time   `json:"updated_at"`
+	ID                 uuid.UUID   `json:"id"`
+	SiteID             uuid.UUID   `json:"site_id"`
+	Path               string      `json:"path"`
+	CreatedBy          pgtype.UUID `json:"created_by"`
+	PublishedVersionID pgtype.UUID `json:"published_version_id"`
+	CreatedAt          time.Time   `json:"created_at"`
+	UpdatedAt          time.Time   `json:"updated_at"`
 }
 
-type PageRevision struct {
-	ID        uuid.UUID   `json:"id"`
-	SiteID    uuid.UUID   `json:"site_id"`
-	PageID    uuid.UUID   `json:"page_id"`
-	Title     string      `json:"title"`
-	Seo       []byte      `json:"seo"`
-	Blocks    []byte      `json:"blocks"`
-	AuthorID  pgtype.UUID `json:"author_id"`
-	ActorKind string      `json:"actor_kind"`
-	Message   string      `json:"message"`
-	CreatedAt time.Time   `json:"created_at"`
+type PageDraft struct {
+	ID            uuid.UUID   `json:"id"`
+	SiteID        uuid.UUID   `json:"site_id"`
+	PageID        uuid.UUID   `json:"page_id"`
+	AuthorID      uuid.UUID   `json:"author_id"`
+	BaseVersionID pgtype.UUID `json:"base_version_id"`
+	Title         string      `json:"title"`
+	Seo           []byte      `json:"seo"`
+	Blocks        []byte      `json:"blocks"`
+	DraftVersion  int64       `json:"draft_version"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
+}
+
+type PageVersion struct {
+	ID          uuid.UUID          `json:"id"`
+	SiteID      uuid.UUID          `json:"site_id"`
+	PageID      uuid.UUID          `json:"page_id"`
+	Title       string             `json:"title"`
+	Seo         []byte             `json:"seo"`
+	Blocks      []byte             `json:"blocks"`
+	AuthorID    pgtype.UUID        `json:"author_id"`
+	ActorKind   string             `json:"actor_kind"`
+	Message     string             `json:"message"`
+	PublishedAt pgtype.Timestamptz `json:"published_at"`
+	CreatedAt   time.Time          `json:"created_at"`
 }
 
 type Permission struct {

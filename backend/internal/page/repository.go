@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"time"
 
 	"github.com/google/uuid"
@@ -42,26 +43,16 @@ func (r *Repository) List(
 		q := sqlc.New(tx)
 
 		rows, err := q.ListPages(ctx, sqlc.ListPagesParams{
-			SiteID: siteID,
-			Limit:  limit,
-			Offset: offset,
+			SiteID:   siteID,
+			AuthorID: viewer.UserID,
+			Limit:    limit,
+			Offset:   offset,
 		})
 		if err != nil {
 			return fmt.Errorf("listing pages: %w", err)
 		}
 		for _, row := range rows {
-			pages = append(pages, pageFromRow(
-				row.ID,
-				row.SiteID,
-				row.Path,
-				row.Title,
-				row.DraftRevisionID,
-				row.PublishedRevisionID,
-				row.AuthorID,
-				row.AuthorEmail,
-				row.CreatedAt,
-				row.UpdatedAt,
-			))
+			pages = append(pages, pageFromListRow(row))
 		}
 
 		total, err = q.CountPages(ctx, siteID)
@@ -78,65 +69,40 @@ func (r *Repository) List(
 	return pages, total, nil
 }
 
-// Create inserts the page, its first revision and the draft pointer in one
-// transaction.
+// Create inserts the page and the creator's first draft.
 func (r *Repository) Create(
 	ctx context.Context,
 	viewer Viewer,
-	created Page,
-	revision Revision,
+	page Page,
+	draft Draft,
 ) (PageDetail, error) {
 	var detail PageDetail
 
-	revision.PageID = created.ID
-	revision.SiteID = created.SiteID
-
-	err := database.WithScope(ctx, r.pool, viewerScope(viewer, created.SiteID), func(tx pgx.Tx) error {
+	err := database.WithScope(ctx, r.pool, viewerScope(viewer, page.SiteID), func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
 
 		if _, err := q.CreatePage(ctx, sqlc.CreatePageParams{
-			ID:     created.ID,
-			SiteID: created.SiteID,
-			Path:   created.Path,
+			ID:        page.ID,
+			SiteID:    page.SiteID,
+			Path:      page.Path,
+			CreatedBy: pgUUID(page.CreatedBy),
 		}); err != nil {
 			return fmt.Errorf("creating page: %w", err)
 		}
 
-		saved, err := insertRevision(ctx, q, revision)
+		saved, err := insertDraft(ctx, q, draft)
 		if err != nil {
 			return err
 		}
 
-		if _, err := q.SetDraftRevision(ctx, sqlc.SetDraftRevisionParams{
-			ID:              created.ID,
-			DraftRevisionID: pgUUID(saved.ID),
-			SiteID:          created.SiteID,
-		}); err != nil {
-			return fmt.Errorf("setting draft revision: %w", err)
-		}
-
-		pageRow, err := q.GetPage(ctx, sqlc.GetPageParams{
-			ID:     created.ID,
-			SiteID: created.SiteID,
-		})
+		row, err := q.GetPage(ctx, sqlc.GetPageParams{ID: page.ID, SiteID: page.SiteID})
 		if err != nil {
 			return fmt.Errorf("getting page: %w", err)
 		}
 
 		detail = PageDetail{
-			Page: pageFromRow(
-				pageRow.ID,
-				pageRow.SiteID,
-				pageRow.Path,
-				pageRow.Title,
-				pageRow.DraftRevisionID,
-				pageRow.PublishedRevisionID,
-				pageRow.AuthorID,
-				pageRow.AuthorEmail,
-				pageRow.CreatedAt,
-				pageRow.UpdatedAt,
-			),
-			Draft: saved,
+			Page:  pageFromGetRow(row, saved.Title),
+			Draft: &saved,
 		}
 
 		return nil
@@ -151,7 +117,7 @@ func (r *Repository) Create(
 	return detail, nil
 }
 
-// Get returns one page with its current draft.
+// Get returns a page with the viewer's draft and the published version.
 func (r *Repository) Get(
 	ctx context.Context,
 	viewer Viewer,
@@ -170,32 +136,29 @@ func (r *Repository) Get(
 			return fmt.Errorf("getting page: %w", err)
 		}
 
-		draft, err := q.GetPageRevision(ctx, sqlc.GetPageRevisionParams{
-			ID:     uuidFromPg(row.DraftRevisionID),
-			PageID: pageID,
-			SiteID: siteID,
-		})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("page %s has no draft revision", pageID)
-		}
+		draft, err := getDraft(ctx, q, pageID, viewer.UserID, siteID)
 		if err != nil {
-			return fmt.Errorf("getting draft revision: %w", err)
+			return err
+		}
+
+		var published *Version
+		if row.PublishedVersionID.Valid {
+			version, err := q.GetVersion(ctx, sqlc.GetVersionParams{
+				ID:     uuidFromPg(row.PublishedVersionID),
+				PageID: pageID,
+				SiteID: siteID,
+			})
+			if err != nil {
+				return fmt.Errorf("getting published version: %w", err)
+			}
+			value := versionFromRow(version)
+			published = &value
 		}
 
 		detail = PageDetail{
-			Page: pageFromRow(
-				row.ID,
-				row.SiteID,
-				row.Path,
-				row.Title,
-				row.DraftRevisionID,
-				row.PublishedRevisionID,
-				row.AuthorID,
-				row.AuthorEmail,
-				row.CreatedAt,
-				row.UpdatedAt,
-			),
-			Draft: revisionFromRow(draft),
+			Page:             pageFromGetRow(row, pageTitle(row.Path, draft, published)),
+			Draft:            draft,
+			PublishedVersion: published,
 		}
 
 		return nil
@@ -238,19 +201,16 @@ func (r *Repository) UpdatePath(
 			return fmt.Errorf("getting page: %w", err)
 		}
 
-		updated = pageFromRow(
-			row.ID,
-			row.SiteID,
-			row.Path,
-			row.Title,
-			row.DraftRevisionID,
-			row.PublishedRevisionID,
-			row.AuthorID,
-			row.AuthorEmail,
-			row.CreatedAt,
-			row.UpdatedAt,
-		)
+		title, err := q.GetPageTitle(ctx, sqlc.GetPageTitleParams{
+			ID:       pageID,
+			AuthorID: viewer.UserID,
+			SiteID:   siteID,
+		})
+		if err != nil {
+			return fmt.Errorf("getting page title: %w", err)
+		}
 
+		updated = pageFromGetRow(row, title)
 		return nil
 	})
 	if err != nil {
@@ -263,7 +223,7 @@ func (r *Repository) UpdatePath(
 	return updated, nil
 }
 
-// Delete removes a page; revisions go with it by cascade.
+// Delete removes a page; drafts and versions go with it by cascade.
 func (r *Repository) Delete(
 	ctx context.Context,
 	viewer Viewer,
@@ -285,14 +245,245 @@ func (r *Repository) Delete(
 	})
 }
 
-// ListRevisions returns the revisions of a page, newest first.
-func (r *Repository) ListRevisions(
+// SaveDraft creates or overwrites the actor's personal draft.
+func (r *Repository) SaveDraft(
+	ctx context.Context,
+	actor Actor,
+	siteID, pageID uuid.UUID,
+	draft Draft,
+	expectedVersion int64,
+) (Draft, error) {
+	var saved Draft
+
+	err := database.WithScope(ctx, r.pool, viewerScope(actor.Viewer(), siteID), func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+
+		if _, err := q.LockPage(ctx, sqlc.LockPageParams{ID: pageID, SiteID: siteID}); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("locking page: %w", err)
+		}
+
+		row, err := writeDraft(ctx, q, draft, expectedVersion, draft.BaseVersionID)
+		if err != nil {
+			return err
+		}
+
+		saved = row
+		return nil
+	})
+	if err != nil {
+		return Draft{}, err
+	}
+
+	return saved, nil
+}
+
+// DeleteDraft discards the actor's personal draft.
+func (r *Repository) DeleteDraft(
+	ctx context.Context,
+	actor Actor,
+	siteID, pageID uuid.UUID,
+) error {
+	return database.WithScope(ctx, r.pool, viewerScope(actor.Viewer(), siteID), func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+
+		if _, err := q.LockPage(ctx, sqlc.LockPageParams{ID: pageID, SiteID: siteID}); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("locking page: %w", err)
+		}
+
+		if _, err := q.DeleteDraft(ctx, sqlc.DeleteDraftParams{
+			PageID:   pageID,
+			AuthorID: actor.UserID,
+			SiteID:   siteID,
+		}); err != nil {
+			return fmt.Errorf("deleting draft: %w", err)
+		}
+
+		return nil
+	})
+}
+
+// GetDraft returns the viewer's personal draft.
+func (r *Repository) GetDraft(
+	ctx context.Context,
+	viewer Viewer,
+	siteID, pageID uuid.UUID,
+) (Draft, error) {
+	var draft Draft
+
+	err := database.WithScope(ctx, r.pool, viewerScope(viewer, siteID), func(tx pgx.Tx) error {
+		found, err := getDraft(ctx, sqlc.New(tx), pageID, viewer.UserID, siteID)
+		if err != nil {
+			return err
+		}
+		if found == nil {
+			return ErrNotFound
+		}
+
+		draft = *found
+		return nil
+	})
+	if err != nil {
+		return Draft{}, err
+	}
+
+	return draft, nil
+}
+
+// DraftFromVersion replaces the actor's draft with a version.
+func (r *Repository) DraftFromVersion(
+	ctx context.Context,
+	actor Actor,
+	siteID, pageID, versionID uuid.UUID,
+	expectedVersion int64,
+) (Draft, error) {
+	var saved Draft
+
+	err := database.WithScope(ctx, r.pool, viewerScope(actor.Viewer(), siteID), func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+
+		if _, err := q.LockPage(ctx, sqlc.LockPageParams{ID: pageID, SiteID: siteID}); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("locking page: %w", err)
+		}
+
+		version, err := q.GetVersion(ctx, sqlc.GetVersionParams{
+			ID:     versionID,
+			PageID: pageID,
+			SiteID: siteID,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("getting version: %w", err)
+		}
+
+		row, err := writeDraft(ctx, q, Draft{
+			SiteID:   siteID,
+			PageID:   pageID,
+			AuthorID: actor.UserID,
+			Title:    version.Title,
+			SEO:      decodeSEO(version.Seo),
+			Blocks:   decodeBlocks(version.Blocks),
+		}, expectedVersion, versionID)
+		if err != nil {
+			return err
+		}
+
+		saved = row
+		return nil
+	})
+	if err != nil {
+		return Draft{}, err
+	}
+
+	return saved, nil
+}
+
+// ResolveConflict snapshots the server draft and the local content, then
+// replaces the draft with the local content.
+func (r *Repository) ResolveConflict(
+	ctx context.Context,
+	actor Actor,
+	siteID, pageID uuid.UUID,
+	content Draft,
+	message string,
+) (Draft, Version, Version, error) {
+	var (
+		draft         Draft
+		serverVersion Version
+		myVersion     Version
+	)
+
+	err := database.WithScope(ctx, r.pool, viewerScope(actor.Viewer(), siteID), func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+
+		if _, err := q.LockPage(ctx, sqlc.LockPageParams{ID: pageID, SiteID: siteID}); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("locking page: %w", err)
+		}
+
+		current, err := getDraft(ctx, q, pageID, actor.UserID, siteID)
+		if err != nil {
+			return err
+		}
+		if current == nil {
+			return ErrDraftConflict
+		}
+
+		server, err := insertVersion(ctx, q, Version{
+			ID:        uuid.New(),
+			SiteID:    siteID,
+			PageID:    pageID,
+			Title:     current.Title,
+			SEO:       current.SEO,
+			Blocks:    current.Blocks,
+			AuthorID:  current.AuthorID,
+			ActorKind: actor.Kind,
+			Message:   "Draft before conflict",
+		})
+		if err != nil {
+			return err
+		}
+
+		if message == "" {
+			message = "Saved from conflict"
+		}
+		mine, err := insertVersion(ctx, q, Version{
+			ID:        uuid.New(),
+			SiteID:    siteID,
+			PageID:    pageID,
+			Title:     content.Title,
+			SEO:       content.SEO,
+			Blocks:    content.Blocks,
+			AuthorID:  actor.UserID,
+			ActorKind: actor.Kind,
+			Message:   message,
+		})
+		if err != nil {
+			return err
+		}
+
+		updated, err := writeDraft(ctx, q, Draft{
+			SiteID:   siteID,
+			PageID:   pageID,
+			AuthorID: actor.UserID,
+			Title:    content.Title,
+			SEO:      content.SEO,
+			Blocks:   content.Blocks,
+		}, current.Version, mine.ID)
+		if err != nil {
+			return err
+		}
+
+		draft, serverVersion, myVersion = updated, server, mine
+		return nil
+	})
+	if err != nil {
+		return Draft{}, Version{}, Version{}, err
+	}
+
+	return draft, serverVersion, myVersion, nil
+}
+
+// ListVersions returns the versions of a page, newest first.
+func (r *Repository) ListVersions(
 	ctx context.Context,
 	viewer Viewer,
 	siteID, pageID uuid.UUID,
 	limit, offset int32,
-) ([]Revision, int64, error) {
-	revisions := []Revision{}
+) ([]Version, int64, error) {
+	versions := []Version{}
 	var total int64
 
 	err := database.WithScope(ctx, r.pool, viewerScope(viewer, siteID), func(tx pgx.Tx) error {
@@ -305,25 +496,25 @@ func (r *Repository) ListRevisions(
 			return fmt.Errorf("checking page: %w", err)
 		}
 
-		rows, err := q.ListPageRevisions(ctx, sqlc.ListPageRevisionsParams{
-			SiteID: siteID,
+		rows, err := q.ListVersions(ctx, sqlc.ListVersionsParams{
 			PageID: pageID,
+			SiteID: siteID,
 			Limit:  limit,
 			Offset: offset,
 		})
 		if err != nil {
-			return fmt.Errorf("listing revisions: %w", err)
+			return fmt.Errorf("listing versions: %w", err)
 		}
 		for _, row := range rows {
-			revisions = append(revisions, revisionFromRow(row))
+			versions = append(versions, versionFromRow(row))
 		}
 
-		total, err = q.CountPageRevisions(ctx, sqlc.CountPageRevisionsParams{
-			SiteID: siteID,
+		total, err = q.CountVersions(ctx, sqlc.CountVersionsParams{
 			PageID: pageID,
+			SiteID: siteID,
 		})
 		if err != nil {
-			return fmt.Errorf("counting revisions: %w", err)
+			return fmt.Errorf("counting versions: %w", err)
 		}
 
 		return nil
@@ -332,23 +523,19 @@ func (r *Repository) ListRevisions(
 		return nil, 0, err
 	}
 
-	return revisions, total, nil
+	return versions, total, nil
 }
 
-// SaveRevision inserts a revision and moves the draft pointer. The page row is
-// locked so two saves cannot interleave their pointer updates.
-func (r *Repository) SaveRevision(
+// CreateVersion inserts an immutable version.
+func (r *Repository) CreateVersion(
 	ctx context.Context,
-	viewer Viewer,
+	actor Actor,
 	siteID, pageID uuid.UUID,
-	revision Revision,
-) (Revision, error) {
-	var saved Revision
+	version Version,
+) (Version, error) {
+	var created Version
 
-	revision.PageID = pageID
-	revision.SiteID = siteID
-
-	err := database.WithScope(ctx, r.pool, viewerScope(viewer, siteID), func(tx pgx.Tx) error {
+	err := database.WithScope(ctx, r.pool, viewerScope(actor.Viewer(), siteID), func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
 
 		if _, err := q.LockPage(ctx, sqlc.LockPageParams{ID: pageID, SiteID: siteID}); err != nil {
@@ -358,58 +545,36 @@ func (r *Repository) SaveRevision(
 			return fmt.Errorf("locking page: %w", err)
 		}
 
-		inserted, err := insertRevision(ctx, q, revision)
+		if version.ID == uuid.Nil {
+			version.ID = uuid.New()
+		}
+
+		row, err := insertVersion(ctx, q, version)
 		if err != nil {
 			return err
 		}
 
-		if _, err := q.SetDraftRevision(ctx, sqlc.SetDraftRevisionParams{
-			ID:              pageID,
-			DraftRevisionID: pgUUID(inserted.ID),
-			SiteID:          siteID,
-		}); err != nil {
-			return fmt.Errorf("setting draft revision: %w", err)
-		}
-
-		saved = inserted
+		created = row
 		return nil
 	})
 	if err != nil {
-		return Revision{}, err
+		return Version{}, err
 	}
 
-	return saved, nil
+	return created, nil
 }
 
-// Revision returns one revision of a page. uuid.Nil selects the current draft.
-func (r *Repository) Revision(
+// GetVersion returns one version of a page.
+func (r *Repository) GetVersion(
 	ctx context.Context,
 	viewer Viewer,
-	siteID, pageID, revisionID uuid.UUID,
-) (Revision, error) {
-	var revision Revision
+	siteID, pageID, versionID uuid.UUID,
+) (Version, error) {
+	var version Version
 
 	err := database.WithScope(ctx, r.pool, viewerScope(viewer, siteID), func(tx pgx.Tx) error {
-		q := sqlc.New(tx)
-
-		target := revisionID
-		if target == uuid.Nil {
-			page, err := q.GetPage(ctx, sqlc.GetPageParams{ID: pageID, SiteID: siteID})
-			if errors.Is(err, pgx.ErrNoRows) {
-				return ErrNotFound
-			}
-			if err != nil {
-				return fmt.Errorf("getting page: %w", err)
-			}
-
-			target = uuidFromPg(page.DraftRevisionID)
-			if target == uuid.Nil {
-				return ErrNotFound
-			}
-		}
-
-		row, err := q.GetPageRevision(ctx, sqlc.GetPageRevisionParams{
-			ID:     target,
+		row, err := sqlc.New(tx).GetVersion(ctx, sqlc.GetVersionParams{
+			ID:     versionID,
 			PageID: pageID,
 			SiteID: siteID,
 		})
@@ -417,32 +582,31 @@ func (r *Repository) Revision(
 			return ErrNotFound
 		}
 		if err != nil {
-			return fmt.Errorf("getting revision: %w", err)
+			return fmt.Errorf("getting version: %w", err)
 		}
 
-		revision = revisionFromRow(row)
+		version = versionFromRow(row)
 		return nil
 	})
 	if err != nil {
-		return Revision{}, err
+		return Version{}, err
 	}
 
-	return revision, nil
+	return version, nil
 }
 
-// Publish moves the published pointer. uuid.Nil publishes the current draft;
-// any other id must belong to the page.
-func (r *Repository) Publish(
+// DeleteVersion removes a version, protecting the current published one and
+// requiring confirmation for a previously published one.
+func (r *Repository) DeleteVersion(
 	ctx context.Context,
-	viewer Viewer,
-	siteID, pageID, revisionID uuid.UUID,
-) (Page, error) {
-	var published Page
-
-	err := database.WithScope(ctx, r.pool, viewerScope(viewer, siteID), func(tx pgx.Tx) error {
+	actor Actor,
+	siteID, pageID, versionID uuid.UUID,
+	confirm bool,
+) error {
+	return database.WithScope(ctx, r.pool, viewerScope(actor.Viewer(), siteID), func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
 
-		locked, err := q.LockPage(ctx, sqlc.LockPageParams{ID: pageID, SiteID: siteID})
+		page, err := q.LockPage(ctx, sqlc.LockPageParams{ID: pageID, SiteID: siteID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -450,52 +614,110 @@ func (r *Repository) Publish(
 			return fmt.Errorf("locking page: %w", err)
 		}
 
-		target := revisionID
-		if target == uuid.Nil {
-			target = uuidFromPg(locked.DraftRevisionID)
-		}
-		if target == uuid.Nil {
-			return ErrNothingToPublish
-		}
-
-		if _, err := q.GetPageRevision(ctx, sqlc.GetPageRevisionParams{
-			ID:     target,
+		version, err := q.GetVersion(ctx, sqlc.GetVersionParams{
+			ID:     versionID,
 			PageID: pageID,
 			SiteID: siteID,
-		}); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return ErrRevisionNotFound
-			}
-			return fmt.Errorf("checking revision: %w", err)
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
 		}
-
-		if _, err := q.SetPublishedRevision(ctx, sqlc.SetPublishedRevisionParams{
-			ID:                  pageID,
-			PublishedRevisionID: pgUUID(target),
-			SiteID:              siteID,
-		}); err != nil {
-			return fmt.Errorf("setting published revision: %w", err)
-		}
-
-		row, err := q.GetPage(ctx, sqlc.GetPageParams{ID: pageID, SiteID: siteID})
 		if err != nil {
-			return fmt.Errorf("getting page: %w", err)
+			return fmt.Errorf("getting version: %w", err)
 		}
 
-		published = pageFromRow(
-			row.ID,
-			row.SiteID,
-			row.Path,
-			row.Title,
-			row.DraftRevisionID,
-			row.PublishedRevisionID,
-			row.AuthorID,
-			row.AuthorEmail,
-			row.CreatedAt,
-			row.UpdatedAt,
-		)
+		if uuidFromPg(page.PublishedVersionID) == versionID {
+			return ErrVersionPublished
+		}
+		if version.PublishedAt.Valid && !confirm {
+			return ErrConfirmationRequired
+		}
+
+		affected, err := q.DeleteVersion(ctx, sqlc.DeleteVersionParams{
+			ID:     versionID,
+			PageID: pageID,
+			SiteID: siteID,
+		})
+		if err != nil {
+			return fmt.Errorf("deleting version: %w", err)
+		}
+		if affected == 0 {
+			return ErrNotFound
+		}
 
 		return nil
+	})
+}
+
+// PublishDraft snapshots the actor's draft and points the page at it. A draft
+// identical to the current published version reuses that version.
+func (r *Repository) PublishDraft(
+	ctx context.Context,
+	actor Actor,
+	siteID, pageID uuid.UUID,
+) (Page, error) {
+	var published Page
+
+	err := database.WithScope(ctx, r.pool, viewerScope(actor.Viewer(), siteID), func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+
+		page, err := q.LockPage(ctx, sqlc.LockPageParams{ID: pageID, SiteID: siteID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("locking page: %w", err)
+		}
+
+		draft, err := getDraft(ctx, q, pageID, actor.UserID, siteID)
+		if err != nil {
+			return err
+		}
+		if draft == nil {
+			return ErrNotFound
+		}
+
+		if page.PublishedVersionID.Valid {
+			current, err := q.GetVersion(ctx, sqlc.GetVersionParams{
+				ID:     uuidFromPg(page.PublishedVersionID),
+				PageID: pageID,
+				SiteID: siteID,
+			})
+			if err == nil {
+				currentVersion := versionFromRow(current)
+				if sameContent(draft.Content(), currentVersion.Content()) {
+					published, err = pageForActor(ctx, q, actor, pageID, siteID, currentVersion.Title)
+					return err
+				}
+			}
+		}
+
+		version, err := insertVersion(ctx, q, Version{
+			ID:          uuid.New(),
+			SiteID:      siteID,
+			PageID:      pageID,
+			Title:       draft.Title,
+			SEO:         draft.SEO,
+			Blocks:      draft.Blocks,
+			AuthorID:    draft.AuthorID,
+			ActorKind:   actor.Kind,
+			Message:     "Published",
+			PublishedAt: timePtr(time.Now().UTC()),
+		})
+		if err != nil {
+			return err
+		}
+
+		if _, err := q.SetPublishedVersion(ctx, sqlc.SetPublishedVersionParams{
+			ID:                 pageID,
+			PublishedVersionID: pgUUID(version.ID),
+			SiteID:             siteID,
+		}); err != nil {
+			return fmt.Errorf("setting published version: %w", err)
+		}
+
+		published, err = pageForActor(ctx, q, actor, pageID, siteID, draft.Title)
+		return err
 	})
 	if err != nil {
 		return Page{}, err
@@ -504,16 +726,15 @@ func (r *Repository) Publish(
 	return published, nil
 }
 
-// Unpublish clears the published pointer. The draft and the revision history
-// stay; publishing again restores the page.
-func (r *Repository) Unpublish(
+// PublishVersion makes an existing version the published anchor.
+func (r *Repository) PublishVersion(
 	ctx context.Context,
-	viewer Viewer,
-	siteID, pageID uuid.UUID,
+	actor Actor,
+	siteID, pageID, versionID uuid.UUID,
 ) (Page, error) {
-	var hidden Page
+	var published Page
 
-	err := database.WithScope(ctx, r.pool, viewerScope(viewer, siteID), func(tx pgx.Tx) error {
+	err := database.WithScope(ctx, r.pool, viewerScope(actor.Viewer(), siteID), func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
 
 		if _, err := q.LockPage(ctx, sqlc.LockPageParams{ID: pageID, SiteID: siteID}); err != nil {
@@ -523,33 +744,72 @@ func (r *Repository) Unpublish(
 			return fmt.Errorf("locking page: %w", err)
 		}
 
-		if _, err := q.SetPublishedRevision(ctx, sqlc.SetPublishedRevisionParams{
-			ID:                  pageID,
-			PublishedRevisionID: pgtype.UUID{},
-			SiteID:              siteID,
-		}); err != nil {
-			return fmt.Errorf("clearing published revision: %w", err)
+		version, err := q.MarkVersionPublished(ctx, sqlc.MarkVersionPublishedParams{
+			ID:     versionID,
+			PageID: pageID,
+			SiteID: siteID,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
 		}
-
-		row, err := q.GetPage(ctx, sqlc.GetPageParams{ID: pageID, SiteID: siteID})
 		if err != nil {
-			return fmt.Errorf("getting page: %w", err)
+			return fmt.Errorf("marking version published: %w", err)
 		}
 
-		hidden = pageFromRow(
-			row.ID,
-			row.SiteID,
-			row.Path,
-			row.Title,
-			row.DraftRevisionID,
-			row.PublishedRevisionID,
-			row.AuthorID,
-			row.AuthorEmail,
-			row.CreatedAt,
-			row.UpdatedAt,
-		)
+		if _, err := q.SetPublishedVersion(ctx, sqlc.SetPublishedVersionParams{
+			ID:                 pageID,
+			PublishedVersionID: pgUUID(versionID),
+			SiteID:             siteID,
+		}); err != nil {
+			return fmt.Errorf("setting published version: %w", err)
+		}
 
-		return nil
+		published, err = pageForActor(ctx, q, actor, pageID, siteID, version.Title)
+		return err
+	})
+	if err != nil {
+		return Page{}, err
+	}
+
+	return published, nil
+}
+
+// Unpublish clears the published pointer.
+func (r *Repository) Unpublish(
+	ctx context.Context,
+	actor Actor,
+	siteID, pageID uuid.UUID,
+) (Page, error) {
+	var hidden Page
+
+	err := database.WithScope(ctx, r.pool, viewerScope(actor.Viewer(), siteID), func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+
+		if _, err := q.LockPage(ctx, sqlc.LockPageParams{ID: pageID, SiteID: siteID}); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("locking page: %w", err)
+		}
+
+		if _, err := q.ClearPublishedVersion(ctx, sqlc.ClearPublishedVersionParams{
+			ID:     pageID,
+			SiteID: siteID,
+		}); err != nil {
+			return fmt.Errorf("clearing published version: %w", err)
+		}
+
+		title, err := q.GetPageTitle(ctx, sqlc.GetPageTitleParams{
+			ID:       pageID,
+			AuthorID: actor.UserID,
+			SiteID:   siteID,
+		})
+		if err != nil {
+			return fmt.Errorf("getting page title: %w", err)
+		}
+
+		hidden, err = pageForActor(ctx, q, actor, pageID, siteID, title)
+		return err
 	})
 	if err != nil {
 		return Page{}, err
@@ -558,8 +818,65 @@ func (r *Repository) Unpublish(
 	return hidden, nil
 }
 
-// PublishedByPath returns the revision the public pointer selects. It runs with
-// only the site scope: the caller resolved the host to the site first.
+// PreviewContent returns the content behind a draft or version preview token.
+func (r *Repository) PreviewContent(
+	ctx context.Context,
+	siteID, pageID, draftID, versionID uuid.UUID,
+) (Content, error) {
+	var content Content
+
+	err := database.WithScope(ctx, r.pool, database.Scope{SiteID: siteID}, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+
+		switch {
+		case versionID != uuid.Nil:
+			row, err := q.GetVersion(ctx, sqlc.GetVersionParams{
+				ID:     versionID,
+				PageID: pageID,
+				SiteID: siteID,
+			})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return fmt.Errorf("getting version: %w", err)
+			}
+			content = Content{
+				Title:  row.Title,
+				SEO:    decodeSEO(row.Seo),
+				Blocks: decodeBlocks(row.Blocks),
+			}
+		case draftID != uuid.Nil:
+			row, err := q.GetDraftByID(ctx, sqlc.GetDraftByIDParams{
+				ID:     draftID,
+				PageID: pageID,
+				SiteID: siteID,
+			})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return fmt.Errorf("getting draft: %w", err)
+			}
+			content = Content{
+				Title:  row.Title,
+				SEO:    decodeSEO(row.Seo),
+				Blocks: decodeBlocks(row.Blocks),
+			}
+		default:
+			return ErrNotFound
+		}
+
+		return nil
+	})
+	if err != nil {
+		return Content{}, err
+	}
+
+	return content, nil
+}
+
+// PublishedByPath returns the version the public pointer selects.
 func (r *Repository) PublishedByPath(
 	ctx context.Context,
 	siteID uuid.UUID,
@@ -583,8 +900,8 @@ func (r *Repository) PublishedByPath(
 			PageID: row.PageID,
 			SiteID: row.SiteID,
 			Path:   row.Path,
-			Revision: Revision{
-				ID:     row.RevisionID,
+			Version: Version{
+				ID:     row.VersionID,
 				SiteID: row.SiteID,
 				PageID: row.PageID,
 				Title:  row.Title,
@@ -602,58 +919,196 @@ func (r *Repository) PublishedByPath(
 	return published, nil
 }
 
-func insertRevision(ctx context.Context, q *sqlc.Queries, revision Revision) (Revision, error) {
-	seo, err := encodeSEO(revision.SEO)
+func writeDraft(
+	ctx context.Context,
+	q *sqlc.Queries,
+	draft Draft,
+	expectedVersion int64,
+	baseVersionID uuid.UUID,
+) (Draft, error) {
+	seo, err := encodeSEO(draft.SEO)
 	if err != nil {
-		return Revision{}, err
+		return Draft{}, err
+	}
+	blocks, err := encodeBlocks(draft.Blocks)
+	if err != nil {
+		return Draft{}, err
 	}
 
-	blocks, err := encodeBlocks(revision.Blocks)
-	if err != nil {
-		return Revision{}, err
+	if expectedVersion == 0 {
+		row, err := q.InsertDraft(ctx, sqlc.InsertDraftParams{
+			ID:            uuid.New(),
+			SiteID:        draft.SiteID,
+			PageID:        draft.PageID,
+			AuthorID:      draft.AuthorID,
+			BaseVersionID: pgUUID(baseVersionID),
+			Title:         draft.Title,
+			Seo:           seo,
+			Blocks:        blocks,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Draft{}, ErrDraftConflict
+		}
+		if err != nil {
+			return Draft{}, fmt.Errorf("inserting draft: %w", err)
+		}
+		return draftFromRow(row), nil
 	}
 
-	row, err := q.CreatePageRevision(ctx, sqlc.CreatePageRevisionParams{
-		ID:        revision.ID,
-		SiteID:    revision.SiteID,
-		PageID:    revision.PageID,
-		Title:     revision.Title,
-		Seo:       seo,
-		Blocks:    blocks,
-		AuthorID:  pgUUID(revision.AuthorID),
-		ActorKind: revision.ActorKind,
-		Message:   revision.Message,
+	row, err := q.UpdateDraft(ctx, sqlc.UpdateDraftParams{
+		PageID:       draft.PageID,
+		AuthorID:     draft.AuthorID,
+		SiteID:       draft.SiteID,
+		Title:        draft.Title,
+		Seo:          seo,
+		Blocks:       blocks,
+		DraftVersion: expectedVersion,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Draft{}, ErrDraftConflict
+	}
+	if err != nil {
+		return Draft{}, fmt.Errorf("updating draft: %w", err)
+	}
+
+	return draftFromRow(row), nil
+}
+
+func insertVersion(ctx context.Context, q *sqlc.Queries, version Version) (Version, error) {
+	seo, err := encodeSEO(version.SEO)
+	if err != nil {
+		return Version{}, err
+	}
+	blocks, err := encodeBlocks(version.Blocks)
+	if err != nil {
+		return Version{}, err
+	}
+
+	row, err := q.InsertVersion(ctx, sqlc.InsertVersionParams{
+		ID:          version.ID,
+		SiteID:      version.SiteID,
+		PageID:      version.PageID,
+		Title:       version.Title,
+		Seo:         seo,
+		Blocks:      blocks,
+		AuthorID:    pgUUID(version.AuthorID),
+		ActorKind:   version.ActorKind,
+		Message:     version.Message,
+		PublishedAt: timeParam(version.PublishedAt),
 	})
 	if err != nil {
-		return Revision{}, fmt.Errorf("creating revision: %w", err)
+		return Version{}, fmt.Errorf("inserting version: %w", err)
 	}
 
-	return revisionFromRow(row), nil
+	return versionFromRow(row), nil
 }
 
-func pageFromRow(
-	id, siteID uuid.UUID,
-	path, title string,
-	draft, published, authorID pgtype.UUID,
-	authorEmail string,
-	createdAt, updatedAt time.Time,
-) Page {
+func insertDraft(ctx context.Context, q *sqlc.Queries, draft Draft) (Draft, error) {
+	return writeDraft(ctx, q, draft, 0, draft.BaseVersionID)
+}
+
+func getDraft(
+	ctx context.Context,
+	q *sqlc.Queries,
+	pageID, authorID, siteID uuid.UUID,
+) (*Draft, error) {
+	row, err := q.GetDraft(ctx, sqlc.GetDraftParams{
+		PageID:   pageID,
+		AuthorID: authorID,
+		SiteID:   siteID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("getting draft: %w", err)
+	}
+
+	value := draftFromRow(row)
+	return &value, nil
+}
+
+func pageForActor(
+	ctx context.Context,
+	q *sqlc.Queries,
+	actor Actor,
+	pageID, siteID uuid.UUID,
+	title string,
+) (Page, error) {
+	row, err := q.GetPage(ctx, sqlc.GetPageParams{ID: pageID, SiteID: siteID})
+	if err != nil {
+		return Page{}, fmt.Errorf("getting page: %w", err)
+	}
+
+	return pageFromGetRow(row, title), nil
+}
+
+func pageTitle(path string, draft *Draft, published *Version) string {
+	if draft != nil {
+		return draft.Title
+	}
+	if published != nil {
+		return published.Title
+	}
+	return path
+}
+
+func sameContent(left, right Content) bool {
+	return left.Title == right.Title &&
+		reflect.DeepEqual(left.SEO, right.SEO) &&
+		reflect.DeepEqual(left.Blocks, right.Blocks)
+}
+
+func (d Draft) Content() Content {
+	return Content{Title: d.Title, SEO: d.SEO, Blocks: d.Blocks}
+}
+
+func pageFromGetRow(row sqlc.GetPageRow, title string) Page {
 	return Page{
-		ID:                  id,
-		SiteID:              siteID,
-		Path:                path,
-		Title:               title,
-		DraftRevisionID:     uuidFromPg(draft),
-		PublishedRevisionID: uuidFromPg(published),
-		AuthorID:            uuidFromPg(authorID),
-		AuthorEmail:         authorEmail,
-		CreatedAt:           createdAt,
-		UpdatedAt:           updatedAt,
+		ID:                 row.ID,
+		SiteID:             row.SiteID,
+		Path:               row.Path,
+		Title:              title,
+		CreatedBy:          uuidFromPg(row.CreatedBy),
+		AuthorEmail:        row.AuthorEmail,
+		PublishedVersionID: uuidFromPg(row.PublishedVersionID),
+		CreatedAt:          row.CreatedAt,
+		UpdatedAt:          row.UpdatedAt,
 	}
 }
 
-func revisionFromRow(row sqlc.PageRevision) Revision {
-	return Revision{
+func pageFromListRow(row sqlc.ListPagesRow) Page {
+	return Page{
+		ID:                 row.ID,
+		SiteID:             row.SiteID,
+		Path:               row.Path,
+		Title:              row.Title,
+		CreatedBy:          uuidFromPg(row.CreatedBy),
+		AuthorEmail:        row.AuthorEmail,
+		PublishedVersionID: uuidFromPg(row.PublishedVersionID),
+		CreatedAt:          row.CreatedAt,
+		UpdatedAt:          row.UpdatedAt,
+	}
+}
+
+func draftFromRow(row sqlc.PageDraft) Draft {
+	return Draft{
+		ID:            row.ID,
+		SiteID:        row.SiteID,
+		PageID:        row.PageID,
+		AuthorID:      row.AuthorID,
+		BaseVersionID: uuidFromPg(row.BaseVersionID),
+		Title:         row.Title,
+		SEO:           decodeSEO(row.Seo),
+		Blocks:        decodeBlocks(row.Blocks),
+		Version:       row.DraftVersion,
+		CreatedAt:     row.CreatedAt,
+		UpdatedAt:     row.UpdatedAt,
+	}
+}
+
+func versionFromRow(row sqlc.PageVersion) Version {
+	version := Version{
 		ID:        row.ID,
 		SiteID:    row.SiteID,
 		PageID:    row.PageID,
@@ -665,6 +1120,12 @@ func revisionFromRow(row sqlc.PageRevision) Revision {
 		Message:   row.Message,
 		CreatedAt: row.CreatedAt,
 	}
+	if row.PublishedAt.Valid {
+		value := row.PublishedAt.Time
+		version.PublishedAt = &value
+	}
+
+	return version
 }
 
 func encodeSEO(seo SEO) ([]byte, error) {
@@ -672,7 +1133,6 @@ func encodeSEO(seo SEO) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("encoding seo: %w", err)
 	}
-
 	return raw, nil
 }
 
@@ -681,7 +1141,6 @@ func decodeSEO(raw []byte) SEO {
 	if len(raw) > 0 {
 		_ = json.Unmarshal(raw, &seo)
 	}
-
 	return seo
 }
 
@@ -689,12 +1148,10 @@ func encodeBlocks(blocks []Block) ([]byte, error) {
 	if blocks == nil {
 		blocks = []Block{}
 	}
-
 	raw, err := json.Marshal(blocks)
 	if err != nil {
 		return nil, fmt.Errorf("encoding blocks: %w", err)
 	}
-
 	return raw, nil
 }
 
@@ -703,7 +1160,6 @@ func decodeBlocks(raw []byte) []Block {
 	if len(raw) > 0 {
 		_ = json.Unmarshal(raw, &blocks)
 	}
-
 	return blocks
 }
 
@@ -719,7 +1175,6 @@ func uuidFromPg(value pgtype.UUID) uuid.UUID {
 	if !value.Valid {
 		return uuid.Nil
 	}
-
 	return uuid.UUID(value.Bytes)
 }
 
@@ -727,8 +1182,18 @@ func pgUUID(id uuid.UUID) pgtype.UUID {
 	if id == uuid.Nil {
 		return pgtype.UUID{}
 	}
-
 	return pgtype.UUID{Bytes: [16]byte(id), Valid: true}
+}
+
+func timeParam(value *time.Time) pgtype.Timestamptz {
+	if value == nil {
+		return pgtype.Timestamptz{}
+	}
+	return pgtype.Timestamptz{Time: *value, Valid: true}
+}
+
+func timePtr(value time.Time) *time.Time {
+	return &value
 }
 
 func isUniqueViolation(err error) bool {

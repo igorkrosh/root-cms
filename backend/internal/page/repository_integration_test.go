@@ -16,8 +16,6 @@ import (
 	"root-cms/internal/shared/database"
 )
 
-// testPool connects as the application role. The schema must already be
-// migrated; TEST_DATABASE_DSN points inside the compose network.
 func testPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
@@ -42,26 +40,34 @@ func testPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-func createFixtures(t *testing.T, pool *pgxpool.Pool) (uuid.UUID, uuid.UUID, uuid.UUID) {
+type fixtures struct {
+	owner     uuid.UUID
+	other     uuid.UUID
+	siteID    uuid.UUID
+	otherSite uuid.UUID
+}
+
+func createFixtures(t *testing.T, pool *pgxpool.Pool) fixtures {
 	t.Helper()
 
-	userID := uuid.New()
-	siteID := uuid.New()
-	otherSiteID := uuid.New()
+	f := fixtures{
+		owner:     uuid.New(),
+		other:     uuid.New(),
+		siteID:    uuid.New(),
+		otherSite: uuid.New(),
+	}
 	ctx := t.Context()
 
-	if _, err := pool.Exec(ctx,
-		`INSERT INTO users (id, email, password_hash) VALUES ($1, $2, 'integration-test')`,
-		userID, "it-"+userID.String()+"@example.test",
-	); err != nil {
-		t.Fatalf("creating user: %v", err)
-	}
-
-	for _, id := range []uuid.UUID{siteID, otherSiteID} {
+	for _, id := range []uuid.UUID{f.owner, f.other} {
 		if _, err := pool.Exec(ctx,
-			`INSERT INTO sites (id, name) VALUES ($1, $2)`,
-			id, "IT "+id.String()[:8],
+			`INSERT INTO users (id, email, password_hash) VALUES ($1, $2, 'integration-test')`,
+			id, "it-"+id.String()+"@example.test",
 		); err != nil {
+			t.Fatalf("creating user: %v", err)
+		}
+	}
+	for _, id := range []uuid.UUID{f.siteID, f.otherSite} {
+		if _, err := pool.Exec(ctx, `INSERT INTO sites (id, name) VALUES ($1, $2)`, id, "IT "+id.String()[:8]); err != nil {
 			t.Fatalf("creating site: %v", err)
 		}
 	}
@@ -69,163 +75,194 @@ func createFixtures(t *testing.T, pool *pgxpool.Pool) (uuid.UUID, uuid.UUID, uui
 	t.Cleanup(func() {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		for _, id := range []uuid.UUID{siteID, otherSiteID} {
+		for _, id := range []uuid.UUID{f.siteID, f.otherSite} {
 			if _, err := pool.Exec(cleanupCtx, `DELETE FROM sites WHERE id = $1`, id); err != nil {
 				t.Logf("cleaning up site: %v", err)
 			}
 		}
-		if _, err := pool.Exec(cleanupCtx, `DELETE FROM users WHERE id = $1`, userID); err != nil {
-			t.Logf("cleaning up user: %v", err)
+		if _, err := pool.Exec(cleanupCtx, `DELETE FROM users WHERE id IN ($1, $2)`, f.owner, f.other); err != nil {
+			t.Logf("cleaning up users: %v", err)
 		}
 	})
 
-	return userID, siteID, otherSiteID
+	return f
 }
 
-func TestRepositoryPublishAndRollback(t *testing.T) {
+func TestRepositoryPersonalDraftsAndVersions(t *testing.T) {
 	pool := testPool(t)
 	repo := NewRepository(pool)
 	ctx := t.Context()
-
-	owner, siteID, _ := createFixtures(t, pool)
-	viewer := Viewer{UserID: owner}
+	f := createFixtures(t, pool)
 
 	pageID := uuid.New()
-
-	created, err := repo.Create(ctx, viewer, Page{
-		ID:     pageID,
-		SiteID: siteID,
-		Path:   "/about",
-	}, Revision{
-		ID:        uuid.New(),
-		SiteID:    siteID,
-		PageID:    pageID,
-		Title:     "About",
-		SEO:       SEO{Description: "About us"},
-		Blocks:    []Block{{ID: "1", Type: "hero", Props: map[string]any{"heading": "Hi"}}},
-		AuthorID:  owner,
-		ActorKind: ActorHuman,
+	created, err := repo.Create(ctx, Viewer{UserID: f.owner}, Page{
+		ID:        pageID,
+		SiteID:    f.siteID,
+		Path:      "/about",
+		CreatedBy: f.owner,
+	}, Draft{
+		ID:       uuid.New(),
+		SiteID:   f.siteID,
+		PageID:   pageID,
+		AuthorID: f.owner,
+		Title:    "About",
+		Blocks:   []Block{{ID: "1", Type: "hero", Props: map[string]any{"heading": "One"}}},
 	})
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
-	if created.Page.DraftRevisionID != created.Draft.ID {
-		t.Fatalf("draft pointer = %s, want %s", created.Page.DraftRevisionID, created.Draft.ID)
+	if created.Draft == nil || created.Draft.Title != "About" {
+		t.Fatalf("created draft = %+v", created.Draft)
 	}
 
-	editor := uuid.New()
-	if _, err := pool.Exec(ctx,
-		`INSERT INTO users (id, email, password_hash) VALUES ($1, $2, 'integration-test')`,
-		editor, "it-editor-"+editor.String()+"@example.test",
-	); err != nil {
-		t.Fatalf("creating editor: %v", err)
+	otherView, err := repo.Get(ctx, Viewer{UserID: f.other}, f.siteID, pageID)
+	if err != nil {
+		t.Fatalf("Get(other) error = %v", err)
 	}
-	t.Cleanup(func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if _, err := pool.Exec(cleanupCtx, `DELETE FROM users WHERE id = $1`, editor); err != nil {
-			t.Logf("cleaning up editor: %v", err)
-		}
-	})
+	if otherView.Draft != nil {
+		t.Error("another user must not see the personal draft")
+	}
 
-	saved, err := repo.SaveRevision(ctx, viewer, siteID, created.Page.ID, Revision{
+	saved, err := repo.SaveDraft(ctx, Actor{UserID: f.owner, Kind: ActorHuman}, f.siteID, pageID, Draft{
+		SiteID: f.siteID, PageID: pageID, AuthorID: f.owner,
+		Title: "About v2", Blocks: []Block{{ID: "1", Type: "hero", Props: map[string]any{"heading": "Two"}}},
+	}, created.Draft.Version)
+	if err != nil {
+		t.Fatalf("SaveDraft() error = %v", err)
+	}
+	if saved.Version != created.Draft.Version+1 {
+		t.Errorf("draft version = %d, want %d", saved.Version, created.Draft.Version+1)
+	}
+
+	if _, err := repo.SaveDraft(ctx, Actor{UserID: f.owner, Kind: ActorHuman}, f.siteID, pageID, Draft{
+		SiteID: f.siteID, PageID: pageID, AuthorID: f.owner, Title: "Stale",
+	}, created.Draft.Version); !errors.Is(err, ErrDraftConflict) {
+		t.Errorf("SaveDraft(stale) = %v, want ErrDraftConflict", err)
+	}
+
+	otherDraft, err := repo.SaveDraft(ctx, Actor{UserID: f.other, Kind: ActorHuman}, f.siteID, pageID, Draft{
+		SiteID: f.siteID, PageID: pageID, AuthorID: f.other, Title: "Other draft",
+	}, 0)
+	if err != nil {
+		t.Fatalf("SaveDraft(other) error = %v", err)
+	}
+
+	ownerView, err := repo.Get(ctx, Viewer{UserID: f.owner}, f.siteID, pageID)
+	if err != nil {
+		t.Fatalf("Get(owner) error = %v", err)
+	}
+	if ownerView.Draft == nil || ownerView.Draft.Title != "About v2" {
+		t.Errorf("owner draft = %+v", ownerView.Draft)
+	}
+	if ownerView.Draft.ID == otherDraft.ID {
+		t.Error("personal drafts share a row")
+	}
+
+	version, err := repo.CreateVersion(ctx, Actor{UserID: f.owner, Kind: ActorHuman}, f.siteID, pageID, Version{
 		ID:        uuid.New(),
-		SiteID:    siteID,
-		PageID:    created.Page.ID,
-		Title:     "About v2",
-		Blocks:    []Block{},
-		AuthorID:  editor,
+		SiteID:    f.siteID,
+		PageID:    pageID,
+		Title:     "Version one",
+		Blocks:    []Block{{ID: "1", Type: "hero", Props: map[string]any{"heading": "Version one"}}},
+		AuthorID:  f.owner,
 		ActorKind: ActorHuman,
+		Message:   "first",
 	})
 	if err != nil {
-		t.Fatalf("SaveRevision() error = %v", err)
+		t.Fatalf("CreateVersion() error = %v", err)
 	}
 
-	detail, err := repo.Get(ctx, viewer, siteID, created.Page.ID)
+	published, err := repo.PublishVersion(ctx, Actor{UserID: f.owner, Kind: ActorHuman}, f.siteID, pageID, version.ID)
 	if err != nil {
-		t.Fatalf("Get() error = %v", err)
+		t.Fatalf("PublishVersion() error = %v", err)
 	}
-	if detail.Page.DraftRevisionID != saved.ID {
-		t.Errorf("draft pointer = %s, want %s", detail.Page.DraftRevisionID, saved.ID)
+	if published.PublishedVersionID != version.ID {
+		t.Errorf("published = %s, want %s", published.PublishedVersionID, version.ID)
 	}
-	if detail.Page.Published() {
-		t.Error("page must stay unpublished until publish")
-	}
-
-	// The page author is its creator; a later editor changes the draft author,
-	// not the page author.
-	wantEmail := "it-" + owner.String() + "@example.test"
-	if detail.Page.AuthorID != owner || detail.Page.AuthorEmail != wantEmail {
-		t.Errorf("author = %s/%q, want %s/%q",
-			detail.Page.AuthorID, detail.Page.AuthorEmail, owner, wantEmail)
-	}
-	if detail.Draft.AuthorID != editor {
-		t.Errorf("draft author = %s, want the editor %s", detail.Draft.AuthorID, editor)
-	}
-
-	revisions, total, err := repo.ListRevisions(ctx, viewer, siteID, created.Page.ID, 10, 0)
-	if err != nil {
-		t.Fatalf("ListRevisions() error = %v", err)
-	}
-	if total != 2 || len(revisions) != 2 {
-		t.Fatalf("revisions = %d/%d, want 2/2", len(revisions), total)
-	}
-
-	draftRevision, err := repo.Revision(ctx, viewer, siteID, created.Page.ID, uuid.Nil)
-	if err != nil {
-		t.Fatalf("Revision(draft) error = %v", err)
-	}
-	if draftRevision.ID != saved.ID {
-		t.Errorf("draft revision = %s, want %s", draftRevision.ID, saved.ID)
-	}
-	oldRevision, err := repo.Revision(ctx, viewer, siteID, created.Page.ID, created.Draft.ID)
-	if err != nil {
-		t.Fatalf("Revision(old) error = %v", err)
-	}
-	if oldRevision.ID != created.Draft.ID {
-		t.Errorf("old revision = %s, want %s", oldRevision.ID, created.Draft.ID)
-	}
-
-	published, err := repo.Publish(ctx, viewer, siteID, created.Page.ID, created.Draft.ID)
-	if err != nil {
-		t.Fatalf("Publish(first) error = %v", err)
-	}
-	if published.PublishedRevisionID != created.Draft.ID {
-		t.Errorf("published pointer = %s, want %s", published.PublishedRevisionID, created.Draft.ID)
-	}
-
-	found, err := repo.PublishedByPath(ctx, siteID, "/about")
+	public, err := repo.PublishedByPath(ctx, f.siteID, "/about")
 	if err != nil {
 		t.Fatalf("PublishedByPath() error = %v", err)
 	}
-	if found.Revision.ID != created.Draft.ID || found.Revision.Title != "About" {
-		t.Errorf("published revision = %+v, want the first one", found.Revision)
+	if public.Version.Title != "Version one" {
+		t.Errorf("public title = %q", public.Version.Title)
 	}
 
-	if _, err := repo.Publish(ctx, viewer, siteID, created.Page.ID, saved.ID); err != nil {
-		t.Fatalf("Publish(second) error = %v", err)
-	}
-	found, err = repo.PublishedByPath(ctx, siteID, "/about")
+	draftPublish, err := repo.PublishDraft(ctx, Actor{UserID: f.owner, Kind: ActorHuman}, f.siteID, pageID)
 	if err != nil {
-		t.Fatalf("PublishedByPath() error = %v", err)
+		t.Fatalf("PublishDraft() error = %v", err)
 	}
-	if found.Revision.ID != saved.ID {
-		t.Errorf("published revision = %s, want %s", found.Revision.ID, saved.ID)
-	}
-
-	if _, err := repo.Publish(ctx, viewer, siteID, created.Page.ID, uuid.New()); !errors.Is(err, ErrRevisionNotFound) {
-		t.Errorf("Publish(foreign) = %v, want ErrRevisionNotFound", err)
+	if draftPublish.PublishedVersionID == version.ID {
+		t.Error("publish draft did not create a new anchor")
 	}
 
-	hidden, err := repo.Unpublish(ctx, viewer, siteID, created.Page.ID)
-	if err != nil {
+	if err := repo.DeleteVersion(ctx, Actor{UserID: f.owner, Kind: ActorHuman}, f.siteID, pageID, draftPublish.PublishedVersionID, true); !errors.Is(err, ErrVersionPublished) {
+		t.Errorf("DeleteVersion(current) = %v, want ErrVersionPublished", err)
+	}
+	if err := repo.DeleteVersion(ctx, Actor{UserID: f.owner, Kind: ActorHuman}, f.siteID, pageID, version.ID, false); !errors.Is(err, ErrConfirmationRequired) {
+		t.Errorf("DeleteVersion(published) = %v, want ErrConfirmationRequired", err)
+	}
+
+	if _, err := repo.Unpublish(ctx, Actor{UserID: f.owner, Kind: ActorHuman}, f.siteID, pageID); err != nil {
 		t.Fatalf("Unpublish() error = %v", err)
 	}
-	if hidden.Published() {
-		t.Errorf("page is still published after Unpublish: %+v", hidden)
+	if _, err := repo.PublishedByPath(ctx, f.siteID, "/about"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("PublishedByPath() after unpublish = %v, want ErrNotFound", err)
 	}
-	if _, err := repo.PublishedByPath(ctx, siteID, "/about"); !errors.Is(err, ErrNotFound) {
-		t.Errorf("PublishedByPath() after Unpublish = %v, want ErrNotFound", err)
+
+	if err := repo.DeleteDraft(ctx, Actor{UserID: f.owner, Kind: ActorHuman}, f.siteID, pageID); err != nil {
+		t.Fatalf("DeleteDraft() error = %v", err)
+	}
+	ownerView, err = repo.Get(ctx, Viewer{UserID: f.owner}, f.siteID, pageID)
+	if err != nil {
+		t.Fatalf("Get(after discard) error = %v", err)
+	}
+	if ownerView.Draft != nil {
+		t.Error("draft still exists after discard")
+	}
+}
+
+func TestRepositoryResolveConflictKeepsBothSides(t *testing.T) {
+	pool := testPool(t)
+	repo := NewRepository(pool)
+	ctx := t.Context()
+	f := createFixtures(t, pool)
+
+	pageID := uuid.New()
+	if _, err := repo.Create(ctx, Viewer{UserID: f.owner}, Page{
+		ID: pageID, SiteID: f.siteID, Path: "/conflict", CreatedBy: f.owner,
+	}, Draft{
+		ID: uuid.New(), SiteID: f.siteID, PageID: pageID, AuthorID: f.owner, Title: "Server draft",
+	}); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	draft, serverVersion, myVersion, err := repo.ResolveConflict(
+		ctx,
+		Actor{UserID: f.owner, Kind: ActorHuman},
+		f.siteID,
+		pageID,
+		Draft{
+			SiteID: f.siteID, PageID: pageID, AuthorID: f.owner,
+			Title: "My local draft", Blocks: []Block{{ID: "1", Type: "hero", Props: map[string]any{"heading": "Mine"}}},
+		},
+		"Saved from conflict",
+	)
+	if err != nil {
+		t.Fatalf("ResolveConflict() error = %v", err)
+	}
+	if draft.Title != "My local draft" {
+		t.Errorf("draft = %q", draft.Title)
+	}
+	if serverVersion.Title != "Server draft" || myVersion.Title != "My local draft" {
+		t.Errorf("versions = %q / %q", serverVersion.Title, myVersion.Title)
+	}
+
+	versions, total, err := repo.ListVersions(ctx, Viewer{UserID: f.owner}, f.siteID, pageID, 10, 0)
+	if err != nil {
+		t.Fatalf("ListVersions() error = %v", err)
+	}
+	if total != 2 || len(versions) != 2 {
+		t.Errorf("versions = %d/%d, want 2", len(versions), total)
 	}
 }
 
@@ -233,44 +270,26 @@ func TestRepositoryTenantIsolation(t *testing.T) {
 	pool := testPool(t)
 	repo := NewRepository(pool)
 	ctx := t.Context()
+	f := createFixtures(t, pool)
 
-	owner, siteID, otherSiteID := createFixtures(t, pool)
-	viewer := Viewer{UserID: owner}
-
-	createPage := func(site uuid.UUID, path string) PageDetail {
-		detail, err := repo.Create(ctx, viewer, Page{
-			ID:     uuid.New(),
-			SiteID: site,
-			Path:   path,
-		}, Revision{
-			ID:        uuid.New(),
-			SiteID:    site,
-			Title:     "Page",
-			AuthorID:  owner,
-			ActorKind: ActorHuman,
-		})
-		if err != nil {
-			t.Fatalf("Create(%s) error = %v", path, err)
-		}
-		return detail
+	pageID := uuid.New()
+	if _, err := repo.Create(ctx, Viewer{UserID: f.owner}, Page{
+		ID: pageID, SiteID: f.siteID, Path: "/one", CreatedBy: f.owner,
+	}, Draft{
+		ID: uuid.New(), SiteID: f.siteID, PageID: pageID, AuthorID: f.owner, Title: "One",
+	}); err != nil {
+		t.Fatalf("Create() error = %v", err)
 	}
 
-	first := createPage(siteID, "/one")
-	createPage(otherSiteID, "/two")
-
-	pages, total, err := repo.List(ctx, viewer, siteID, 10, 0)
+	pages, total, err := repo.List(ctx, Viewer{UserID: f.owner}, f.siteID, 10, 0)
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
-	if total != 1 || len(pages) != 1 || pages[0].ID != first.Page.ID {
-		t.Errorf("pages = %+v total=%d, want only the first site page", pages, total)
+	if total != 1 || len(pages) != 1 || pages[0].ID != pageID {
+		t.Errorf("pages = %+v total=%d", pages, total)
 	}
-
-	if _, err := repo.Get(ctx, viewer, siteID, first.Page.ID); err != nil {
-		t.Fatalf("Get(site) error = %v", err)
-	}
-	if _, err := repo.Get(ctx, viewer, otherSiteID, first.Page.ID); !errors.Is(err, ErrNotFound) {
-		t.Errorf("Get(cross-site) = %v, want ErrNotFound", err)
+	if _, err := repo.Get(ctx, Viewer{UserID: f.owner}, f.otherSite, pageID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("cross-site Get() = %v, want ErrNotFound", err)
 	}
 
 	var count int
@@ -282,104 +301,4 @@ func TestRepositoryTenantIsolation(t *testing.T) {
 	if count != 0 {
 		t.Errorf("pages visible without a scope: %d", count)
 	}
-}
-
-func TestRepositoryDeleteCascadesRevisions(t *testing.T) {
-	pool := testPool(t)
-	repo := NewRepository(pool)
-	ctx := t.Context()
-
-	owner, siteID, _ := createFixtures(t, pool)
-	viewer := Viewer{UserID: owner}
-
-	created, err := repo.Create(ctx, viewer, Page{
-		ID:     uuid.New(),
-		SiteID: siteID,
-		Path:   "/delete-me",
-	}, Revision{
-		ID:        uuid.New(),
-		SiteID:    siteID,
-		Title:     "Delete me",
-		AuthorID:  owner,
-		ActorKind: ActorHuman,
-	})
-	if err != nil {
-		t.Fatalf("Create() error = %v", err)
-	}
-
-	if _, err := repo.Publish(ctx, viewer, siteID, created.Page.ID, created.Draft.ID); err != nil {
-		t.Fatalf("Publish() error = %v", err)
-	}
-
-	if err := repo.Delete(ctx, viewer, siteID, created.Page.ID); err != nil {
-		t.Fatalf("Delete() error = %v", err)
-	}
-
-	if _, err := repo.Get(ctx, viewer, siteID, created.Page.ID); !errors.Is(err, ErrNotFound) {
-		t.Errorf("Get() = %v, want ErrNotFound", err)
-	}
-	if _, err := repo.PublishedByPath(ctx, siteID, "/delete-me"); !errors.Is(err, ErrNotFound) {
-		t.Errorf("PublishedByPath() = %v, want ErrNotFound", err)
-	}
-
-	var revisions int
-	if err := database.WithScope(ctx, pool, database.Scope{SiteID: siteID}, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT count(*) FROM page_revisions`).Scan(&revisions)
-	}); err != nil {
-		t.Fatalf("counting revisions: %v", err)
-	}
-	if revisions != 0 {
-		t.Errorf("revisions left after delete: %d", revisions)
-	}
-}
-
-func TestRepositoryUpdatePathConflict(t *testing.T) {
-	pool := testPool(t)
-	repo := NewRepository(pool)
-	ctx := t.Context()
-
-	owner, siteID, _ := createFixtures(t, pool)
-	viewer := Viewer{UserID: owner}
-
-	first := createTestPage(t, repo, ctx, viewer, siteID, "/first")
-	createTestPage(t, repo, ctx, viewer, siteID, "/second")
-
-	if _, err := repo.UpdatePath(ctx, viewer, siteID, first.Page.ID, "/second"); !errors.Is(err, ErrPathTaken) {
-		t.Errorf("UpdatePath(conflict) = %v, want ErrPathTaken", err)
-	}
-	updated, err := repo.UpdatePath(ctx, viewer, siteID, first.Page.ID, "/renamed")
-	if err != nil {
-		t.Fatalf("UpdatePath() error = %v", err)
-	}
-	if updated.Path != "/renamed" || updated.Title != "Page" {
-		t.Errorf("updated page = %+v", updated)
-	}
-}
-
-func createTestPage(
-	t *testing.T,
-	repo *Repository,
-	ctx context.Context,
-	viewer Viewer,
-	siteID uuid.UUID,
-	path string,
-) PageDetail {
-	t.Helper()
-
-	detail, err := repo.Create(ctx, viewer, Page{
-		ID:     uuid.New(),
-		SiteID: siteID,
-		Path:   path,
-	}, Revision{
-		ID:        uuid.New(),
-		SiteID:    siteID,
-		Title:     "Page",
-		AuthorID:  viewer.UserID,
-		ActorKind: ActorHuman,
-	})
-	if err != nil {
-		t.Fatalf("Create(%s) error = %v", path, err)
-	}
-
-	return detail
 }

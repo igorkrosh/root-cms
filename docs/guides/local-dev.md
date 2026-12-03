@@ -83,22 +83,25 @@ curl -b /tmp/cms.txt -H 'Content-Type: application/json' \
 curl -b /tmp/cms.txt https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/domains
 curl -b /tmp/cms.txt -X DELETE \
   https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/domains/blog.site-a.localhost  # 204
-# Pages: the block types and their JSON Schemas, then create, save and publish.
+# Pages: the block types and their JSON Schemas, then create, autosave and publish.
 # The admin editor uses the same component list to build its forms.
-# PAGE_ID is the page.id from the create response.
+# PAGE_ID and DRAFT_VERSION come from the create response.
 curl -b /tmp/cms.txt https://admin.root-cms.localhost/api/v1/components
 curl -b /tmp/cms.txt -H 'Content-Type: application/json' \
   -d '{"path":"/about","title":"About us"}' \
   https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/pages        # 201
-curl -b /tmp/cms.txt -H 'Content-Type: application/json' \
-  -d '{"title":"About us","seo":{"title":"About","description":"What we do"},"blocks":[{"type":"hero","props":{"heading":"About us"}},{"type":"rich_text","props":{"html":"<p>Hello</p>"}}]}' \
-  https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/pages/$PAGE_ID/revisions  # 201
+curl -b /tmp/cms.txt -X PUT -H 'Content-Type: application/json' \
+  -d '{"title":"About us","seo":{"title":"About","description":"What we do"},"blocks":[{"type":"hero","props":{"heading":"About us"}},{"type":"rich_text","props":{"html":"<p>Hello</p>"}}],"version":'$DRAFT_VERSION'}' \
+  https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/pages/$PAGE_ID/draft  # 200
+# Snapshot the draft as an immutable version.
+curl -b /tmp/cms.txt -H 'Content-Type: application/json' -d '{"message":"Before launch"}' \
+  https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/pages/$PAGE_ID/versions  # 201
 curl -b /tmp/cms.txt -X POST \
   https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/pages/$PAGE_ID/publish      # 200
-# Hide a published page; the draft and its history stay.
+# Hide a published page; drafts and versions stay.
 curl -b /tmp/cms.txt -X POST \
   https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/pages/$PAGE_ID/unpublish    # 200
-# Preview the saved draft without publishing; the link expires after PREVIEW_TTL.
+# Preview the caller's draft without publishing; the link expires after PREVIEW_TTL.
 curl -b /tmp/cms.txt -H 'Content-Type: application/json' -d '{}' \
   https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/pages/$PAGE_ID/preview     # 200
 # Deleting a site is irreversible and cascades its domains and content:
@@ -114,7 +117,7 @@ docker compose exec db pg_isready -U root_cms -d root_cms
 ```
 
 The public page proves the whole chain: DNS → Caddy → on-demand certificate
-(asked from the backend) → host routing → Postgres → the published revision and
+(asked from the backend) → host routing → Postgres → the published version and
 the theme. The certificate is issued by the internal CA, so a browser needs the
 CA trusted.
 

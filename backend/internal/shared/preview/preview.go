@@ -1,4 +1,4 @@
-// Package preview signs short-lived links to unpublished page revisions.
+// Package preview signs short-lived links to unpublished page drafts and versions.
 package preview
 
 import (
@@ -18,19 +18,22 @@ var ErrInvalidToken = errors.New("invalid preview token")
 
 const tokenVersion = "v1"
 
-// Claims are the parts of a preview link that the renderer needs.
+// Claims are the parts of a preview link that the renderer needs. Exactly one
+// of DraftID and VersionID is set.
 type Claims struct {
-	SiteID     uuid.UUID
-	PageID     uuid.UUID
-	RevisionID uuid.UUID
-	ExpiresAt  time.Time
+	SiteID    uuid.UUID
+	PageID    uuid.UUID
+	DraftID   uuid.UUID
+	VersionID uuid.UUID
+	ExpiresAt time.Time
 }
 
 type wireClaims struct {
-	SiteID     string `json:"sid"`
-	PageID     string `json:"pid"`
-	RevisionID string `json:"rid"`
-	ExpiresAt  int64  `json:"exp"`
+	SiteID    string `json:"sid"`
+	PageID    string `json:"pid"`
+	DraftID   string `json:"did"`
+	VersionID string `json:"vid"`
+	ExpiresAt int64  `json:"exp"`
 }
 
 // Signer creates and verifies preview tokens with one secret and TTL.
@@ -50,13 +53,14 @@ func NewSigner(secret string, ttl time.Duration) *Signer {
 }
 
 // Sign returns the token and the instant it expires.
-func (s *Signer) Sign(siteID, pageID, revisionID uuid.UUID) (string, time.Time) {
+func (s *Signer) Sign(siteID, pageID, draftID, versionID uuid.UUID) (string, time.Time) {
 	expiresAt := s.now().Add(s.ttl).UTC()
 	payload, err := json.Marshal(wireClaims{
-		SiteID:     siteID.String(),
-		PageID:     pageID.String(),
-		RevisionID: revisionID.String(),
-		ExpiresAt:  expiresAt.Unix(),
+		SiteID:    siteID.String(),
+		PageID:    pageID.String(),
+		DraftID:   draftID.String(),
+		VersionID: versionID.String(),
+		ExpiresAt: expiresAt.Unix(),
 	})
 	if err != nil {
 		// The payload is a struct of strings and an integer; this cannot fail.
@@ -97,8 +101,15 @@ func (s *Signer) Verify(token string) (Claims, error) {
 	if err != nil {
 		return Claims{}, ErrInvalidToken
 	}
-	revisionID, err := uuid.Parse(wire.RevisionID)
+	draftID, err := uuid.Parse(wire.DraftID)
 	if err != nil {
+		return Claims{}, ErrInvalidToken
+	}
+	versionID, err := uuid.Parse(wire.VersionID)
+	if err != nil {
+		return Claims{}, ErrInvalidToken
+	}
+	if draftID == uuid.Nil && versionID == uuid.Nil {
 		return Claims{}, ErrInvalidToken
 	}
 
@@ -108,10 +119,11 @@ func (s *Signer) Verify(token string) (Claims, error) {
 	}
 
 	return Claims{
-		SiteID:     siteID,
-		PageID:     pageID,
-		RevisionID: revisionID,
-		ExpiresAt:  expiresAt,
+		SiteID:    siteID,
+		PageID:    pageID,
+		DraftID:   draftID,
+		VersionID: versionID,
+		ExpiresAt: expiresAt,
 	}, nil
 }
 

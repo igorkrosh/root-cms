@@ -22,19 +22,43 @@ const (
 // scoped transactions; the service owns validation and access.
 type Store interface {
 	List(ctx context.Context, viewer Viewer, siteID uuid.UUID, limit, offset int32) ([]Page, int64, error)
-	Create(ctx context.Context, viewer Viewer, page Page, revision Revision) (PageDetail, error)
+	Create(ctx context.Context, viewer Viewer, page Page, draft Draft) (PageDetail, error)
 	Get(ctx context.Context, viewer Viewer, siteID, pageID uuid.UUID) (PageDetail, error)
 	UpdatePath(ctx context.Context, viewer Viewer, siteID, pageID uuid.UUID, path string) (Page, error)
 	Delete(ctx context.Context, viewer Viewer, siteID, pageID uuid.UUID) error
-	ListRevisions(ctx context.Context, viewer Viewer, siteID, pageID uuid.UUID, limit, offset int32) ([]Revision, int64, error)
-	SaveRevision(ctx context.Context, viewer Viewer, siteID, pageID uuid.UUID, revision Revision) (Revision, error)
-	Revision(ctx context.Context, viewer Viewer, siteID, pageID, revisionID uuid.UUID) (Revision, error)
-	Publish(ctx context.Context, viewer Viewer, siteID, pageID, revisionID uuid.UUID) (Page, error)
-	Unpublish(ctx context.Context, viewer Viewer, siteID, pageID uuid.UUID) (Page, error)
+
+	SaveDraft(ctx context.Context, actor Actor, siteID, pageID uuid.UUID, draft Draft, expectedVersion int64) (Draft, error)
+	DeleteDraft(ctx context.Context, actor Actor, siteID, pageID uuid.UUID) error
+	GetDraft(ctx context.Context, viewer Viewer, siteID, pageID uuid.UUID) (Draft, error)
+	DraftFromVersion(ctx context.Context, actor Actor, siteID, pageID, versionID uuid.UUID, expectedVersion int64) (Draft, error)
+	ResolveConflict(ctx context.Context, actor Actor, siteID, pageID uuid.UUID, content Draft, message string) (Draft, Version, Version, error)
+
+	ListVersions(ctx context.Context, viewer Viewer, siteID, pageID uuid.UUID, limit, offset int32) ([]Version, int64, error)
+	CreateVersion(ctx context.Context, actor Actor, siteID, pageID uuid.UUID, version Version) (Version, error)
+	GetVersion(ctx context.Context, viewer Viewer, siteID, pageID, versionID uuid.UUID) (Version, error)
+	DeleteVersion(ctx context.Context, actor Actor, siteID, pageID, versionID uuid.UUID, confirm bool) error
+	PublishDraft(ctx context.Context, actor Actor, siteID, pageID uuid.UUID) (Page, error)
+	PublishVersion(ctx context.Context, actor Actor, siteID, pageID, versionID uuid.UUID) (Page, error)
+	Unpublish(ctx context.Context, actor Actor, siteID, pageID uuid.UUID) (Page, error)
+
+	PreviewContent(ctx context.Context, siteID, pageID, draftID, versionID uuid.UUID) (Content, error)
 	PublishedByPath(ctx context.Context, siteID uuid.UUID, path string) (PublishedPage, error)
 }
 
-// Service is the page domain: validation, access and pointer semantics.
+// PreviewTarget points at either a draft or a version.
+type PreviewTarget struct {
+	DraftID   uuid.UUID
+	VersionID uuid.UUID
+}
+
+// DraftResolution is the result of resolving a same-user draft conflict.
+type DraftResolution struct {
+	Draft         Draft
+	ServerVersion Version
+	MyVersion     Version
+}
+
+// Service is the page domain: validation, access and draft/version semantics.
 type Service struct {
 	store     Store
 	access    Access
@@ -60,7 +84,7 @@ func (s *Service) List(
 	return s.store.List(ctx, viewer, siteID, pageLimit(limit), pageOffset(offset))
 }
 
-// Create writes the page and its first draft revision in one transaction.
+// Create writes the page and the creator's first draft in one transaction.
 func (s *Service) Create(
 	ctx context.Context,
 	actor Actor,
@@ -77,38 +101,35 @@ func (s *Service) Create(
 	if err != nil {
 		return PageDetail{}, err
 	}
-
 	title, err = normalizeTitle(title)
 	if err != nil {
 		return PageDetail{}, err
 	}
-
 	blocks, err = s.validateBlocks(blocks)
 	if err != nil {
 		return PageDetail{}, err
 	}
 
-	created := Page{
-		ID:     uuid.New(),
-		SiteID: siteID,
-		Path:   path,
-	}
-
-	revision := Revision{
+	page := Page{
 		ID:        uuid.New(),
 		SiteID:    siteID,
-		PageID:    created.ID,
-		Title:     title,
-		SEO:       normalizeSEO(seo),
-		Blocks:    blocks,
-		AuthorID:  actor.UserID,
-		ActorKind: actor.Kind,
+		Path:      path,
+		CreatedBy: actor.UserID,
+	}
+	draft := Draft{
+		ID:       uuid.New(),
+		SiteID:   siteID,
+		PageID:   page.ID,
+		AuthorID: actor.UserID,
+		Title:    title,
+		SEO:      normalizeSEO(seo),
+		Blocks:   blocks,
 	}
 
-	return s.store.Create(ctx, actor.Viewer(), created, revision)
+	return s.store.Create(ctx, actor.Viewer(), page, draft)
 }
 
-// Get returns one page with its current draft.
+// Get returns one page with the caller's draft and the published version.
 func (s *Service) Get(
 	ctx context.Context,
 	viewer Viewer,
@@ -140,7 +161,7 @@ func (s *Service) UpdatePath(
 	return s.store.UpdatePath(ctx, actor.Viewer(), siteID, pageID, path)
 }
 
-// Delete removes the page and, by cascade, its revisions.
+// Delete removes the page, its drafts and versions.
 func (s *Service) Delete(
 	ctx context.Context,
 	actor Actor,
@@ -153,22 +174,69 @@ func (s *Service) Delete(
 	return s.store.Delete(ctx, actor.Viewer(), siteID, pageID)
 }
 
-// ListRevisions returns a page of revisions, newest first.
-func (s *Service) ListRevisions(
+// SaveDraft overwrites the caller's personal draft.
+func (s *Service) SaveDraft(
 	ctx context.Context,
-	viewer Viewer,
+	actor Actor,
 	siteID, pageID uuid.UUID,
-	limit, offset int,
-) ([]Revision, int64, error) {
-	if _, err := s.ensureAccess(ctx, viewer, siteID); err != nil {
-		return nil, 0, err
+	title string,
+	seo SEO,
+	blocks []Block,
+	expectedVersion int64,
+) (Draft, error) {
+	if _, err := s.ensureAccess(ctx, actor.Viewer(), siteID); err != nil {
+		return Draft{}, err
 	}
 
-	return s.store.ListRevisions(ctx, viewer, siteID, pageID, pageLimit(limit), pageOffset(offset))
+	title, err := normalizeTitle(title)
+	if err != nil {
+		return Draft{}, err
+	}
+	blocks, err = s.validateBlocks(blocks)
+	if err != nil {
+		return Draft{}, err
+	}
+
+	return s.store.SaveDraft(ctx, actor, siteID, pageID, Draft{
+		SiteID:   siteID,
+		PageID:   pageID,
+		AuthorID: actor.UserID,
+		Title:    title,
+		SEO:      normalizeSEO(seo),
+		Blocks:   blocks,
+	}, expectedVersion)
 }
 
-// SaveRevision inserts an immutable revision and moves the draft pointer.
-func (s *Service) SaveRevision(
+// DeleteDraft discards the caller's personal draft.
+func (s *Service) DeleteDraft(
+	ctx context.Context,
+	actor Actor,
+	siteID, pageID uuid.UUID,
+) error {
+	if _, err := s.ensureAccess(ctx, actor.Viewer(), siteID); err != nil {
+		return err
+	}
+
+	return s.store.DeleteDraft(ctx, actor, siteID, pageID)
+}
+
+// StartFromVersion replaces the caller's draft with a version.
+func (s *Service) StartFromVersion(
+	ctx context.Context,
+	actor Actor,
+	siteID, pageID, versionID uuid.UUID,
+	expectedVersion int64,
+) (Draft, error) {
+	if _, err := s.ensureAccess(ctx, actor.Viewer(), siteID); err != nil {
+		return Draft{}, err
+	}
+
+	return s.store.DraftFromVersion(ctx, actor, siteID, pageID, versionID, expectedVersion)
+}
+
+// ResolveConflict keeps both sides: the server draft and the local content are
+// snapshotted as versions, then the caller's draft becomes the local content.
+func (s *Service) ResolveConflict(
 	ctx context.Context,
 	actor Actor,
 	siteID, pageID uuid.UUID,
@@ -176,62 +244,117 @@ func (s *Service) SaveRevision(
 	seo SEO,
 	blocks []Block,
 	message string,
-) (Revision, error) {
+) (DraftResolution, error) {
 	if _, err := s.ensureAccess(ctx, actor.Viewer(), siteID); err != nil {
-		return Revision{}, err
+		return DraftResolution{}, err
 	}
 
 	title, err := normalizeTitle(title)
 	if err != nil {
-		return Revision{}, err
+		return DraftResolution{}, err
 	}
-
 	blocks, err = s.validateBlocks(blocks)
 	if err != nil {
-		return Revision{}, err
+		return DraftResolution{}, err
+	}
+	message, err = normalizeMessage(message)
+	if err != nil {
+		return DraftResolution{}, err
 	}
 
-	message = strings.TrimSpace(message)
-	if utf8.RuneCountInString(message) > maxMessageLength {
-		return Revision{}, ErrInvalidMessage
+	draft, serverVersion, myVersion, err := s.store.ResolveConflict(
+		ctx,
+		actor,
+		siteID,
+		pageID,
+		Draft{
+			SiteID:   siteID,
+			PageID:   pageID,
+			AuthorID: actor.UserID,
+			Title:    title,
+			SEO:      normalizeSEO(seo),
+			Blocks:   blocks,
+		},
+		message,
+	)
+	if err != nil {
+		return DraftResolution{}, err
 	}
 
-	revision := Revision{
+	return DraftResolution{
+		Draft:         draft,
+		ServerVersion: serverVersion,
+		MyVersion:     myVersion,
+	}, nil
+}
+
+// ListVersions returns a page of versions, newest first.
+func (s *Service) ListVersions(
+	ctx context.Context,
+	viewer Viewer,
+	siteID, pageID uuid.UUID,
+	limit, offset int,
+) ([]Version, int64, error) {
+	if _, err := s.ensureAccess(ctx, viewer, siteID); err != nil {
+		return nil, 0, err
+	}
+
+	return s.store.ListVersions(ctx, viewer, siteID, pageID, pageLimit(limit), pageOffset(offset))
+}
+
+// CreateVersion snapshots the caller's draft as an immutable version.
+func (s *Service) CreateVersion(
+	ctx context.Context,
+	actor Actor,
+	siteID, pageID uuid.UUID,
+	message string,
+) (Version, error) {
+	if _, err := s.ensureAccess(ctx, actor.Viewer(), siteID); err != nil {
+		return Version{}, err
+	}
+
+	message, err := normalizeMessage(message)
+	if err != nil {
+		return Version{}, err
+	}
+
+	draft, err := s.store.GetDraft(ctx, actor.Viewer(), siteID, pageID)
+	if err != nil {
+		return Version{}, err
+	}
+
+	return s.store.CreateVersion(ctx, actor, siteID, pageID, Version{
 		ID:        uuid.New(),
 		SiteID:    siteID,
 		PageID:    pageID,
-		Title:     title,
-		SEO:       normalizeSEO(seo),
-		Blocks:    blocks,
+		Title:     draft.Title,
+		SEO:       draft.SEO,
+		Blocks:    draft.Blocks,
 		AuthorID:  actor.UserID,
 		ActorKind: actor.Kind,
 		Message:   message,
-	}
-
-	return s.store.SaveRevision(ctx, actor.Viewer(), siteID, pageID, revision)
+	})
 }
 
-// Publish moves the published pointer to a revision; nil means the draft.
+// Publish publishes the caller's draft or one explicit version.
 func (s *Service) Publish(
 	ctx context.Context,
 	actor Actor,
 	siteID, pageID uuid.UUID,
-	revisionID *uuid.UUID,
+	versionID *uuid.UUID,
 ) (Page, error) {
 	if _, err := s.ensureAccess(ctx, actor.Viewer(), siteID); err != nil {
 		return Page{}, err
 	}
 
-	target := uuid.Nil
-	if revisionID != nil {
-		target = *revisionID
+	if versionID != nil {
+		return s.store.PublishVersion(ctx, actor, siteID, pageID, *versionID)
 	}
 
-	return s.store.Publish(ctx, actor.Viewer(), siteID, pageID, target)
+	return s.store.PublishDraft(ctx, actor, siteID, pageID)
 }
 
-// Unpublish hides a page: the public pointer is cleared, the draft and the
-// revision history stay.
+// Unpublish hides a page: the published pointer is cleared.
 func (s *Service) Unpublish(
 	ctx context.Context,
 	actor Actor,
@@ -241,45 +364,60 @@ func (s *Service) Unpublish(
 		return Page{}, err
 	}
 
-	return s.store.Unpublish(ctx, actor.Viewer(), siteID, pageID)
+	return s.store.Unpublish(ctx, actor, siteID, pageID)
 }
 
-// Preview returns a revision for a signed preview link and the site host used
-// to build that link. uuid.Nil selects the current draft.
+// DeleteVersion removes a version; the current published version and a
+// previously published version without confirmation are protected.
+func (s *Service) DeleteVersion(
+	ctx context.Context,
+	actor Actor,
+	siteID, pageID, versionID uuid.UUID,
+	confirm bool,
+) error {
+	if _, err := s.ensureAccess(ctx, actor.Viewer(), siteID); err != nil {
+		return err
+	}
+
+	return s.store.DeleteVersion(ctx, actor, siteID, pageID, versionID, confirm)
+}
+
+// Preview resolves the preview target and the site host.
 func (s *Service) Preview(
 	ctx context.Context,
 	actor Actor,
 	siteID, pageID uuid.UUID,
-	revisionID *uuid.UUID,
-) (Revision, string, error) {
+	versionID *uuid.UUID,
+) (PreviewTarget, string, error) {
 	host, err := s.ensureAccess(ctx, actor.Viewer(), siteID)
 	if err != nil {
-		return Revision{}, "", err
+		return PreviewTarget{}, "", err
 	}
 
-	target := uuid.Nil
-	if revisionID != nil {
-		target = *revisionID
+	if versionID != nil {
+		if _, err := s.store.GetVersion(ctx, actor.Viewer(), siteID, pageID, *versionID); err != nil {
+			return PreviewTarget{}, "", err
+		}
+		return PreviewTarget{VersionID: *versionID}, host, nil
 	}
 
-	revision, err := s.store.Revision(ctx, actor.Viewer(), siteID, pageID, target)
+	draft, err := s.store.GetDraft(ctx, actor.Viewer(), siteID, pageID)
 	if err != nil {
-		return Revision{}, "", err
+		return PreviewTarget{}, "", err
 	}
 
-	return revision, host, nil
+	return PreviewTarget{DraftID: draft.ID}, host, nil
 }
 
-// Revision returns one revision for the preview renderer. The signed token is
-// the authorization; the caller already checked that the site matches.
-func (s *Service) Revision(
+// PreviewContent returns the content behind a signed preview token.
+func (s *Service) PreviewContent(
 	ctx context.Context,
-	siteID, pageID, revisionID uuid.UUID,
-) (Revision, error) {
-	return s.store.Revision(ctx, Viewer{}, siteID, pageID, revisionID)
+	siteID, pageID, draftID, versionID uuid.UUID,
+) (Content, error) {
+	return s.store.PreviewContent(ctx, siteID, pageID, draftID, versionID)
 }
 
-// PublishedByPath returns the published revision at a public path. It runs
+// PublishedByPath returns the published version at a public path. It runs
 // without a session: the caller resolved the host to the site first.
 func (s *Service) PublishedByPath(
 	ctx context.Context,
@@ -354,6 +492,15 @@ func normalizeTitle(title string) (string, error) {
 	}
 
 	return title, nil
+}
+
+func normalizeMessage(message string) (string, error) {
+	message = strings.TrimSpace(message)
+	if utf8.RuneCountInString(message) > maxMessageLength {
+		return "", ErrInvalidMessage
+	}
+
+	return message, nil
 }
 
 func normalizeSEO(seo SEO) SEO {

@@ -18,9 +18,9 @@ Monorepo: backend, admin frontend, infrastructure, documentation.
 
 Status: the compose environment runs; the backend implements admin
 authentication, sites with primary and extra domains, site deletion, public host
-resolution, pages with immutable revisions and explicit publishing, signed
-short-lived preview links for saved drafts, and the public renderer for
-published pages. The admin panel has its login, the site list, site settings and
+resolution, pages with personal drafts, immutable versions and explicit
+publishing, signed short-lived preview links for drafts and versions, and the
+public renderer for published pages. The admin panel has its login, the site list, site settings and
 the pages list with the block editor. This file and the
 per-container `AGENTS.md` files record the decisions the implementation must
 follow. Each container file keeps its own `Status` section up to date once
@@ -39,8 +39,10 @@ and ask.
 3. **Tenant isolation.** Every content query is scoped to a site. Postgres RLS
    is enabled and fails closed when no site is set; a missing site scope is an
    incident, not a bug.
-4. **Explicit publishing.** Drafts never render publicly. Every change creates
-   a revision; publishing and rollback are explicit, reversible operations.
+4. **Explicit publishing.** Drafts are personal and mutable; they never render
+   publicly except through a signed preview link. Versions are immutable and
+   created explicitly or by publishing; publish and rollback are explicit,
+   reversible operations.
 5. **Attribution.** Every mutation records actor, kind (`human`|`agent`|`mcp`)
    and token. Mutating POSTs accept `Idempotency-Key`.
 6. **Sanitized HTML.** Rich text is sanitized on write against an allowlist
@@ -60,7 +62,7 @@ and ask.
   over the same REST API).
 - Postgres is the source of truth, including jobs. Redis holds rendered pages,
   rate limits and cache invalidation only.
-- Public pages are rendered server-side from the published revision of a page.
+- Public pages are rendered server-side from the published version of a page.
   Drafts are reachable only through signed preview links.
 - Custom domains are issued TLS certificates on demand; Caddy asks the backend
   whether a host belongs to a site before issuing.
@@ -163,7 +165,7 @@ Every task goes through three phases.
 Structure of `docs/`:
 
 - `docs/architecture.md` — containers, request flow, rendering.
-- `docs/content-model.md` — pages, blocks, patterns, revisions, publishing.
+- `docs/content-model.md` — pages, blocks, patterns, drafts, versions, publishing.
 - `docs/agents.md` — agent API: tokens, scopes, idempotency, audit, MCP.
 - `docs/guides/` — local setup, deploy, custom domains.
 - `docs/adr/NNNN-*.md` — architecture decision records.
@@ -186,7 +188,7 @@ Rules:
 - Types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`,
   `chore`.
 - Scope is the container: `backend`, `frontend`, `infra`, `docs`.
-  Example: `feat(backend): add page revisions`.
+  Example: `feat(backend): add page versions`.
 - `docs` is used only when documentation is the entire change (a rule fix, a
   broken link, a guide with no code) — never as a follow-up commit for a change
   that also touched code. It takes a scope only when the area is concrete
@@ -204,7 +206,7 @@ Rules:
 - One commit — one logical change; do not mix containers.
 - Breaking change: `<type>(<scope>)!: ...` plus a `BREAKING CHANGE:` section.
 - Do not add AI authorship trailers (`Co-authored-by`, `Generated-by`, etc.).
-- Branches: `<type>/<short-description>`, e.g. `feat/page-revisions`.
+- Branches: `<type>/<short-description>`, e.g. `feat/page-versions`.
 - `git commit` only on an explicit user request; never commit on your own.
 - `git push` is forbidden.
 
