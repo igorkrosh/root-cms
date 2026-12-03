@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
 	"root-cms/internal/page"
@@ -72,6 +73,7 @@ func TestRendersPublishedBlocks(t *testing.T) {
 		`<title>About us · Site A</title>`,
 		`<meta name="description" content="What we do">`,
 		`<link rel="canonical" href="https://site-a.localhost/about">`,
+		`/assets/theme.css?v=`,
 		`<h1 class="hero__heading">Hello</h1>`,
 		`<div class="rich-text"><p>Body</p></div>`,
 	} {
@@ -171,6 +173,25 @@ func TestEscapesSiteName(t *testing.T) {
 	}
 	if !strings.Contains(body, "&lt;script&gt;") {
 		t.Errorf("escaped site name missing from the page: %q", body)
+	}
+}
+
+func TestThemeStylesheetThroughGinNoRoute(t *testing.T) {
+	// Gin sets 404 before NoRoute runs; the asset handler must override it.
+	router := gin.New()
+	router.NoRoute(func(c *gin.Context) {
+		Handler{}.ServeHTTP(c.Writer, c.Request)
+	})
+
+	req := httptest.NewRequest("GET", "/assets/theme.css", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != 200 {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), ".hero") {
+		t.Error("stylesheet body is missing")
 	}
 }
 

@@ -1,6 +1,9 @@
 package layouts
 
-import "root-cms/theme/component"
+import (
+	"root-cms/theme"
+	"root-cms/theme/component"
+)
 
 templ Base(meta component.Meta, body templ.Component) {
 	<!DOCTYPE html>
@@ -18,7 +21,7 @@ templ Base(meta component.Meta, body templ.Component) {
 			if meta.SiteName != "" {
 				<meta property="og:site_name" content={ meta.SiteName }/>
 			}
-			<link rel="stylesheet" href="/assets/theme.css"/>
+			<link rel="stylesheet" href={ "/assets/theme.css?v=" + theme.AssetVersion() }/>
 		</head>
 		<body>
 			<header class="site-header">
@@ -40,7 +43,7 @@ templ ErrorPage(status string, title string, message string) {
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>{ title }</title>
-			<link rel="stylesheet" href="/assets/theme.css"/>
+			<link rel="stylesheet" href={ "/assets/theme.css?v=" + theme.AssetVersion() }/>
 		</head>
 		<body>
 			<div class="error">
