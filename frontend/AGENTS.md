@@ -126,6 +126,11 @@ repository pins TypeScript 6.0.3.
 
 ## Page editor
 
+- The editor is split into three tabs: General (title, path, SEO, draft,
+  deletion), Content (the block list) and Versions (the history). The header with
+  the page status and the Save, Preview, Create version and Publish actions stays
+  above the tabs, so every action is reachable from every tab; tabs hold no state
+  of their own and are not reflected in the URL.
 - The block list is the page: add, remove, reorder (up/down buttons), duplicate.
   Reordering uses the block `id`, never the index. `features/content` owns the
   block list, props forms and schema helpers; the editor view composes it with

@@ -1,6 +1,14 @@
 "use client";
 
-import { Button, Card, Input, Label, TextArea, TextField } from "@heroui/react";
+import {
+  Button,
+  Card,
+  Input,
+  Label,
+  Tabs,
+  TextArea,
+  TextField,
+} from "@heroui/react";
 import { ExternalLink, Eye, Save, Upload } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -344,8 +352,25 @@ function PageEditorForm({
       <FormError>{previewError}</FormError>
       <FormError>{actionError}</FormError>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex min-w-0 flex-col gap-6">
+      <Tabs defaultSelectedKey="general">
+        <Tabs.ListContainer className="self-start">
+          <Tabs.List aria-label="Page editor">
+            <Tabs.Tab id="general">
+              General
+              <Tabs.Indicator />
+            </Tabs.Tab>
+            <Tabs.Tab id="content">
+              Content
+              <Tabs.Indicator />
+            </Tabs.Tab>
+            <Tabs.Tab id="versions">
+              Versions
+              <Tabs.Indicator />
+            </Tabs.Tab>
+          </Tabs.List>
+        </Tabs.ListContainer>
+
+        <Tabs.Panel className="flex flex-col gap-6 pt-4" id="general">
           <Card>
             <Card.Header>
               <Card.Title>Page</Card.Title>
@@ -407,25 +432,6 @@ function PageEditorForm({
 
           <Card>
             <Card.Header>
-              <Card.Title>Blocks</Card.Title>
-              <Card.Description>
-                The draft is this ordered list. Forms are generated from each
-                component&apos;s schema.
-              </Card.Description>
-            </Card.Header>
-            <Card.Content>
-              <BlockList
-                blocks={autosave.editor.blocks}
-                components={componentsData?.items ?? []}
-                formKey={autosave.version}
-                isDisabled={!canWrite}
-                onChange={(blocks) => autosave.setEditor({ ...autosave.editor, blocks })}
-              />
-            </Card.Content>
-          </Card>
-
-          <Card>
-            <Card.Header>
               <Card.Title>SEO</Card.Title>
               <Card.Description>
                 The published version defines the head of the public page.
@@ -462,9 +468,7 @@ function PageEditorForm({
               </TextField>
             </Card.Content>
           </Card>
-        </div>
 
-        <div className="flex min-w-0 flex-col gap-6">
           <Card>
             <Card.Header>
               <Card.Title>Draft</Card.Title>
@@ -495,16 +499,6 @@ function PageEditorForm({
             </Card.Content>
           </Card>
 
-          <VersionList
-            canPublish={canPublish}
-            canWrite={canWrite}
-            pageID={pageID}
-            publicHost={site?.host}
-            publishedVersionID={detail.page.published_version_id}
-            siteID={siteID}
-            onStart={startFromVersion}
-          />
-
           {canWrite ? (
             <Card className="border border-danger/40 bg-danger/5">
               <Card.Header>
@@ -523,8 +517,41 @@ function PageEditorForm({
               </Card.Content>
             </Card>
           ) : null}
-        </div>
-      </div>
+        </Tabs.Panel>
+
+        <Tabs.Panel className="flex flex-col gap-6 pt-4" id="content">
+          <Card>
+            <Card.Header>
+              <Card.Title>Blocks</Card.Title>
+              <Card.Description>
+                The draft is this ordered list. Forms are generated from each
+                component&apos;s schema.
+              </Card.Description>
+            </Card.Header>
+            <Card.Content>
+              <BlockList
+                blocks={autosave.editor.blocks}
+                components={componentsData?.items ?? []}
+                formKey={autosave.version}
+                isDisabled={!canWrite}
+                onChange={(blocks) => autosave.setEditor({ ...autosave.editor, blocks })}
+              />
+            </Card.Content>
+          </Card>
+        </Tabs.Panel>
+
+        <Tabs.Panel className="flex flex-col gap-6 pt-4" id="versions">
+          <VersionList
+            canPublish={canPublish}
+            canWrite={canWrite}
+            pageID={pageID}
+            publicHost={site?.host}
+            publishedVersionID={detail.page.published_version_id}
+            siteID={siteID}
+            onStart={startFromVersion}
+          />
+        </Tabs.Panel>
+      </Tabs>
     </div>
   );
 }
