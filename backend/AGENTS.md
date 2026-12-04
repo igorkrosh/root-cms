@@ -111,7 +111,9 @@ Rules:
 ## Content model
 
 - A page is an ordered list of blocks: `{"id": "...", "type": "hero",
-  "props": {...}}`. Blocks carry no markup; `props` are data.
+  "label": "...", "props": {...}}`. `label` is an optional editor-only name,
+  trimmed and limited to 100 characters; it is never rendered. Blocks carry no
+  markup; `props` are data.
 - Every component declares a `Props` struct with `json` tags in
   `theme/components/<type>/props.go`. `invopop/jsonschema` derives the JSON
   Schema from it at startup; the schema is served by `GET /api/v1/components`

@@ -88,6 +88,7 @@ A page is an ordered list of blocks:
 {
   "id": "b1",
   "type": "hero",
+  "label": "Intro",
   "props": { "heading": "About us", "align": "center" }
 }
 ```
@@ -96,6 +97,9 @@ A page is an ordered list of blocks:
   generates a UUID when it is missing and rejects duplicates.
 - `type` selects a component. Unknown types are rejected with `422` and a JSON
   Pointer, so an editor never silently loses a block.
+- `label` is an optional editor-only name for the block (at most 100
+  characters). It never reaches the rendered page; the component title remains
+  the public name.
 - `props` is component data. It is validated against the component's JSON
   Schema; every problem is returned in `problems`, not only the first one.
 

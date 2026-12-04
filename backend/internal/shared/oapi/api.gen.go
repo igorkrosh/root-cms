@@ -69,6 +69,9 @@ type Block struct {
 	// Id Stable within the page; reordering uses it, never the index.
 	Id string `json:"id"`
 
+	// Label Optional custom label shown in the editor instead of the component title. It is not rendered publicly.
+	Label *string `json:"label,omitempty"`
+
 	// Props Component data, validated against the component's JSON Schema. It carries no markup unless the component explicitly allows it.
 	Props map[string]any `json:"props"`
 

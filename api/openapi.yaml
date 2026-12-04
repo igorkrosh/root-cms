@@ -1220,6 +1220,12 @@ components:
         type:
           type: string
           description: A component type from `GET /api/v1/components`.
+        label:
+          type: string
+          maxLength: 100
+          description: >
+            Optional custom label shown in the editor instead of the component
+            title. It is not rendered publicly.
         props:
           type: object
           additionalProperties: true

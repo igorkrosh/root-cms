@@ -94,3 +94,34 @@ func TestValidateSanitizesRichText(t *testing.T) {
 		t.Errorf("sanitized html = %q, want the safe paragraph", html)
 	}
 }
+
+func TestValidateNormalizesBlockLabel(t *testing.T) {
+	registry := NewRegistry()
+
+	blocks, problems := registry.Validate([]page.Block{{
+		ID:    "hero",
+		Type:  "hero",
+		Label: "  Intro  ",
+		Props: map[string]any{"heading": "Hi"},
+	}})
+	if len(problems) != 0 {
+		t.Fatalf("problems = %+v, want none", problems)
+	}
+	if blocks[0].Label != "Intro" {
+		t.Errorf("label = %q, want Intro", blocks[0].Label)
+	}
+}
+
+func TestValidateRejectsLongBlockLabel(t *testing.T) {
+	registry := NewRegistry()
+
+	_, problems := registry.Validate([]page.Block{{
+		ID:    "hero",
+		Type:  "hero",
+		Label: strings.Repeat("x", maxBlockLabelLength+1),
+		Props: map[string]any{"heading": "Hi"},
+	}})
+	if len(problems) != 1 || problems[0].Pointer != "/blocks/0/label" {
+		t.Fatalf("problems = %+v, want one on /blocks/0/label", problems)
+	}
+}

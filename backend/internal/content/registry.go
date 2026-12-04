@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/invopop/jsonschema"
@@ -14,6 +15,8 @@ import (
 	"root-cms/theme"
 	"root-cms/theme/component"
 )
+
+const maxBlockLabelLength = 100
 
 // Component is one discoverable block type.
 type Component struct {
@@ -84,6 +87,15 @@ func (r *Registry) Validate(blocks []page.Block) ([]page.Block, []page.Problem) 
 		}
 		seen[id] = true
 
+		label := strings.TrimSpace(block.Label)
+		if utf8.RuneCountInString(label) > maxBlockLabelLength {
+			problems = append(problems, page.Problem{
+				Code:    "invalid_label",
+				Message: fmt.Sprintf("block label is longer than %d characters", maxBlockLabelLength),
+				Pointer: prefix + "/label",
+			})
+		}
+
 		definition, ok := r.byType[block.Type]
 		if !ok {
 			problems = append(problems, page.Problem{
@@ -119,6 +131,7 @@ func (r *Registry) Validate(blocks []page.Block) ([]page.Block, []page.Problem) 
 		normalized = append(normalized, page.Block{
 			ID:    id,
 			Type:  block.Type,
+			Label: label,
 			Props: toMap(typed),
 		})
 	}

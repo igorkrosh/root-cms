@@ -591,7 +591,11 @@ func blocksFromOAPI(blocks *[]oapi.Block) []Block {
 
 	result := make([]Block, 0, len(*blocks))
 	for _, block := range *blocks {
-		result = append(result, Block{ID: block.Id, Type: block.Type, Props: block.Props})
+		label := ""
+		if block.Label != nil {
+			label = *block.Label
+		}
+		result = append(result, Block{ID: block.Id, Type: block.Type, Label: label, Props: block.Props})
 	}
 
 	return result
@@ -684,7 +688,12 @@ func toOAPIListVersions(versions []Version, total int64) oapi.PageVersionList {
 func toOAPIBlocks(blocks []Block) []oapi.Block {
 	result := make([]oapi.Block, 0, len(blocks))
 	for _, block := range blocks {
-		result = append(result, oapi.Block{Id: block.ID, Type: block.Type, Props: block.Props})
+		item := oapi.Block{Id: block.ID, Type: block.Type, Props: block.Props}
+		if block.Label != "" {
+			label := block.Label
+			item.Label = &label
+		}
+		result = append(result, item)
 	}
 
 	return result

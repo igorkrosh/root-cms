@@ -51,6 +51,7 @@ var (
 type Block struct {
 	ID    string         `json:"id"`
 	Type  string         `json:"type"`
+	Label string         `json:"label,omitempty"`
 	Props map[string]any `json:"props"`
 }
 
