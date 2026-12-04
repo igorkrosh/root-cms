@@ -471,7 +471,7 @@ function VersionEditor({
         </Tabs.ListContainer>
 
         <Tabs.Panel className="pt-4" id="general">
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
             <div className="flex min-w-0 flex-col gap-6">
               <Card>
                 <Card.Header>
@@ -651,25 +651,14 @@ function VersionEditor({
           </div>
         </Tabs.Panel>
 
-        <Tabs.Panel className="flex flex-col gap-6 pt-4" id="content">
-          <Card>
-            <Card.Header>
-              <Card.Title>Blocks</Card.Title>
-              <Card.Description>
-                This version is an ordered list of blocks. Forms are generated
-                from each component&apos;s schema.
-              </Card.Description>
-            </Card.Header>
-            <Card.Content>
-              <BlockList
-                blocks={autosave.editor.blocks}
-                components={componentsData?.items ?? []}
-                formKey={autosave.revision}
-                isDisabled={!canWrite}
-                onChange={(blocks) => autosave.setEditor({ ...autosave.editor, blocks })}
-              />
-            </Card.Content>
-          </Card>
+        <Tabs.Panel className="pt-4" id="content">
+          <BlockList
+            blocks={autosave.editor.blocks}
+            components={componentsData?.items ?? []}
+            formKey={autosave.revision}
+            isDisabled={!canWrite}
+            onChange={(blocks) => autosave.setEditor({ ...autosave.editor, blocks })}
+          />
         </Tabs.Panel>
 
         <Tabs.Panel className="flex flex-col gap-6 pt-4" id="versions">

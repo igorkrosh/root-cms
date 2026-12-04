@@ -425,6 +425,8 @@ export interface components {
             id: string;
             /** @description A component type from `GET /api/v1/components`. */
             type: string;
+            /** @description Optional custom label shown in the editor instead of the component title. It is not rendered publicly. */
+            label?: string;
             /** @description Component data, validated against the component's JSON Schema. It carries no markup unless the component explicitly allows it. */
             props: {
                 [key: string]: unknown;

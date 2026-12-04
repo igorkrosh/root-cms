@@ -35,6 +35,21 @@ describe("BlockList", () => {
     expect(html).toContain("Hero");
     expect(html).toContain("Heading");
     expect(html).toContain('value="Hi"');
+    expect(html).toContain("Block order");
+    expect(html).toContain('aria-label="Move block up"');
+  });
+
+  it("uses a custom label and keeps the component title", () => {
+    const html = renderToStaticMarkup(
+      <BlockList
+        blocks={[{ id: "b1", type: "hero", label: "Intro", props: { heading: "Hi" } }]}
+        components={[hero]}
+        onChange={() => {}}
+      />,
+    );
+
+    expect(html).toContain("Intro");
+    expect(html).toContain("Hero");
   });
 
   it("keeps an unknown component instead of dropping it", () => {

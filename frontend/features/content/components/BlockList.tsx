@@ -1,8 +1,25 @@
 "use client";
 
-import { Button, Card, Label, ListBox, Select } from "@heroui/react";
-import { ArrowDown, ArrowUp, Copy, Plus, Trash2, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import {
+  Button,
+  Card,
+  Dropdown,
+  Input,
+  Label,
+  TextField,
+  Tooltip,
+} from "@heroui/react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Blocks,
+  ChevronDown,
+  Copy,
+  Plus,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react";
+import { useState, type ReactNode } from "react";
 
 import { cloneProps, type Component, type ContentBlock } from "../model";
 import { PropsForm } from "./PropsForm";
@@ -22,7 +39,7 @@ export function BlockList({
   formKey?: number;
 }) {
   const byType = new Map(components.map((component) => [component.type, component]));
-  const [selectedType, setSelectedType] = useState(components[0]?.type ?? "");
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
   function update(index: number, next: ContentBlock) {
     onChange(blocks.map((block, position) => (position === index ? next : block)));
@@ -54,8 +71,8 @@ export function BlockList({
     onChange(blocks.filter((_, position) => position !== index));
   }
 
-  function add() {
-    const component = byType.get(selectedType);
+  function add(type: string) {
+    const component = byType.get(type);
     if (!component) {
       return;
     }
@@ -70,131 +87,259 @@ export function BlockList({
     ]);
   }
 
+  function focusBlock(id: string) {
+    setCollapsed((current) => ({ ...current, [id]: false }));
+    requestAnimationFrame(() => {
+      document
+        .getElementById(`block-${id}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+
   return (
-    <div className="flex flex-col gap-3">
-      {blocks.map((block, index) => {
-        const component = byType.get(block.type);
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="flex min-w-0 flex-col gap-3">
+        <div className="space-y-1">
+          <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+            <Blocks aria-hidden className="size-4" />
+            Blocks
+          </h2>
+          <p className="text-sm text-muted">
+            This version is an ordered list of blocks. Forms are generated from
+            each component&apos;s schema.
+          </p>
+        </div>
 
-        return (
-          <Card key={block.id}>
-            <Card.Header className="flex flex-row items-center justify-between gap-3">
-              <div className="min-w-0">
-                <Card.Title className="truncate">
-                  {component?.title ?? block.type}
-                </Card.Title>
-                <Card.Description>{block.type}</Card.Description>
-              </div>
+        {blocks.map((block, index) => {
+          const component = byType.get(block.type);
+          const isCollapsed = collapsed[block.id] ?? false;
+          const label = block.label?.trim() ?? "";
+          const hasLabel = label !== "";
 
-              {!isDisabled ? (
-                <div className="flex shrink-0 items-center gap-1">
-                  <Button
-                    isIconOnly
-                    aria-label="Move block up"
-                    isDisabled={index === 0}
-                    size="sm"
-                    variant="ghost"
-                    onPress={() => move(index, -1)}
-                  >
-                    <ArrowUp aria-hidden className="size-4" />
-                  </Button>
-                  <Button
-                    isIconOnly
-                    aria-label="Move block down"
-                    isDisabled={index === blocks.length - 1}
-                    size="sm"
-                    variant="ghost"
-                    onPress={() => move(index, 1)}
-                  >
-                    <ArrowDown aria-hidden className="size-4" />
-                  </Button>
-                  <Button
-                    isIconOnly
-                    aria-label="Duplicate block"
-                    size="sm"
-                    variant="ghost"
-                    onPress={() => duplicate(index)}
-                  >
-                    <Copy aria-hidden className="size-4" />
-                  </Button>
-                  <Button
-                    isIconOnly
-                    aria-label="Remove block"
-                    className="text-danger"
-                    size="sm"
-                    variant="ghost"
-                    onPress={() => remove(index)}
-                  >
-                    <Trash2 aria-hidden className="size-4" />
-                  </Button>
+          return (
+            <Card
+              key={block.id}
+              className="scroll-mt-24 overflow-hidden"
+              id={`block-${block.id}`}
+            >
+              <Card.Header className="flex flex-row flex-wrap items-center gap-3 py-3">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-default text-xs font-semibold tabular-nums text-muted">
+                  {index + 1}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <Card.Title className="flex min-w-0 items-center gap-1.5 text-base">
+                    <span className="truncate">
+                      {label || component?.title || block.type}
+                    </span>
+                    {component ? null : (
+                      <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-danger" />
+                    )}
+                  </Card.Title>
+                  {hasLabel && component ? (
+                    <Card.Description>{component.title}</Card.Description>
+                  ) : null}
                 </div>
-              ) : null}
-            </Card.Header>
 
-            <Card.Content>
-              {component ? (
-                <PropsForm
-                  key={`${block.id}-${formKey}`}
-                  isDisabled={isDisabled}
-                  schema={component.schema}
-                  value={block.props}
-                  onChange={(props) => update(index, { ...block, props })}
-                />
-              ) : (
-                <div className="flex flex-col gap-2">
-                  <p className="flex items-center gap-2 text-sm text-danger">
-                    <TriangleAlert aria-hidden className="size-4" />
-                    Unknown component “{block.type}”. It is kept unchanged.
-                  </p>
-                  <pre className="overflow-auto rounded-lg bg-surface-secondary p-3 text-xs text-muted">
-                    {JSON.stringify(block.props, null, 2)}
-                  </pre>
+                <div className="ms-auto flex shrink-0 items-center gap-1">
+                  <BlockAction
+                    label={isCollapsed ? "Expand block" : "Collapse block"}
+                    onPress={() =>
+                      setCollapsed((current) => ({
+                        ...current,
+                        [block.id]: !current[block.id],
+                      }))
+                    }
+                  >
+                    <ChevronDown
+                      aria-hidden
+                      className={`size-4 transition-transform ${
+                        isCollapsed ? "-rotate-90" : ""
+                      }`}
+                    />
+                  </BlockAction>
                 </div>
+              </Card.Header>
+
+              {isCollapsed ? null : (
+                <Card.Content className="flex flex-col gap-4 border-t border-border pt-4">
+                  <TextField
+                    isDisabled={isDisabled}
+                    value={block.label ?? ""}
+                    variant="secondary"
+                    onChange={(next) => update(index, { ...block, label: next })}
+                  >
+                    <Label>Block label</Label>
+                    <Input
+                      maxLength={100}
+                      placeholder={component?.title ?? block.type}
+                    />
+                  </TextField>
+                  {component ? (
+                    <PropsForm
+                      key={`${block.id}-${formKey}`}
+                      isDisabled={isDisabled}
+                      schema={component.schema}
+                      value={block.props}
+                      onChange={(props) => update(index, { ...block, props })}
+                    />
+                  ) : (
+                    <div className="flex flex-col gap-2">
+                      <p className="flex items-center gap-2 text-sm text-danger">
+                        <TriangleAlert aria-hidden className="size-4" />
+                        Unknown component “{block.type}”. It is kept unchanged.
+                      </p>
+                      <pre className="overflow-auto rounded-lg bg-surface-secondary p-3 text-xs text-muted">
+                        {JSON.stringify(block.props, null, 2)}
+                      </pre>
+                    </div>
+                  )}
+                </Card.Content>
               )}
-            </Card.Content>
-          </Card>
-        );
-      })}
+            </Card>
+          );
+        })}
 
-      {isDisabled || components.length === 0 ? null : (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-          <Select
-            className="sm:max-w-xs"
-            selectedKey={selectedType || null}
-            variant="secondary"
-            onSelectionChange={(key) => setSelectedType(key === null ? "" : String(key))}
-          >
-            <Label>Component</Label>
-            <Select.Trigger>
-              <Select.Value />
-              <Select.Indicator />
-            </Select.Trigger>
-            <Select.Popover>
-              <ListBox>
+        {isDisabled || components.length === 0 ? null : (
+          <Dropdown className="w-full">
+            <Button
+              className="h-12 w-full justify-center border border-dashed border-border bg-transparent text-muted"
+              variant="ghost"
+            >
+              <Plus aria-hidden className="size-4" />
+              {blocks.length === 0 ? "Add the first block" : "Add block"}
+            </Button>
+            <Dropdown.Popover>
+              <Dropdown.Menu onAction={(key) => add(String(key))}>
                 {components.map((component) => (
-                  <ListBox.Item
+                  <Dropdown.Item
                     key={component.type}
                     id={component.type}
                     textValue={component.title}
                   >
-                    {component.title}
-                    <ListBox.ItemIndicator />
-                  </ListBox.Item>
+                    <Label>{component.title}</Label>
+                  </Dropdown.Item>
                 ))}
-              </ListBox>
-            </Select.Popover>
-          </Select>
-          <Button isDisabled={!selectedType} onPress={add}>
-            <Plus aria-hidden className="size-4" />
-            Add block
-          </Button>
-        </div>
-      )}
+              </Dropdown.Menu>
+            </Dropdown.Popover>
+          </Dropdown>
+        )}
+      </div>
 
-      {blocks.length === 0 ? (
-        <p className="text-sm text-muted">
-          No blocks yet. Add the first one to start building the page.
-        </p>
-      ) : null}
+      <aside className="flex min-w-0 flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-medium text-foreground">Block order</h3>
+          <span className="text-xs tabular-nums text-muted">{blocks.length}</span>
+        </div>
+
+        {blocks.length > 0 ? (
+          <ol className="flex flex-col gap-3">
+            {blocks.map((block, index) => {
+              const component = byType.get(block.type);
+              const label = block.label?.trim() ?? "";
+              const hasLabel = label !== "";
+
+              return (
+                <li key={block.id}>
+                  <Card>
+                    <div className="flex items-center gap-2">
+                      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-default text-xs font-semibold tabular-nums text-muted">
+                        {index + 1}
+                      </span>
+                      <button
+                        className="min-w-0 flex-1 text-left"
+                        type="button"
+                        onClick={() => focusBlock(block.id)}
+                      >
+                        <span className="flex items-center gap-1.5 truncate text-sm font-medium text-foreground">
+                          <span className="truncate">
+                            {label || component?.title || block.type}
+                          </span>
+                          {component ? null : (
+                            <TriangleAlert
+                              aria-hidden
+                              className="size-3.5 shrink-0 text-danger"
+                            />
+                          )}
+                        </span>
+                        {hasLabel && component ? (
+                          <span className="block truncate text-xs text-muted">
+                            {component.title}
+                          </span>
+                        ) : null}
+                      </button>
+                    </div>
+
+                    {isDisabled ? null : (
+                      <div className="flex items-center justify-end gap-0.5">
+                        <BlockAction
+                          isDisabled={index === 0}
+                          label="Move block up"
+                          onPress={() => move(index, -1)}
+                        >
+                          <ArrowUp aria-hidden className="size-4" />
+                        </BlockAction>
+                        <BlockAction
+                          isDisabled={index === blocks.length - 1}
+                          label="Move block down"
+                          onPress={() => move(index, 1)}
+                        >
+                          <ArrowDown aria-hidden className="size-4" />
+                        </BlockAction>
+                        <BlockAction
+                          label="Duplicate block"
+                          onPress={() => duplicate(index)}
+                        >
+                          <Copy aria-hidden className="size-4" />
+                        </BlockAction>
+                        <BlockAction
+                          danger
+                          label="Remove block"
+                          onPress={() => remove(index)}
+                        >
+                          <Trash2 aria-hidden className="size-4" />
+                        </BlockAction>
+                      </div>
+                    )}
+                  </Card>
+                </li>
+              );
+            })}
+          </ol>
+        ) : (
+          <p className="text-sm text-muted">No blocks yet.</p>
+        )}
+      </aside>
     </div>
+  );
+}
+
+function BlockAction({
+  label,
+  danger = false,
+  isDisabled = false,
+  onPress,
+  children,
+}: {
+  label: string;
+  danger?: boolean;
+  isDisabled?: boolean;
+  onPress: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip delay={0}>
+      <Button
+        isIconOnly
+        aria-label={label}
+        className={danger ? "text-danger" : undefined}
+        isDisabled={isDisabled}
+        size="sm"
+        variant="ghost"
+        onPress={onPress}
+      >
+        {children}
+      </Button>
+      <Tooltip.Content>{label}</Tooltip.Content>
+    </Tooltip>
   );
 }

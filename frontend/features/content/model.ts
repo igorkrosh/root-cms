@@ -30,6 +30,7 @@ export type PropsValue = Record<string, unknown>;
 export type ContentBlock = {
   id: string;
   type: string;
+  label?: string;
   props: PropsValue;
 };
 

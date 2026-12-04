@@ -129,11 +129,18 @@ repository pins TypeScript 6.0.3.
 - The editor is split into three tabs: General, Content (the block list) and
   Versions (the version list). General is a two-column layout: version name,
   title, path and SEO on the left; page status and the danger zone in a 320px
-  sidebar on wide screens, stacked below on narrow ones. The header with
+  sidebar on wide screens, stacked below on narrow ones. The page-status sidebar
+  uses the same 300px column as the block order in Content. The header with
   the page status and the Save, Preview, Create version and Publish actions stays
   above the tabs, so every action is reachable from every tab; tabs hold no state
   of their own and are not reflected in the URL.
 - The block list is the page: add, remove, reorder (up/down buttons), duplicate.
+  Each block is a numbered card with a collapsible body and an optional `Block
+  label`; when set, the label is the title and the component title is the
+  secondary line. A `Block order` sidebar on the right repeats the order and
+  holds the tooltip actions (up, down, duplicate, delete); clicking a row
+  scrolls to and expands its card.
+  Adding a block uses one dashed “Add block” dropdown at the end of the list.
   Reordering uses the block `id`, never the index. `features/content` owns the
   block list, props forms and schema helpers; the editor view composes it with
   `features/page`.
