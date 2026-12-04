@@ -9,7 +9,7 @@ import {
   TextField,
   useOverlayState,
 } from "@heroui/react";
-import { GitCommitHorizontal } from "lucide-react";
+import { GitBranch, GitCommitHorizontal } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { FormError } from "@/shared/ui/FormError";
@@ -17,21 +17,27 @@ import { FormError } from "@/shared/ui/FormError";
 import { useCreateVersion } from "../hooks";
 import type { PageVersion } from "../model";
 
-/** Snapshots the current draft as an immutable version. */
+/**
+ * Creates a blank version, or forks the given one. A fork copies the content
+ * and leaves the source untouched.
+ */
 export function CreateVersionButton({
   siteID,
   pageID,
+  fromVersion,
   isDisabled = false,
   onCreated,
 }: {
   siteID: string;
   pageID: string;
+  fromVersion?: PageVersion;
   isDisabled?: boolean;
   onCreated?: (version: PageVersion) => void;
 }) {
   const state = useOverlayState();
   const create = useCreateVersion(siteID, pageID);
   const [error, setError] = useState<string | null>(null);
+  const fork = fromVersion !== undefined;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -39,7 +45,11 @@ export function CreateVersionButton({
     setError(null);
 
     create.mutate(
-      { message: String(data.get("message") ?? "") },
+      {
+        ...(fork ? { from_version_id: fromVersion.id } : {}),
+        ...(!fork ? { title: String(data.get("title") ?? "") } : {}),
+        name: String(data.get("name") ?? ""),
+      },
       {
         onSuccess: (version) => {
           state.close();
@@ -54,8 +64,12 @@ export function CreateVersionButton({
   return (
     <>
       <Button isDisabled={isDisabled} variant="secondary" onPress={state.open}>
-        <GitCommitHorizontal aria-hidden className="size-4" />
-        Create version
+        {fork ? (
+          <GitBranch aria-hidden className="size-4" />
+        ) : (
+          <GitCommitHorizontal aria-hidden className="size-4" />
+        )}
+        {fork ? "Fork version" : "New version"}
       </Button>
 
       <Modal.Backdrop isOpen={state.isOpen} onOpenChange={state.setOpen}>
@@ -63,16 +77,33 @@ export function CreateVersionButton({
           <Modal.Dialog className="sm:max-w-md">
             <Modal.CloseTrigger />
             <Modal.Header>
-              <Modal.Heading>Create version</Modal.Heading>
+              <Modal.Heading>{fork ? "Fork this version" : "New version"}</Modal.Heading>
               <p className="mt-1.5 text-sm text-muted">
-                A snapshot of the saved draft. It does not change the public page.
+                {fork
+                  ? "Copies the content into a new version. The source stays as it is."
+                  : "Starts an empty version. Nothing changes on the public page until you publish it."}
               </p>
             </Modal.Header>
             <Modal.Body>
               <Form className="flex flex-col gap-4" onSubmit={handleSubmit}>
-                <TextField name="message" variant="secondary">
-                  <Label>Message</Label>
-                  <Input autoFocus placeholder="Before the redesign" />
+                {fork ? null : (
+                  <TextField isRequired name="title" variant="secondary">
+                    <Label>Title</Label>
+                    <Input autoFocus placeholder="About us" />
+                  </TextField>
+                )}
+                <TextField
+                  isRequired={!fork}
+                  name="name"
+                  variant="secondary"
+                >
+                  <Label>Version name</Label>
+                  <Input
+                    autoFocus={fork}
+                    placeholder={
+                      fork ? `Fork of ${fromVersion.name || fromVersion.title}` : "Before the redesign"
+                    }
+                  />
                 </TextField>
                 <FormError>{error}</FormError>
                 <div className="flex justify-end gap-2">
@@ -80,7 +111,11 @@ export function CreateVersionButton({
                     Cancel
                   </Button>
                   <Button isDisabled={create.isPending} type="submit">
-                    {create.isPending ? "Creating…" : "Create version"}
+                    {create.isPending
+                      ? "Creating…"
+                      : fork
+                        ? "Fork version"
+                        : "Create version"}
                   </Button>
                 </div>
               </Form>

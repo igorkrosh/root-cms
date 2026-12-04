@@ -4,48 +4,47 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError } from "@/shared/api/client";
 
-import { useSaveDraft } from "./hooks";
+import { useSaveVersion } from "./hooks";
 import {
-  editorStateFromDraft,
+  editorStateFromVersion,
   sameContent,
   type EditorState,
-  type PageDraft,
+  type PageVersion,
 } from "./model";
 
 export type AutosaveStatus = "saved" | "dirty" | "saving" | "conflict";
 
 /**
- * Autosaves the editor into the caller's draft. It never creates a version and
- * it never overwrites a save that arrived with a newer draft version.
+ * Autosaves the editor into one version. A stale revision is a conflict and
+ * never overwrites a newer save.
  */
-export function useDraftAutosave({
+export function useVersionAutosave({
   siteID,
   pageID,
-  initial,
-  initialVersion,
+  version,
   enabled,
 }: {
   siteID: string;
   pageID: string;
-  initial: EditorState;
-  initialVersion: number;
+  version: PageVersion;
   enabled: boolean;
 }) {
-  const mutation = useSaveDraft(siteID, pageID);
+  const mutation = useSaveVersion(siteID, pageID, version.id);
   const mutateRef = useRef(mutation.mutate);
   useEffect(() => {
     mutateRef.current = mutation.mutate;
   }, [mutation.mutate]);
 
+  const initial = editorStateFromVersion(version);
   const [editor, setEditorState] = useState(initial);
   const [saved, setSavedState] = useState(initial);
-  const [version, setVersionState] = useState(initialVersion);
+  const [revision, setRevisionState] = useState(version.revision);
   const [conflict, setConflictState] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const editorRef = useRef(editor);
   const savedRef = useRef(saved);
-  const versionRef = useRef(version);
+  const revisionRef = useRef(revision);
   const conflictRef = useRef(false);
   const stoppedRef = useRef(false);
   const pendingRef = useRef(false);
@@ -58,12 +57,12 @@ export function useDraftAutosave({
     savedRef.current = saved;
   }, [saved]);
 
-  const applyDraft = useCallback((draft: PageDraft, content: EditorState) => {
-    const normalized = editorStateFromDraft(draft);
+  const applyVersion = useCallback((savedVersion: PageVersion, content: EditorState) => {
+    const normalized = editorStateFromVersion(savedVersion);
     savedRef.current = normalized;
     setSavedState(normalized);
-    versionRef.current = draft.version;
-    setVersionState(draft.version);
+    revisionRef.current = savedVersion.revision;
+    setRevisionState(savedVersion.revision);
 
     if (sameContent(editorRef.current, content)) {
       editorRef.current = normalized;
@@ -82,35 +81,36 @@ export function useDraftAutosave({
     }
 
     pendingRef.current = true;
-    mutation.mutate(
+    mutateRef.current(
       {
+        name: content.name,
         title: content.title,
         seo: content.seo,
         blocks: content.blocks,
-        version: versionRef.current,
+        revision: revisionRef.current,
       },
       {
-        onSuccess: (draft) => {
-          applyDraft(draft, content);
+        onSuccess: (savedVersion) => {
+          applyVersion(savedVersion, content);
           stoppedRef.current = false;
           setError(null);
         },
         onError: (cause) => {
           stoppedRef.current = true;
-          if (cause instanceof ApiError && cause.code === "draft_conflict") {
+          if (cause instanceof ApiError && cause.code === "version_conflict") {
             conflictRef.current = true;
             setConflictState(true);
-            setError("The draft changed in another tab or save.");
+            setError("The version changed in another tab or save.");
             return;
           }
-          setError(cause instanceof Error ? cause.message : "Could not save the draft.");
+          setError(cause instanceof Error ? cause.message : "Could not save the version.");
         },
         onSettled: () => {
           pendingRef.current = false;
         },
       },
     );
-  }, [enabled, mutation, applyDraft]);
+  }, [enabled, applyVersion]);
 
   useEffect(() => {
     if (
@@ -149,27 +149,15 @@ export function useDraftAutosave({
     persist();
   }, [persist]);
 
-  const replaceWithDraft = useCallback((draft: PageDraft) => {
-    const next = editorStateFromDraft(draft);
-    editorRef.current = next;
-    savedRef.current = next;
-    versionRef.current = draft.version;
+  const reload = useCallback((next: PageVersion) => {
+    const content = editorStateFromVersion(next);
+    editorRef.current = content;
+    savedRef.current = content;
+    revisionRef.current = next.revision;
     conflictRef.current = false;
-    setEditorState(next);
-    setSavedState(next);
-    setVersionState(draft.version);
-    setConflictState(false);
-    setError(null);
-  }, []);
-
-  const reload = useCallback((next: EditorState, nextVersion: number) => {
-    editorRef.current = next;
-    savedRef.current = next;
-    versionRef.current = nextVersion;
-    conflictRef.current = false;
-    setEditorState(next);
-    setSavedState(next);
-    setVersionState(nextVersion);
+    setEditorState(content);
+    setSavedState(content);
+    setRevisionState(next.revision);
     setConflictState(false);
     setError(null);
   }, []);
@@ -185,12 +173,11 @@ export function useDraftAutosave({
   return {
     editor,
     setEditor,
-    version,
+    revision,
     status,
     conflict,
     error,
     saveNow,
-    replaceWithDraft,
     reload,
     isSaving: mutation.isPending,
     isDirty: !sameContent(editor, saved),

@@ -1,17 +1,17 @@
 "use client";
 
-import { ExternalLink, EyeOff, Pencil } from "lucide-react";
+import { ExternalLink, Eye, EyeOff, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { useUnpublishPage } from "../hooks";
+import { useHidePage, usePublishPage } from "../hooks";
 import type { Page } from "../model";
 import { DeletePageButton } from "./DeletePageButton";
 
 const iconClass =
   "inline-flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-secondary hover:text-foreground";
 
-/** Row actions: edit, open publicly, hide and delete. */
+/** Row actions: edit, open publicly, hide or show, and delete. */
 export function PageActions({
   siteID,
   page,
@@ -21,17 +21,30 @@ export function PageActions({
   page: Page;
   publicHost?: string;
 }) {
-  const unpublish = useUnpublishPage(siteID, page.id);
+  const hide = useHidePage(siteID, page.id);
+  const publish = usePublishPage(siteID, page.id);
   const [error, setError] = useState<string | null>(null);
 
   const editHref = `/sites/${siteID}/pages/${page.id}`;
   const publicHref =
-    page.published && publicHost ? `https://${publicHost}${page.path}` : null;
+    page.status === "published" && publicHost ? `https://${publicHost}${page.path}` : null;
+  const canHide = page.status === "published";
+  const canShow = page.status === "hidden" && page.published_version_id !== null;
 
-  function hide() {
+  function hidePage() {
     setError(null);
-    unpublish.mutate(undefined, {
+    hide.mutate(undefined, {
       onError: () => setError("Could not hide the page."),
+    });
+  }
+
+  function showPage() {
+    setError(null);
+    if (!page.published_version_id) {
+      return;
+    }
+    publish.mutate(page.published_version_id, {
+      onError: () => setError("Could not show the page."),
     });
   }
 
@@ -65,13 +78,17 @@ export function PageActions({
         )}
 
         <button
-          aria-label={page.published ? `Hide ${page.path}` : "The page is already hidden"}
+          aria-label={canHide ? `Hide ${page.path}` : `Show ${page.path}`}
           className={`${iconClass} disabled:pointer-events-none disabled:opacity-40`}
-          disabled={!page.published || unpublish.isPending}
+          disabled={(!canHide && !canShow) || hide.isPending || publish.isPending}
           type="button"
-          onClick={hide}
+          onClick={canHide ? hidePage : showPage}
         >
-          <EyeOff aria-hidden className="size-4" />
+          {canHide ? (
+            <EyeOff aria-hidden className="size-4" />
+          ) : (
+            <Eye aria-hidden className="size-4" />
+          )}
         </button>
 
         <DeletePageButton iconOnly page={page} siteID={siteID} />

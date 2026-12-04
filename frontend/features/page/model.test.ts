@@ -1,28 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  editorStateFromDraft,
   editorStateFromVersion,
   pageIDFromPath,
   pageNumbers,
   previewURL,
   sameContent,
-  type PageDraft,
   type PageVersion,
 } from "./model";
-
-const draft: PageDraft = {
-  id: "draft-1",
-  page_id: "page-1",
-  author_id: "user-1",
-  base_version_id: null,
-  title: "About",
-  seo: { title: "About us", description: "What we do" },
-  blocks: [{ id: "b1", type: "hero", props: { heading: "Hi" } }],
-  version: 4,
-  created_at: "2026-01-01T00:00:00Z",
-  updated_at: "2026-01-01T00:00:00Z",
-};
 
 const version: PageVersion = {
   id: "version-1",
@@ -32,9 +17,11 @@ const version: PageVersion = {
   blocks: [{ id: "b1", type: "hero", props: { heading: "Hi" } }],
   author_id: "user-1",
   actor_kind: "human",
-  message: "first",
-  published_at: null,
+  name: "first",
+  forked_from_version_id: null,
+  revision: 1,
   created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-01T00:00:00Z",
 };
 
 describe("pageIDFromPath", () => {
@@ -48,16 +35,14 @@ describe("pageIDFromPath", () => {
   });
 });
 
-describe("editorStateFromDraft", () => {
+describe("editorStateFromVersion", () => {
   it("clones the blocks so edits stay local", () => {
-    const state = editorStateFromDraft(draft);
+    const state = editorStateFromVersion(version);
     state.blocks[0].props.heading = "Changed";
 
-    expect(draft.blocks[0].props.heading).toBe("Hi");
+    expect(version.blocks[0].props.heading).toBe("Hi");
   });
-});
 
-describe("editorStateFromVersion", () => {
   it("copies a version into editor state", () => {
     const state = editorStateFromVersion(version);
 
@@ -68,8 +53,8 @@ describe("editorStateFromVersion", () => {
 
 describe("sameContent", () => {
   it("detects a changed block", () => {
-    const left = editorStateFromDraft(draft);
-    const right = editorStateFromDraft(draft);
+    const left = editorStateFromVersion(version);
+    const right = editorStateFromVersion(version);
     right.blocks[0].props.heading = "Changed";
 
     expect(sameContent(left, right)).toBe(false);

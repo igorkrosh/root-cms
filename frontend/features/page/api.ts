@@ -3,17 +3,13 @@ import { apiRequest } from "@/shared/api/client";
 import type {
   CreatePageRequest,
   CreateVersionRequest,
-  DraftResolution,
   Page,
   PageDetail,
-  PageDraft,
   PageList,
   PageVersion,
   PageVersionList,
   PreviewLink,
-  ResolveDraftConflictRequest,
-  SaveDraftRequest,
-  StartDraftFromVersionRequest,
+  SaveVersionRequest,
   UpdatePageRequest,
 } from "./model";
 
@@ -30,6 +26,9 @@ export const pageKeys = {
     [...pageKeys.all(siteID), "versions", pageID] as const,
 };
 
+const pagePath = (siteID: string, pageID: string) =>
+  `/v1/sites/${encodeURIComponent(siteID)}/pages/${encodeURIComponent(pageID)}`;
+
 /** GET /api/v1/sites/{siteID}/pages?limit=&offset= */
 export function fetchPages(
   siteID: string,
@@ -45,9 +44,7 @@ export function fetchPages(
 
 /** GET /api/v1/sites/{siteID}/pages/{pageID} */
 export function fetchPage(siteID: string, pageID: string): Promise<PageDetail> {
-  return apiRequest<PageDetail>(
-    `/v1/sites/${encodeURIComponent(siteID)}/pages/${encodeURIComponent(pageID)}`,
-  );
+  return apiRequest<PageDetail>(pagePath(siteID, pageID));
 }
 
 /** POST /api/v1/sites/{siteID}/pages */
@@ -67,62 +64,15 @@ export function updatePagePath(
   pageID: string,
   input: UpdatePageRequest,
 ): Promise<Page> {
-  return apiRequest<Page>(
-    `/v1/sites/${encodeURIComponent(siteID)}/pages/${encodeURIComponent(pageID)}`,
-    { method: "PATCH", body: JSON.stringify(input) },
-  );
+  return apiRequest<Page>(pagePath(siteID, pageID), {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
 }
 
 /** DELETE /api/v1/sites/{siteID}/pages/{pageID} */
 export function deletePage(siteID: string, pageID: string): Promise<void> {
-  return apiRequest<void>(
-    `/v1/sites/${encodeURIComponent(siteID)}/pages/${encodeURIComponent(pageID)}`,
-    { method: "DELETE" },
-  );
-}
-
-/** PUT /api/v1/sites/{siteID}/pages/{pageID}/draft */
-export function saveDraft(
-  siteID: string,
-  pageID: string,
-  input: SaveDraftRequest,
-): Promise<PageDraft> {
-  return apiRequest<PageDraft>(
-    `/v1/sites/${encodeURIComponent(siteID)}/pages/${encodeURIComponent(pageID)}/draft`,
-    { method: "PUT", body: JSON.stringify(input) },
-  );
-}
-
-/** DELETE /api/v1/sites/{siteID}/pages/{pageID}/draft */
-export function deleteDraft(siteID: string, pageID: string): Promise<void> {
-  return apiRequest<void>(
-    `/v1/sites/${encodeURIComponent(siteID)}/pages/${encodeURIComponent(pageID)}/draft`,
-    { method: "DELETE" },
-  );
-}
-
-/** POST /api/v1/sites/{siteID}/pages/{pageID}/draft/from-version */
-export function startDraftFromVersion(
-  siteID: string,
-  pageID: string,
-  input: StartDraftFromVersionRequest,
-): Promise<PageDraft> {
-  return apiRequest<PageDraft>(
-    `/v1/sites/${encodeURIComponent(siteID)}/pages/${encodeURIComponent(pageID)}/draft/from-version`,
-    { method: "POST", body: JSON.stringify(input) },
-  );
-}
-
-/** POST /api/v1/sites/{siteID}/pages/{pageID}/draft/resolve */
-export function resolveDraftConflict(
-  siteID: string,
-  pageID: string,
-  input: ResolveDraftConflictRequest,
-): Promise<DraftResolution> {
-  return apiRequest<DraftResolution>(
-    `/v1/sites/${encodeURIComponent(siteID)}/pages/${encodeURIComponent(pageID)}/draft/resolve`,
-    { method: "POST", body: JSON.stringify(input) },
-  );
+  return apiRequest<void>(pagePath(siteID, pageID), { method: "DELETE" });
 }
 
 /** GET /api/v1/sites/{siteID}/pages/{pageID}/versions */
@@ -130,9 +80,7 @@ export function fetchVersions(
   siteID: string,
   pageID: string,
 ): Promise<PageVersionList> {
-  return apiRequest<PageVersionList>(
-    `/v1/sites/${encodeURIComponent(siteID)}/pages/${encodeURIComponent(pageID)}/versions`,
-  );
+  return apiRequest<PageVersionList>(`${pagePath(siteID, pageID)}/versions?limit=100`);
 }
 
 /** POST /api/v1/sites/{siteID}/pages/{pageID}/versions */
@@ -141,9 +89,22 @@ export function createVersion(
   pageID: string,
   input: CreateVersionRequest,
 ): Promise<PageVersion> {
+  return apiRequest<PageVersion>(`${pagePath(siteID, pageID)}/versions`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+/** PUT /api/v1/sites/{siteID}/pages/{pageID}/versions/{versionID} */
+export function saveVersion(
+  siteID: string,
+  pageID: string,
+  versionID: string,
+  input: SaveVersionRequest,
+): Promise<PageVersion> {
   return apiRequest<PageVersion>(
-    `/v1/sites/${encodeURIComponent(siteID)}/pages/${encodeURIComponent(pageID)}/versions`,
-    { method: "POST", body: JSON.stringify(input) },
+    `${pagePath(siteID, pageID)}/versions/${encodeURIComponent(versionID)}`,
+    { method: "PUT", body: JSON.stringify(input) },
   );
 }
 
@@ -152,10 +113,9 @@ export function deleteVersion(
   siteID: string,
   pageID: string,
   versionID: string,
-  confirm: boolean,
 ): Promise<void> {
   return apiRequest<void>(
-    `/v1/sites/${encodeURIComponent(siteID)}/pages/${encodeURIComponent(pageID)}/versions/${encodeURIComponent(versionID)}?confirm=${confirm}`,
+    `${pagePath(siteID, pageID)}/versions/${encodeURIComponent(versionID)}`,
     { method: "DELETE" },
   );
 }
@@ -164,36 +124,30 @@ export function deleteVersion(
 export function publishPage(
   siteID: string,
   pageID: string,
-  versionID?: string,
+  versionID: string,
 ): Promise<Page> {
-  return apiRequest<Page>(
-    `/v1/sites/${encodeURIComponent(siteID)}/pages/${encodeURIComponent(pageID)}/publish`,
-    {
-      method: "POST",
-      body: JSON.stringify(versionID ? { version_id: versionID } : {}),
-    },
-  );
+  return apiRequest<Page>(`${pagePath(siteID, pageID)}/publish`, {
+    method: "POST",
+    body: JSON.stringify({ version_id: versionID }),
+  });
 }
 
-/** POST /api/v1/sites/{siteID}/pages/{pageID}/unpublish */
-export function unpublishPage(siteID: string, pageID: string): Promise<Page> {
-  return apiRequest<Page>(
-    `/v1/sites/${encodeURIComponent(siteID)}/pages/${encodeURIComponent(pageID)}/unpublish`,
-    { method: "POST", body: JSON.stringify({}) },
-  );
+/** POST /api/v1/sites/{siteID}/pages/{pageID}/hide */
+export function hidePage(siteID: string, pageID: string): Promise<Page> {
+  return apiRequest<Page>(`${pagePath(siteID, pageID)}/hide`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
 }
 
 /** POST /api/v1/sites/{siteID}/pages/{pageID}/preview */
 export function createPagePreview(
   siteID: string,
   pageID: string,
-  versionID?: string,
+  versionID: string,
 ): Promise<PreviewLink> {
-  return apiRequest<PreviewLink>(
-    `/v1/sites/${encodeURIComponent(siteID)}/pages/${encodeURIComponent(pageID)}/preview`,
-    {
-      method: "POST",
-      body: JSON.stringify(versionID ? { version_id: versionID } : {}),
-    },
-  );
+  return apiRequest<PreviewLink>(`${pagePath(siteID, pageID)}/preview`, {
+    method: "POST",
+    body: JSON.stringify({ version_id: versionID }),
+  });
 }

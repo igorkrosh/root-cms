@@ -39,8 +39,8 @@ export default function Pages({ siteID }: { siteID: string }) {
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Pages</h1>
           <p className="text-sm text-muted">
-            Every page has personal drafts. Explicit versions keep the history
-            you choose to keep.
+            Versions are mutable and shared. A page rolls out one of them at its
+            public path.
           </p>
         </div>
         {canWrite ? (
@@ -105,14 +105,8 @@ export default function Pages({ siteID }: { siteID: string }) {
                           <div className="truncate text-xs text-muted">{item.path}</div>
                         </Table.Cell>
                         <Table.Cell className="w-[120px]">
-                          <span
-                            className={
-                              item.published
-                                ? "rounded-full bg-success-soft px-2 py-0.5 text-xs font-medium text-success-soft-foreground"
-                                : "rounded-full bg-default px-2 py-0.5 text-xs font-medium text-muted"
-                            }
-                          >
-                            {item.published ? "Published" : "Draft"}
+                          <span className={statusClass(item.status)}>
+                            {statusLabel(item.status)}
                           </span>
                         </Table.Cell>
                         <Table.Cell className="w-[180px]">
@@ -215,6 +209,28 @@ const dateFormat = new Intl.DateTimeFormat(undefined, {
 
 function formatDate(value: string): string {
   return dateFormat.format(new Date(value));
+}
+
+function statusLabel(status: string): string {
+  switch (status) {
+    case "published":
+      return "Published";
+    case "hidden":
+      return "Hidden";
+    default:
+      return "Draft";
+  }
+}
+
+function statusClass(status: string): string {
+  switch (status) {
+    case "published":
+      return "rounded-full bg-success-soft px-2 py-0.5 text-xs font-medium text-success-soft-foreground";
+    case "hidden":
+      return "rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-soft-foreground";
+    default:
+      return "rounded-full bg-default px-2 py-0.5 text-xs font-medium text-muted";
+  }
 }
 
 function pagesError(error: unknown): string {

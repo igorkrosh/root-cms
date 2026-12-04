@@ -118,13 +118,13 @@ export interface paths {
         };
         /**
          * Pages of a site
-         * @description Requires membership in the site. The title comes from the caller's personal draft, then the published version, then the path.
+         * @description Requires membership in the site. The title comes from the published version, then the most recently updated version, then the path.
          */
         get: operations["listPages"];
         put?: never;
         /**
-         * Create a page and the creator's first draft
-         * @description Requires `content:write`. Nothing is public until publishing.
+         * Create a page and its first version
+         * @description Requires `content:write`. The page starts as a draft with one empty version. Nothing is public until a version is published.
          */
         post: operations["createPage"];
         delete?: never;
@@ -144,14 +144,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * One page with the caller's draft
-         * @description Requires membership in the site. The draft is personal to the caller; the published version is shared.
+         * One page with its published version
+         * @description Requires membership in the site. Versions are shared and listed separately; the published version is the one the page currently rolls out.
          */
         get: operations["getPage"];
         put?: never;
         post?: never;
         /**
-         * Delete a page, its drafts and versions
+         * Delete a page and all its versions
          * @description Requires `content:write`. Irreversible.
          */
         delete: operations["deletePage"];
@@ -162,79 +162,6 @@ export interface paths {
          * @description Requires `content:write`.
          */
         patch: operations["updatePage"];
-        trace?: never;
-    };
-    "/api/v1/sites/{siteID}/pages/{pageID}/draft": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                siteID: string;
-                pageID: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Save the caller's personal draft
-         * @description Requires `content:write`. `version` is the draft version the client read; `0` creates the first draft. A stale version is `409 draft_conflict` and never overwrites another save.
-         */
-        put: operations["savePageDraft"];
-        post?: never;
-        /**
-         * Discard the caller's personal draft
-         * @description Requires `content:write`. Other drafts and versions stay.
-         */
-        delete: operations["deletePageDraft"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sites/{siteID}/pages/{pageID}/draft/from-version": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                siteID: string;
-                pageID: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Replace the caller's draft with a version
-         * @description Requires `content:write`. The version becomes the base of the draft; `draft_version` guards against overwriting a concurrent save.
-         */
-        post: operations["startDraftFromVersion"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sites/{siteID}/pages/{pageID}/draft/resolve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                siteID: string;
-                pageID: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Save local changes as a version and keep editing
-         * @description Requires `content:write`. The status-of-the-server draft is snapshotted as a version, the local content is snapshotted as another version, and the caller's draft becomes the local content with a new draft version. Other users' drafts are untouched.
-         */
-        post: operations["resolveDraftConflict"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/api/v1/sites/{siteID}/pages/{pageID}/versions": {
@@ -248,14 +175,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Versions of a page, newest first
+         * Versions of a page, most recently updated first
          * @description Requires membership in the site.
          */
         get: operations["listPageVersions"];
         put?: never;
         /**
-         * Snapshot the caller's draft as a version
-         * @description Requires `content:write`. The draft is not changed; the version is immutable. A missing draft is `404`.
+         * Create or fork a version
+         * @description Requires `content:write`. With `from_version_id` the content is copied into a new version and the source is never changed. Without it, `title`, `seo` and `blocks` define a new version.
          */
         post: operations["createPageVersion"];
         delete?: never;
@@ -275,12 +202,20 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
-        put?: never;
+        /**
+         * One version
+         * @description Requires membership in the site.
+         */
+        get: operations["getPageVersion"];
+        /**
+         * Save a version in place
+         * @description Requires `content:write`. `revision` is the value the client read; a stale revision is `409 version_conflict` and never overwrites a newer save. Saving the published version changes the public page immediately.
+         */
+        put: operations["savePageVersion"];
         post?: never;
         /**
          * Delete a version
-         * @description Requires `content:publish`. The current published version cannot be deleted. A version that has been published before requires `confirm=true`.
+         * @description Requires `content:publish`. The version currently selected by the page cannot be deleted, whether the page is published or hidden.
          */
         delete: operations["deletePageVersion"];
         options?: never;
@@ -301,8 +236,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Publish a version or the caller's draft
-         * @description Requires `content:publish`. Without `version_id`, the caller's draft is snapshotted and published unless it matches the current published version. With `version_id`, that version becomes the published anchor.
+         * Roll out a version
+         * @description Requires `content:publish`. `version_id` is required and must belong to the page. It becomes the published version. This is also the rollback path and the way to show a hidden page again.
          */
         post: operations["publishPage"];
         delete?: never;
@@ -311,7 +246,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sites/{siteID}/pages/{pageID}/unpublish": {
+    "/api/v1/sites/{siteID}/pages/{pageID}/hide": {
         parameters: {
             query?: never;
             header?: never;
@@ -324,10 +259,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Hide a page by clearing the published pointer
-         * @description Requires `content:publish`. Drafts and versions stay; the public URL stops resolving. Idempotent.
+         * Hide a page
+         * @description Requires `content:publish`. The status becomes `hidden` and the published version is kept, so publishing that version again shows the page. The public URL returns 404 while hidden. Idempotent.
          */
-        post: operations["unpublishPage"];
+        post: operations["hidePage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -347,8 +282,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Create a short-lived link to a draft or version
-         * @description Requires membership in the site. Without `version_id`, previews the caller's draft. The link is a bearer token and never enters the public cache.
+         * Create a short-lived link to a version
+         * @description Requires membership in the site. `version_id` is required. The link is a bearer token and never enters the public cache.
          */
         post: operations["createPagePreview"];
         delete?: never;
@@ -506,10 +441,17 @@ export interface components {
             id: string;
             /** @description Normalized absolute path, for example `/about`. */
             path: string;
-            /** @description The title of the caller's draft, then the published version, then the path when neither exists. */
+            /** @description The title of the published version, then the most recently updated version, then the path when neither exists. */
             title: string;
-            published: boolean;
-            /** Format: uuid */
+            /**
+             * @description `draft` is a page that has never been published, `published` rolls out a version at the public path, and `hidden` keeps the published version but answers 404 publicly.
+             * @enum {string}
+             */
+            status: "draft" | "published" | "hidden";
+            /**
+             * Format: uuid
+             * @description The version the page rolls out; kept while hidden.
+             */
             published_version_id?: string | null;
             author?: components["schemas"]["User"];
             /** Format: date-time */
@@ -520,28 +462,6 @@ export interface components {
         PageList: {
             items: components["schemas"]["Page"][];
             total: number;
-        };
-        PageDraft: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            page_id: string;
-            /** Format: uuid */
-            author_id?: string | null;
-            /** Format: uuid */
-            base_version_id?: string | null;
-            title: string;
-            seo: components["schemas"]["PageSEO"];
-            blocks: components["schemas"]["Block"][];
-            /**
-             * Format: int64
-             * @description The optimistic-locking version of this draft.
-             */
-            version: number;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
         };
         PageVersion: {
             /** Format: uuid */
@@ -555,14 +475,22 @@ export interface components {
             author_id?: string | null;
             /** @enum {string} */
             actor_kind: "human" | "agent" | "mcp";
-            message: string;
+            /** @description The name of the version; it identifies the version and can be edited. */
+            name: string;
             /**
-             * Format: date-time
-             * @description Non-null once the version has been published.
+             * Format: uuid
+             * @description The version this one was copied from, if any.
              */
-            published_at?: string | null;
+            forked_from_version_id?: string | null;
+            /**
+             * Format: int64
+             * @description The optimistic-locking revision of this version.
+             */
+            revision: number;
             /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         PageVersionList: {
             items: components["schemas"]["PageVersion"][];
@@ -570,7 +498,6 @@ export interface components {
         };
         PageDetail: {
             page: components["schemas"]["Page"];
-            draft?: components["schemas"]["PageDraft"];
             published_version?: components["schemas"]["PageVersion"];
         };
         CreatePageRequest: {
@@ -583,52 +510,41 @@ export interface components {
         UpdatePageRequest: {
             path: string;
         };
-        SaveDraftRequest: {
-            title: string;
-            seo?: components["schemas"]["PageSEO"];
-            blocks: components["schemas"]["Block"][];
-            /**
-             * Format: int64
-             * @description The draft version the client read; 0 creates the first draft. A mismatch is `409 draft_conflict`.
-             */
-            version: number;
-        };
-        StartDraftFromVersionRequest: {
-            /** Format: uuid */
-            version_id: string;
-            /**
-             * Format: int64
-             * @description The draft version the client read; 0 creates a draft.
-             */
-            draft_version: number;
-        };
         CreateVersionRequest: {
-            message?: string;
+            /**
+             * Format: uuid
+             * @description Copy this version into a new one. When set, title, seo and blocks are ignored.
+             */
+            from_version_id?: string;
+            title?: string;
+            seo?: components["schemas"]["PageSEO"];
+            blocks?: components["schemas"]["Block"][];
+            name?: string;
         };
-        ResolveDraftConflictRequest: {
+        SaveVersionRequest: {
             title: string;
             seo?: components["schemas"]["PageSEO"];
             blocks: components["schemas"]["Block"][];
-            message?: string;
-        };
-        DraftResolution: {
-            draft: components["schemas"]["PageDraft"];
-            server_version: components["schemas"]["PageVersion"];
-            my_version: components["schemas"]["PageVersion"];
+            name?: string;
+            /**
+             * Format: int64
+             * @description The revision the client read. A mismatch is `409 version_conflict`.
+             */
+            revision: number;
         };
         PublishPageRequest: {
             /**
              * Format: uuid
-             * @description A version to publish. Omitted publishes the caller's draft.
+             * @description The version to roll out.
              */
-            version_id?: string;
+            version_id: string;
         };
         CreatePreviewRequest: {
             /**
              * Format: uuid
-             * @description The version to preview; omitted previews the caller's draft.
+             * @description The version to preview.
              */
-            version_id?: string;
+            version_id: string;
         };
         PreviewLink: {
             /** @description Absolute preview URL on the site's primary host. In a development environment with a non-standard HTTPS port, prefer `path` and build the URL with the current port. */
@@ -1167,7 +1083,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The created page and the creator's draft. */
+            /** @description The created page. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -1244,7 +1160,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The page, the caller's draft and the published version. */
+            /** @description The page and the version it publishes, if any. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1393,288 +1309,6 @@ export interface operations {
             };
         };
     };
-    savePageDraft: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                siteID: string;
-                pageID: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SaveDraftRequest"];
-            };
-        };
-        responses: {
-            /** @description The saved draft with the next version. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PageDraft"];
-                };
-            };
-            /** @description Missing or malformed title. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description No valid session. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The session lacks `content:write`. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description No such site or page. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The draft was changed by another save. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Invalid blocks; see `problems`. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    deletePageDraft: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                siteID: string;
-                pageID: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The caller's draft is gone. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No valid session. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The session lacks `content:write`. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description No such site or page. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    startDraftFromVersion: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                siteID: string;
-                pageID: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StartDraftFromVersionRequest"];
-            };
-        };
-        responses: {
-            /** @description The draft after the replace. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PageDraft"];
-                };
-            };
-            /** @description Missing or malformed input. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description No valid session. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The session lacks `content:write`. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description No such site, page or version. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The draft was changed by another save. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    resolveDraftConflict: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                siteID: string;
-                pageID: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ResolveDraftConflictRequest"];
-            };
-        };
-        responses: {
-            /** @description The saved draft and both versions. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DraftResolution"];
-                };
-            };
-            /** @description Missing or malformed input. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description No valid session. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The session lacks `content:write`. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description No such site or page. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The draft changed while resolving; retry. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Invalid blocks; see `problems`. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     listPageVersions: {
         parameters: {
             query?: {
@@ -1729,7 +1363,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["CreateVersionRequest"];
             };
@@ -1744,7 +1378,7 @@ export interface operations {
                     "application/json": components["schemas"]["PageVersion"];
                 };
             };
-            /** @description Missing or malformed message. */
+            /** @description Missing or malformed title or name. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1771,8 +1405,141 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No such site, page or draft. */
+            /** @description No such site, page or source version. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid blocks; see `problems`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPageVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                pageID: string;
+                versionID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageVersion"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site, page or version. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    savePageVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                pageID: string;
+                versionID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved version with the next revision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageVersion"];
+                };
+            };
+            /** @description Missing or malformed title or name. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The session lacks `content:write`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site, page or version. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The version changed; reload and retry. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid blocks; see `problems`. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1784,9 +1551,7 @@ export interface operations {
     };
     deletePageVersion: {
         parameters: {
-            query?: {
-                confirm?: boolean;
-            };
+            query?: never;
             header?: never;
             path: {
                 siteID: string;
@@ -1831,7 +1596,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The version is currently published, or confirmation is required. */
+            /** @description The version is currently selected by the page. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1852,7 +1617,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["PublishPageRequest"];
             };
@@ -1867,7 +1632,7 @@ export interface operations {
                     "application/json": components["schemas"]["Page"];
                 };
             };
-            /** @description The version does not belong to this page. */
+            /** @description Missing version id. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1894,17 +1659,8 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No such site, page or draft. */
+            /** @description No such site, page or version. */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The draft changed while publishing; retry. */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1914,7 +1670,7 @@ export interface operations {
             };
         };
     };
-    unpublishPage: {
+    hidePage: {
         parameters: {
             query?: never;
             header?: never;
@@ -1974,7 +1730,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["CreatePreviewRequest"];
             };
@@ -1989,6 +1745,15 @@ export interface operations {
                     "application/json": components["schemas"]["PreviewLink"];
                 };
             };
+            /** @description Missing version id. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description No valid session. */
             401: {
                 headers: {
@@ -1998,7 +1763,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No such site, page, draft or version. */
+            /** @description No such site, page or version. */
             404: {
                 headers: {
                     [name: string]: unknown;

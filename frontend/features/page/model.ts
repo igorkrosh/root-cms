@@ -3,16 +3,16 @@ import type { components } from "@/shared/api/types.gen";
 /** One page as the API returns it. */
 export type Page = components["schemas"]["Page"];
 
+/** The lifecycle of a page. */
+export type PageStatus = Page["status"];
+
 /** A page of pages. */
 export type PageList = components["schemas"]["PageList"];
 
-/** A page with the caller's draft and the published version. */
+/** A page with the version it rolls out. */
 export type PageDetail = components["schemas"]["PageDetail"];
 
-/** The caller's personal draft. */
-export type PageDraft = components["schemas"]["PageDraft"];
-
-/** One immutable version. */
+/** One mutable version. */
 export type PageVersion = components["schemas"]["PageVersion"];
 
 /** The versions of a page. */
@@ -21,7 +21,7 @@ export type PageVersionList = components["schemas"]["PageVersionList"];
 /** One block of a page. */
 export type Block = components["schemas"]["Block"];
 
-/** The search metadata of a draft or version. */
+/** The search metadata of a version. */
 export type PageSEO = components["schemas"]["PageSEO"];
 
 /** Body of `POST /api/v1/sites/{siteID}/pages`. */
@@ -30,28 +30,18 @@ export type CreatePageRequest = components["schemas"]["CreatePageRequest"];
 /** Body of `PATCH /api/v1/sites/{siteID}/pages/{pageID}`. */
 export type UpdatePageRequest = components["schemas"]["UpdatePageRequest"];
 
-/** Body of `PUT /api/v1/sites/{siteID}/pages/{pageID}/draft`. */
-export type SaveDraftRequest = components["schemas"]["SaveDraftRequest"];
-
-/** Body of `POST /api/v1/sites/{siteID}/pages/{pageID}/draft/from-version`. */
-export type StartDraftFromVersionRequest =
-  components["schemas"]["StartDraftFromVersionRequest"];
-
-/** Body of `POST /api/v1/sites/{siteID}/pages/{pageID}/draft/resolve`. */
-export type ResolveDraftConflictRequest =
-  components["schemas"]["ResolveDraftConflictRequest"];
-
-/** The result of resolving a draft conflict. */
-export type DraftResolution = components["schemas"]["DraftResolution"];
-
 /** Body of `POST /api/v1/sites/{siteID}/pages/{pageID}/versions`. */
 export type CreateVersionRequest = components["schemas"]["CreateVersionRequest"];
 
-/** A short-lived link to a draft or version. */
+/** Body of `PUT /api/v1/sites/{siteID}/pages/{pageID}/versions/{versionID}`. */
+export type SaveVersionRequest = components["schemas"]["SaveVersionRequest"];
+
+/** A short-lived link to a version. */
 export type PreviewLink = components["schemas"]["PreviewLink"];
 
-/** The editable content of a draft. */
+/** The editable content of a version. */
 export type EditorState = {
+  name: string;
   title: string;
   seo: PageSEO;
   blocks: Block[];
@@ -61,18 +51,10 @@ export type EditorState = {
 export const PERMISSION_CONTENT_WRITE = "content:write";
 export const PERMISSION_CONTENT_PUBLISH = "content:publish";
 
-/** Copies a draft into editor state; blocks are cloned so edits stay local. */
-export function editorStateFromDraft(draft: PageDraft): EditorState {
-  return {
-    title: draft.title,
-    seo: { ...draft.seo },
-    blocks: cloneBlocks(draft.blocks),
-  };
-}
-
-/** Copies a version into editor state. */
+/** Copies a version into editor state; blocks are cloned so edits stay local. */
 export function editorStateFromVersion(version: PageVersion): EditorState {
   return {
+    name: version.name,
     title: version.title,
     seo: { ...version.seo },
     blocks: cloneBlocks(version.blocks),
@@ -82,6 +64,7 @@ export function editorStateFromVersion(version: PageVersion): EditorState {
 /** Two editor states are equal when their content is. */
 export function sameContent(left: EditorState, right: EditorState): boolean {
   return (
+    left.name === right.name &&
     left.title === right.title &&
     left.seo.title === right.seo.title &&
     left.seo.description === right.seo.description &&

@@ -19,11 +19,11 @@ Sites work against the real API: the list, the create modal and the site page at
 switcher reads the same list. Pages work: the HeroUI table at
 `/sites/<id>/pages` with the page author, server-side pagination
 (`limit`/`offset`, `total`) and row actions (edit, open publicly in a new tab,
-hide/unpublish, delete), and the
-editor at `/sites/<id>/pages/<pageID>` with schema-generated block forms,
-autosave into a personal draft, explicit versions, a versions history, publish,
-rollback and conflict handling. `/profile` is a placeholder, and media, patterns,
-tokens and users are still the target state. Drafts and versions can be previewed
+hide/show, delete), and the editor at
+`/sites/<id>/pages/<pageID>?version=<versionID>` with schema-generated block
+forms, autosave into the selected version, fork, roll-out, hide/show, preview and
+conflict handling. `/profile` is a placeholder, and media, patterns,
+tokens and users are still the target state. Versions can be previewed
 through short-lived signed links without publishing. The admin is a pure API
 client: it holds no business logic that the API does not expose (see the
 invariants in the root `AGENTS.md`).
@@ -63,7 +63,7 @@ frontend/
 ├── features/                   # domain slices; never render a route
 │   ├── auth/  user/            # login, session, RBAC, users
 │   ├── site/                   # sites, domains, membership, theme, custom CSS
-│   ├── page/                   # pages, drafts, versions, publish, preview
+│   ├── page/                   # pages, versions, publish, preview
 │   ├── content/                # component schema, block list, props forms
 │   ├── media/                  # uploads, asset metadata
 │   └── token/                  # agent API tokens and scopes
@@ -126,8 +126,10 @@ repository pins TypeScript 6.0.3.
 
 ## Page editor
 
-- The editor is split into three tabs: General (title, path, SEO, draft,
-  deletion), Content (the block list) and Versions (the history). The header with
+- The editor is split into three tabs: General, Content (the block list) and
+  Versions (the version list). General is a two-column layout: version name,
+  title, path and SEO on the left; page status and the danger zone in a 320px
+  sidebar on wide screens, stacked below on narrow ones. The header with
   the page status and the Save, Preview, Create version and Publish actions stays
   above the tabs, so every action is reachable from every tab; tabs hold no state
   of their own and are not reflected in the URL.
@@ -140,24 +142,35 @@ repository pins TypeScript 6.0.3.
   component appears in the editor automatically. The form supports strings
   (including `format: textarea` and enums), numbers, booleans and nested
   objects; an unsupported shape falls back to a JSON editor.
-- Unknown component types in a draft are shown as read-only with a warning; the
+- Unknown component types in a version are shown as read-only with a warning; the
   editor must never silently drop blocks it does not understand.
-- Autosave and Save write the caller's personal draft; neither creates a
-  version. The draft is keyed by the session and the page, so another user's
-  draft is never visible or touched. `draft_version` drives optimistic locking;
-  a `409 draft_conflict` stops autosave and shows the Reload / Save my version
-  and continue actions. The second action snapshots the server draft and the local
-  content as versions, then keeps editing the local content.
-- `VersionList` shows explicit versions and publish anchors. It can preview any
-  version, start the caller's draft from one, publish one, and delete one. The
-  current published version cannot be deleted; an older published version asks
-  for confirmation. Publish and Create version are disabled while the draft is
-  dirty or saving, so they never snapshot stale content.
-- Preview asks the API for a short-lived signed link and opens it in a new tab.
-  The editor opens the tab synchronously before the request so a popup blocker
-  does not eat it. Without a version it previews the caller's draft; a version is
-  previewed from `VersionList`. The link is a bearer token and expires; it is not
-  an access check.
+- The editor is version-scoped. The URL carries `?version=<versionID>`; without
+  it the editor selects the most recently updated version and replaces the URL.
+  There is no implicit draft: every save, publish, preview and delete names the
+  version. The header shows the page title and the version name (`Editing
+  "<name>"`); the name identifies the version, is editable in General and is
+  autosaved with the content. The `revision` optimistic-lock counter is internal
+  and is never displayed: the live badge belongs to the version line, not the
+  page title.
+- Autosave and Save write the selected version in place. `revision` drives
+  optimistic locking; a `409 version_conflict` stops autosave and shows the
+  Reload / Save my copy as a new version actions. The second creates a new
+  version from the local content and selects it.
+- Editing the version the page rolls out changes the public site immediately.
+  The editor shows a "Live version" badge and warning; forking is the way to
+  prepare changes off the live site. Rolling out and the header Fork are disabled
+  while dirty or saving, so they never use stale content; the version list forks
+  what the server already has. A live version has no roll-out action: the button
+  is hidden. Page visibility (Hide/Show) lives in the Page status card, not in
+  the header, which only rolls out the selected version.
+- `VersionList` shows every version, the live one and which is being edited. It
+  can edit, fork, preview, roll out and delete. The selected version cannot be
+  deleted; that is the only protection. Creating a blank version and forking use
+  the same `CreateVersionButton`.
+- Preview asks the API for a short-lived signed link for the selected version and
+  opens it in a new tab. The editor opens the tab synchronously before the
+  request so a popup blocker does not eat it. The link is a bearer token and
+  expires; it is not an access check.
 - Background image upload goes through `features/media`; the editor stores only
   media IDs in props.
 

@@ -12,27 +12,22 @@ import {
   createPage,
   createPagePreview,
   createVersion,
-  deleteDraft,
   deletePage,
   deleteVersion,
   fetchPage,
   fetchPages,
   fetchVersions,
+  hidePage,
   pageKeys,
   publishPage,
-  resolveDraftConflict,
-  saveDraft,
-  startDraftFromVersion,
-  unpublishPage,
+  saveVersion,
   updatePagePath,
 } from "./api";
 import type {
   CreatePageRequest,
   CreateVersionRequest,
-  PageDetail,
-  ResolveDraftConflictRequest,
-  SaveDraftRequest,
-  StartDraftFromVersionRequest,
+  PageVersionList,
+  SaveVersionRequest,
   UpdatePageRequest,
 } from "./model";
 
@@ -46,7 +41,7 @@ export function usePages(siteID: string, page: number, pageSize: number = PAGE_S
   });
 }
 
-/** One page with the caller's draft and the published version. */
+/** One page with the version it rolls out. */
 export function usePage(siteID: string, pageID: string | null) {
   return useQuery({
     queryKey: pageKeys.detail(siteID, pageID ?? ""),
@@ -56,7 +51,7 @@ export function usePage(siteID: string, pageID: string | null) {
   });
 }
 
-/** The versions of a page, newest first. */
+/** The versions of a page, most recently updated first. */
 export function usePageVersions(siteID: string, pageID: string) {
   return useQuery({
     queryKey: pageKeys.versions(siteID, pageID),
@@ -65,7 +60,7 @@ export function usePageVersions(siteID: string, pageID: string) {
   });
 }
 
-/** Creates a page and the creator's first draft. */
+/** Creates a draft page with its first version. */
 export function useCreatePage(siteID: string) {
   const queryClient = useQueryClient();
 
@@ -77,118 +72,71 @@ export function useCreatePage(siteID: string) {
   });
 }
 
-/** Saves the caller's draft; never creates a version. */
-export function useSaveDraft(siteID: string, pageID: string) {
+/** Saves one version in place. */
+export function useSaveVersion(siteID: string, pageID: string, versionID: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (input: SaveDraftRequest) => saveDraft(siteID, pageID, input),
-    onSuccess: (draft) => {
-      queryClient.setQueryData<PageDetail>(
-        pageKeys.detail(siteID, pageID),
-        (current) => (current ? { ...current, draft } : current),
-      );
-      void queryClient.invalidateQueries({ queryKey: pageKeys.list(siteID) });
-    },
-  });
-}
-
-/** Discards the caller's draft. */
-export function useDeleteDraft(siteID: string, pageID: string) {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: () => deleteDraft(siteID, pageID),
+    mutationFn: (input: SaveVersionRequest) =>
+      saveVersion(siteID, pageID, versionID, input),
     onSuccess: () => {
-      queryClient.setQueryData<PageDetail>(
-        pageKeys.detail(siteID, pageID),
-        (current) => (current ? { ...current, draft: undefined } : current),
-      );
-      void queryClient.invalidateQueries({ queryKey: pageKeys.list(siteID) });
-    },
-  });
-}
-
-/** Replaces the caller's draft with a version. */
-export function useStartDraftFromVersion(siteID: string, pageID: string) {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (input: StartDraftFromVersionRequest) =>
-      startDraftFromVersion(siteID, pageID, input),
-    onSuccess: (draft) => {
-      queryClient.setQueryData<PageDetail>(
-        pageKeys.detail(siteID, pageID),
-        (current) => (current ? { ...current, draft } : current),
-      );
-      void queryClient.invalidateQueries({ queryKey: pageKeys.list(siteID) });
-    },
-  });
-}
-
-/** Keeps the server draft and local content as versions, then keeps editing. */
-export function useResolveDraftConflict(siteID: string, pageID: string) {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (input: ResolveDraftConflictRequest) =>
-      resolveDraftConflict(siteID, pageID, input),
-    onSuccess: (resolution) => {
-      queryClient.setQueryData<PageDetail>(
-        pageKeys.detail(siteID, pageID),
-        (current) => (current ? { ...current, draft: resolution.draft } : current),
-      );
       void queryClient.invalidateQueries({
         queryKey: pageKeys.versions(siteID, pageID),
       });
+      void queryClient.invalidateQueries({ queryKey: pageKeys.detail(siteID, pageID) });
       void queryClient.invalidateQueries({ queryKey: pageKeys.list(siteID) });
     },
   });
 }
 
-/** Snapshots the caller's draft as a version. */
+/** Creates a blank version or forks an existing one. */
 export function useCreateVersion(siteID: string, pageID: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (input: CreateVersionRequest) =>
-      createVersion(siteID, pageID, input),
-    onSuccess: () => {
+    mutationFn: (input: CreateVersionRequest) => createVersion(siteID, pageID, input),
+    onSuccess: (version) => {
+      // Insert immediately so navigating to the new version does not fall back
+      // to the previous one while the list refetches.
+      queryClient.setQueryData<PageVersionList>(
+        pageKeys.versions(siteID, pageID),
+        (current) =>
+          current
+            ? { items: [version, ...current.items], total: current.total + 1 }
+            : current,
+      );
       void queryClient.invalidateQueries({
         queryKey: pageKeys.versions(siteID, pageID),
       });
+      void queryClient.invalidateQueries({ queryKey: pageKeys.list(siteID) });
     },
   });
 }
 
-/** Deletes a version; published versions require confirmation. */
+/** Deletes a version unless the page selects it. */
 export function useDeleteVersion(siteID: string, pageID: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ versionID, confirm }: { versionID: string; confirm: boolean }) =>
-      deleteVersion(siteID, pageID, versionID, confirm),
+    mutationFn: (versionID: string) => deleteVersion(siteID, pageID, versionID),
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: pageKeys.versions(siteID, pageID),
       });
-      void queryClient.invalidateQueries({
-        queryKey: pageKeys.detail(siteID, pageID),
-      });
+      void queryClient.invalidateQueries({ queryKey: pageKeys.detail(siteID, pageID) });
+      void queryClient.invalidateQueries({ queryKey: pageKeys.list(siteID) });
     },
   });
 }
 
-/** Publishes the draft or an explicit version. */
+/** Rolls out one version. */
 export function usePublishPage(siteID: string, pageID: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (versionID?: string) => publishPage(siteID, pageID, versionID),
+    mutationFn: (versionID: string) => publishPage(siteID, pageID, versionID),
     onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: pageKeys.detail(siteID, pageID),
-      });
+      void queryClient.invalidateQueries({ queryKey: pageKeys.detail(siteID, pageID) });
       void queryClient.invalidateQueries({
         queryKey: pageKeys.versions(siteID, pageID),
       });
@@ -197,26 +145,23 @@ export function usePublishPage(siteID: string, pageID: string) {
   });
 }
 
-/** Hides the page by clearing the published pointer. */
-export function useUnpublishPage(siteID: string, pageID: string) {
+/** Hides the page and keeps the selected version. */
+export function useHidePage(siteID: string, pageID: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: () => unpublishPage(siteID, pageID),
+    mutationFn: () => hidePage(siteID, pageID),
     onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: pageKeys.detail(siteID, pageID),
-      });
+      void queryClient.invalidateQueries({ queryKey: pageKeys.detail(siteID, pageID) });
       void queryClient.invalidateQueries({ queryKey: pageKeys.list(siteID) });
     },
   });
 }
 
-/** Creates a short-lived preview link for the draft or one version. */
+/** Creates a short-lived preview link for one version. */
 export function useCreatePreview(siteID: string, pageID: string) {
   return useMutation({
-    mutationFn: (versionID?: string) =>
-      createPagePreview(siteID, pageID, versionID),
+    mutationFn: (versionID: string) => createPagePreview(siteID, pageID, versionID),
   });
 }
 
@@ -225,12 +170,9 @@ export function useUpdatePagePath(siteID: string, pageID: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (input: UpdatePageRequest) =>
-      updatePagePath(siteID, pageID, input),
+    mutationFn: (input: UpdatePageRequest) => updatePagePath(siteID, pageID, input),
     onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: pageKeys.detail(siteID, pageID),
-      });
+      void queryClient.invalidateQueries({ queryKey: pageKeys.detail(siteID, pageID) });
       void queryClient.invalidateQueries({ queryKey: pageKeys.list(siteID) });
     },
   });

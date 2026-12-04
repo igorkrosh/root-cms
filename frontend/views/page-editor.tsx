@@ -9,10 +9,10 @@ import {
   TextArea,
   TextField,
 } from "@heroui/react";
-import { ExternalLink, Eye, Save, Upload } from "lucide-react";
+import { ExternalLink, Eye, EyeOff, Save, Upload } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { useSession } from "@/features/auth";
 import { BlockList, useComponents } from "@/features/content";
@@ -22,31 +22,23 @@ import {
   PERMISSION_CONTENT_PUBLISH,
   PERMISSION_CONTENT_WRITE,
   VersionList,
-  editorStateFromDraft,
-  editorStateFromVersion,
   pageErrorMessage,
   previewURL,
   useCreatePreview,
-  useDeleteDraft,
-  useDraftAutosave,
+  useCreateVersion,
+  useHidePage,
   usePage,
+  usePageVersions,
   usePublishPage,
-  useResolveDraftConflict,
-  useStartDraftFromVersion,
   useUpdatePagePath,
-  type EditorState,
+  useVersionAutosave,
   type PageDetail,
+  type PageStatus,
   type PageVersion,
 } from "@/features/page";
 import { useSite } from "@/features/site";
 import { ApiError } from "@/shared/api/client";
 import { FormError } from "@/shared/ui/FormError";
-
-const EMPTY: EditorState = {
-  title: "",
-  seo: { title: "", description: "" },
-  blocks: [],
-};
 
 export default function PageEditor({
   siteID,
@@ -55,7 +47,7 @@ export default function PageEditor({
   siteID: string;
   pageID: string;
 }) {
-  const { data, error, isPending, refetch } = usePage(siteID, pageID);
+  const { data, error, isPending } = usePage(siteID, pageID);
 
   if (isPending) {
     return (
@@ -76,29 +68,106 @@ export default function PageEditor({
     );
   }
 
+  return <PageEditorVersions detail={data} pageID={pageID} siteID={siteID} />;
+}
+
+function PageEditorVersions({
+  siteID,
+  pageID,
+  detail,
+}: {
+  siteID: string;
+  pageID: string;
+  detail: PageDetail;
+}) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { data, error, isPending, refetch } = usePageVersions(siteID, pageID);
+
+  const requested = searchParams.get("version");
+  const versions = data?.items ?? [];
+  const selected = versions.find((version) => version.id === requested) ?? versions[0];
+
+  useEffect(() => {
+    if (selected && requested !== selected.id) {
+      router.replace(`/sites/${siteID}/pages/${pageID}?version=${selected.id}`, {
+        scroll: false,
+      });
+    }
+  }, [selected, requested, router, siteID, pageID]);
+
+  if (isPending) {
+    return (
+      <p className="text-sm text-muted" role="status">
+        Loading versions…
+      </p>
+    );
+  }
+
+  if (error) {
+    return (
+      <Card className="mx-auto w-full max-w-3xl">
+        <Card.Header>
+          <Card.Title>Versions unavailable</Card.Title>
+          <Card.Description>Could not load the versions. Try again.</Card.Description>
+        </Card.Header>
+      </Card>
+    );
+  }
+
+  if (!selected) {
+    return (
+      <Card className="mx-auto w-full max-w-3xl">
+        <Card.Header>
+          <Card.Title>No versions yet</Card.Title>
+          <Card.Description>
+            This page has no content. Create a version to start editing.
+          </Card.Description>
+        </Card.Header>
+        <Card.Content>
+          <CreateVersionButton
+            pageID={pageID}
+            siteID={siteID}
+            onCreated={(version) => selectVersion(router, siteID, pageID, version.id)}
+          />
+        </Card.Content>
+      </Card>
+    );
+  }
+
   return (
-    <PageEditorForm
-      detail={data}
+    <VersionEditor
+      key={selected.id}
+      detail={detail}
       pageID={pageID}
       siteID={siteID}
-      onReload={async () => {
+      version={selected}
+      versions={versions}
+      onSelect={(version) => selectVersion(router, siteID, pageID, version.id)}
+      onRefreshVersion={async () => {
         const result = await refetch();
-        return result.data;
+        return result.data?.items.find((item) => item.id === selected.id);
       }}
     />
   );
 }
 
-function PageEditorForm({
+function VersionEditor({
   siteID,
   pageID,
   detail,
-  onReload,
+  version,
+  versions,
+  onSelect,
+  onRefreshVersion,
 }: {
   siteID: string;
   pageID: string;
   detail: PageDetail;
-  onReload: () => Promise<PageDetail | undefined>;
+  version: PageVersion;
+  versions: PageVersion[];
+  onSelect: (version: PageVersion) => void;
+  onRefreshVersion: () => Promise<PageVersion | undefined>;
 }) {
   const router = useRouter();
   const { data: session } = useSession();
@@ -108,21 +177,17 @@ function PageEditorForm({
   const canWrite = session?.permissions.includes(PERMISSION_CONTENT_WRITE) ?? false;
   const canPublish = session?.permissions.includes(PERMISSION_CONTENT_PUBLISH) ?? false;
 
-  const initial = initialEditor(detail);
-  const initialVersion = detail.draft?.version ?? 0;
-  const autosave = useDraftAutosave({
+  const autosave = useVersionAutosave({
     siteID,
     pageID,
-    initial,
-    initialVersion,
+    version,
     enabled: canWrite,
   });
 
   const publish = usePublishPage(siteID, pageID);
+  const hide = useHidePage(siteID, pageID);
   const preview = useCreatePreview(siteID, pageID);
-  const resolve = useResolveDraftConflict(siteID, pageID);
-  const start = useStartDraftFromVersion(siteID, pageID);
-  const discard = useDeleteDraft(siteID, pageID);
+  const fork = useCreateVersion(siteID, pageID);
   const rename = useUpdatePagePath(siteID, pageID);
 
   const [path, setPathState] = useState<string | null>(null);
@@ -133,7 +198,12 @@ function PageEditorForm({
 
   const currentPath = path ?? detail.page.path;
   const busy = autosave.isSaving || autosave.isDirty;
-  const publicURL = site ? `https://${site.host}${detail.page.path}` : null;
+  const publicURL =
+    detail.page.status === "published" && site
+      ? `https://${site.host}${detail.page.path}`
+      : null;
+  const isPointer = detail.page.published_version_id === version.id;
+  const isLive = detail.page.status === "published" && isPointer;
 
   function handleSave() {
     autosave.saveNow();
@@ -141,9 +211,28 @@ function PageEditorForm({
 
   function handlePublish() {
     setPublishError(null);
-    publish.mutate(undefined, {
+    publish.mutate(version.id, {
       onError: (cause) =>
         setPublishError(pageErrorMessage(cause, "Could not publish. Try again.")),
+    });
+  }
+
+  function handleHide() {
+    setPublishError(null);
+    hide.mutate(undefined, {
+      onError: (cause) =>
+        setPublishError(pageErrorMessage(cause, "Could not hide the page.")),
+    });
+  }
+
+  function handleShow() {
+    setPublishError(null);
+    if (!detail.page.published_version_id) {
+      return;
+    }
+    publish.mutate(detail.page.published_version_id, {
+      onError: (cause) =>
+        setPublishError(pageErrorMessage(cause, "Could not show the page.")),
     });
   }
 
@@ -151,7 +240,7 @@ function PageEditorForm({
     setPreviewError(null);
     const tab = window.open("", "_blank");
 
-    preview.mutate(undefined, {
+    preview.mutate(version.id, {
       onSuccess: (link) => {
         const url = previewURL(link, site?.host, window.location.port);
         if (tab) {
@@ -170,65 +259,33 @@ function PageEditorForm({
     });
   }
 
-  async function reloadDraft() {
-    const refreshed = await onReload();
-    if (!refreshed) {
-      return;
+  async function reloadVersion() {
+    const fresh = await onRefreshVersion();
+    if (fresh) {
+      autosave.reload(fresh);
     }
-    autosave.reload(initialEditor(refreshed), refreshed.draft?.version ?? 0);
   }
 
-  function keepMine() {
+  function saveCopyAsVersion() {
+    if (autosave.editor.title.trim() === "") {
+      return;
+    }
     setActionError(null);
-    resolve.mutate(
+    fork.mutate(
       {
         title: autosave.editor.title,
         seo: autosave.editor.seo,
         blocks: autosave.editor.blocks,
-        message: "Saved from conflict",
+        name: autosave.editor.name || "Saved from conflict",
       },
       {
-        onSuccess: (resolution) => autosave.replaceWithDraft(resolution.draft),
+        onSuccess: (created) => onSelect(created),
         onError: (cause) =>
           setActionError(
-            pageErrorMessage(cause, "Could not save your version. Try again."),
+            pageErrorMessage(cause, "Could not save your copy. Try again."),
           ),
       },
     );
-  }
-
-  function startFromVersion(version: PageVersion) {
-    if (
-      autosave.isDirty &&
-      !window.confirm("Replace your current draft with this version?")
-    ) {
-      return;
-    }
-
-    setActionError(null);
-    start.mutate(
-      { version_id: version.id, draft_version: autosave.version },
-      {
-        onSuccess: (draft) => autosave.replaceWithDraft(draft),
-        onError: (cause) =>
-          setActionError(
-            pageErrorMessage(cause, "Could not start from this version."),
-          ),
-      },
-    );
-  }
-
-  function discardDraft() {
-    if (!window.confirm("Discard your draft? This cannot be undone.")) {
-      return;
-    }
-
-    setActionError(null);
-    discard.mutate(undefined, {
-      onSuccess: () => void reloadDraft(),
-      onError: (cause) =>
-        setActionError(pageErrorMessage(cause, "Could not discard the draft.")),
-    });
   }
 
   function handleRename(event: FormEvent<HTMLFormElement>) {
@@ -257,22 +314,27 @@ function PageEditorForm({
             <h1 className="truncate text-2xl font-semibold tracking-tight">
               {autosave.editor.title || detail.page.title || "Untitled page"}
             </h1>
-            <span
-              className={
-                detail.page.published
-                  ? "rounded-full bg-success-soft px-2 py-0.5 text-xs font-medium text-success-soft-foreground"
-                  : "rounded-full bg-default px-2 py-0.5 text-xs font-medium text-muted"
-              }
-            >
-              {detail.page.published ? "Published" : "Draft"}
-            </span>
+            <PageStatusBadge status={detail.page.status} />
             <span className="text-xs text-muted">{autosaveStatus(autosave.status)}</span>
           </div>
-          <p className="text-sm text-muted">{detail.page.path}</p>
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+            <span>
+              Editing{" "}
+              <span className="text-foreground">
+                {autosave.editor.name || "Untitled version"}
+              </span>
+            </span>
+            {isLive ? (
+              <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-soft-foreground">
+                Live version
+              </span>
+            ) : null}
+            <span>· {detail.page.path}</span>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {publicURL && detail.page.published ? (
+          {publicURL ? (
             <Link
               className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
               href={publicURL}
@@ -283,31 +345,31 @@ function PageEditorForm({
               Open page
             </Link>
           ) : null}
-          {canWrite && detail.draft ? (
-            <Button
-              isDisabled={preview.isPending || busy}
-              variant="secondary"
-              onPress={handlePreview}
-            >
-              <Eye aria-hidden className="size-4" />
-              {preview.isPending ? "Preparing…" : "Preview"}
-            </Button>
-          ) : null}
+          <Button
+            isDisabled={preview.isPending || busy}
+            variant="secondary"
+            onPress={handlePreview}
+          >
+            <Eye aria-hidden className="size-4" />
+            {preview.isPending ? "Preparing…" : "Preview"}
+          </Button>
           {canWrite ? (
             <CreateVersionButton
-              isDisabled={busy || !detail.draft}
+              fromVersion={version}
+              isDisabled={busy}
               pageID={pageID}
               siteID={siteID}
+              onCreated={onSelect}
             />
           ) : null}
-          {canPublish ? (
+          {canPublish && !isLive && !(detail.page.status === "hidden" && isPointer) ? (
             <Button
-              isDisabled={publish.isPending || busy || !detail.draft}
+              isDisabled={publish.isPending || busy}
               variant="secondary"
               onPress={handlePublish}
             >
               <Upload aria-hidden className="size-4" />
-              {publish.isPending ? "Publishing…" : "Publish"}
+              {publish.isPending ? "Publishing…" : "Roll out this version"}
             </Button>
           ) : null}
           {canWrite ? (
@@ -327,21 +389,36 @@ function PageEditorForm({
         </div>
       </div>
 
+      {isLive ? (
+        <Card className="border border-warning/40 bg-warning/5">
+          <Card.Header>
+            <Card.Title>This version is live</Card.Title>
+            <Card.Description>
+              Saving changes updates the public page immediately. Fork it first if
+              you want to prepare changes without touching the live site.
+            </Card.Description>
+          </Card.Header>
+        </Card>
+      ) : null}
+
       {autosave.conflict ? (
         <Card className="border border-warning/40 bg-warning/5">
           <Card.Header>
-            <Card.Title>Draft changed in another tab</Card.Title>
+            <Card.Title>Version changed in another tab</Card.Title>
             <Card.Description>
-              Your local changes are still here. Reload the other draft, or keep
-              your text as a version and continue in your draft.
+              Your local changes are still here. Reload the server version, or keep
+              your text as a separate version and continue there.
             </Card.Description>
           </Card.Header>
           <Card.Content className="flex flex-wrap gap-2">
-            <Button variant="secondary" onPress={() => void reloadDraft()}>
+            <Button variant="secondary" onPress={() => void reloadVersion()}>
               Reload
             </Button>
-            <Button isDisabled={resolve.isPending} onPress={keepMine}>
-              {resolve.isPending ? "Saving…" : "Save my version and continue"}
+            <Button
+              isDisabled={fork.isPending || autosave.editor.title.trim() === ""}
+              onPress={saveCopyAsVersion}
+            >
+              {fork.isPending ? "Saving…" : "Save my copy as a new version"}
             </Button>
           </Card.Content>
         </Card>
@@ -370,153 +447,185 @@ function PageEditorForm({
           </Tabs.List>
         </Tabs.ListContainer>
 
-        <Tabs.Panel className="flex flex-col gap-6 pt-4" id="general">
-          <Card>
-            <Card.Header>
-              <Card.Title>Page</Card.Title>
-              <Card.Description>
-                Your draft is personal. Saves and autosave never touch another
-                user&apos;s draft.
-              </Card.Description>
-            </Card.Header>
-            <Card.Content className="flex flex-col gap-4">
-              <TextField
-                isDisabled={!canWrite}
-                isRequired
-                value={autosave.editor.title}
-                variant="secondary"
-                onChange={(title) => autosave.setEditor({ ...autosave.editor, title })}
-              >
-                <Label>Title</Label>
-                <Input placeholder="About us" />
-              </TextField>
+        <Tabs.Panel className="pt-4" id="general">
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="flex min-w-0 flex-col gap-6">
+              <Card>
+                <Card.Header>
+                  <Card.Title>Version</Card.Title>
+                  <Card.Description>
+                    The title and content belong to this version. The path belongs
+                    to the page.
+                  </Card.Description>
+                </Card.Header>
+                <Card.Content className="flex flex-col gap-4">
+                  <TextField
+                    isDisabled={!canWrite}
+                    isRequired
+                    value={autosave.editor.name}
+                    variant="secondary"
+                    onChange={(name) => autosave.setEditor({ ...autosave.editor, name })}
+                  >
+                    <Label>Version name</Label>
+                    <Input placeholder="Before the redesign" />
+                  </TextField>
 
-              <form className="flex flex-col gap-2" onSubmit={handleRename}>
-                <TextField
-                  isDisabled={!canWrite}
-                  isRequired
-                  value={currentPath}
-                  variant="secondary"
-                  onChange={setPathState}
-                >
-                  <Label>Path</Label>
-                  <Input placeholder="/about" />
-                </TextField>
-                {canWrite && currentPath !== detail.page.path ? (
-                  <div className="flex items-center gap-2">
-                    <Button
-                      isDisabled={rename.isPending || currentPath.trim() === ""}
-                      size="sm"
-                      type="submit"
+                  <TextField
+                    isDisabled={!canWrite}
+                    isRequired
+                    value={autosave.editor.title}
+                    variant="secondary"
+                    onChange={(title) => autosave.setEditor({ ...autosave.editor, title })}
+                  >
+                    <Label>Title</Label>
+                    <Input placeholder="About us" />
+                  </TextField>
+
+                  <form className="flex flex-col gap-2" onSubmit={handleRename}>
+                    <TextField
+                      isDisabled={!canWrite}
+                      isRequired
+                      value={currentPath}
                       variant="secondary"
+                      onChange={setPathState}
                     >
-                      {rename.isPending ? "Renaming…" : "Change path"}
-                    </Button>
+                      <Label>Path</Label>
+                      <Input placeholder="/about" />
+                    </TextField>
+                    {canWrite && currentPath !== detail.page.path ? (
+                      <div className="flex items-center gap-2">
+                        <Button
+                          isDisabled={rename.isPending || currentPath.trim() === ""}
+                          size="sm"
+                          type="submit"
+                          variant="secondary"
+                        >
+                          {rename.isPending ? "Renaming…" : "Change path"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          type="button"
+                          variant="ghost"
+                          onPress={() => {
+                            setPathState(detail.page.path);
+                            setPathError(null);
+                          }}
+                        >
+                          Reset
+                        </Button>
+                      </div>
+                    ) : null}
+                    <FormError>{pathError}</FormError>
+                  </form>
+                </Card.Content>
+              </Card>
+
+              <Card>
+                <Card.Header>
+                  <Card.Title>SEO</Card.Title>
+                  <Card.Description>
+                    The rolled-out version defines the head of the public page.
+                  </Card.Description>
+                </Card.Header>
+                <Card.Content className="flex flex-col gap-4">
+                  <TextField
+                    isDisabled={!canWrite}
+                    value={autosave.editor.seo.title}
+                    variant="secondary"
+                    onChange={(title) =>
+                      autosave.setEditor({
+                        ...autosave.editor,
+                        seo: { ...autosave.editor.seo, title },
+                      })
+                    }
+                  >
+                    <Label>Title override</Label>
+                    <Input placeholder="About us" />
+                  </TextField>
+                  <TextField
+                    isDisabled={!canWrite}
+                    value={autosave.editor.seo.description}
+                    variant="secondary"
+                    onChange={(description) =>
+                      autosave.setEditor({
+                        ...autosave.editor,
+                        seo: { ...autosave.editor.seo, description },
+                      })
+                    }
+                  >
+                    <Label>Meta description</Label>
+                    <TextArea rows={3} />
+                  </TextField>
+                </Card.Content>
+              </Card>
+            </div>
+
+            <div className="flex min-w-0 flex-col gap-6">
+              <Card>
+                <Card.Header>
+                  <Card.Title>Page status</Card.Title>
+                  <Card.Description>
+                    {pageStatusDescription(detail.page.status)}
+                  </Card.Description>
+                </Card.Header>
+                <Card.Content className="flex flex-col gap-3 text-sm text-muted">
+                  <p>
+                    Live version:{" "}
+                    <span className="text-foreground">
+                      {detail.published_version?.name ??
+                        detail.published_version?.title ??
+                        "none"}
+                    </span>
+                  </p>
+                  {!canWrite && !canPublish ? (
+                    <p>You can read this page but not change it.</p>
+                  ) : null}
+                  {canPublish && detail.page.status === "published" ? (
                     <Button
+                      isDisabled={hide.isPending}
                       size="sm"
-                      type="button"
-                      variant="ghost"
-                      onPress={() => {
-                        setPathState(detail.page.path);
-                        setPathError(null);
-                      }}
+                      variant="secondary"
+                      onPress={handleHide}
                     >
-                      Reset
+                      <EyeOff aria-hidden className="size-4" />
+                      {hide.isPending ? "Hiding…" : "Hide page"}
                     </Button>
-                  </div>
-                ) : null}
-                <FormError>{pathError}</FormError>
-              </form>
-            </Card.Content>
-          </Card>
+                  ) : null}
+                  {canPublish &&
+                  detail.page.status === "hidden" &&
+                  detail.page.published_version_id ? (
+                    <Button
+                      isDisabled={publish.isPending}
+                      size="sm"
+                      variant="secondary"
+                      onPress={handleShow}
+                    >
+                      <Eye aria-hidden className="size-4" />
+                      {publish.isPending ? "Showing…" : "Show page"}
+                    </Button>
+                  ) : null}
+                </Card.Content>
+              </Card>
 
-          <Card>
-            <Card.Header>
-              <Card.Title>SEO</Card.Title>
-              <Card.Description>
-                The published version defines the head of the public page.
-              </Card.Description>
-            </Card.Header>
-            <Card.Content className="flex flex-col gap-4">
-              <TextField
-                isDisabled={!canWrite}
-                value={autosave.editor.seo.title}
-                variant="secondary"
-                onChange={(title) =>
-                  autosave.setEditor({
-                    ...autosave.editor,
-                    seo: { ...autosave.editor.seo, title },
-                  })
-                }
-              >
-                <Label>Title override</Label>
-                <Input placeholder="About us" />
-              </TextField>
-              <TextField
-                isDisabled={!canWrite}
-                value={autosave.editor.seo.description}
-                variant="secondary"
-                onChange={(description) =>
-                  autosave.setEditor({
-                    ...autosave.editor,
-                    seo: { ...autosave.editor.seo, description },
-                  })
-                }
-              >
-                <Label>Meta description</Label>
-                <TextArea rows={3} />
-              </TextField>
-            </Card.Content>
-          </Card>
-
-          <Card>
-            <Card.Header>
-              <Card.Title>Draft</Card.Title>
-              <Card.Description>
-                Autosave keeps your working copy current. Versions are created
-                only explicitly or by publishing.
-              </Card.Description>
-            </Card.Header>
-            <Card.Content className="flex flex-col gap-3 text-sm text-muted">
-              <p>
-                {detail.page.published
-                  ? "This page is public through its published version."
-                  : "This page has never been published."}
-              </p>
-              {!canWrite && !canPublish ? (
-                <p>You can read this page but not change it.</p>
-              ) : null}
               {canWrite ? (
-                <Button
-                  isDisabled={discard.isPending}
-                  size="sm"
-                  variant="ghost"
-                  onPress={discardDraft}
-                >
-                  Discard my draft
-                </Button>
+                <Card className="border border-danger/40 bg-danger/5">
+                  <Card.Header>
+                    <Card.Title className="text-danger">Danger zone</Card.Title>
+                    <Card.Description>
+                      Deleting the page removes every version and the public URL.
+                    </Card.Description>
+                  </Card.Header>
+                  <Card.Content>
+                    <DeletePageButton
+                      page={detail.page}
+                      siteID={siteID}
+                      onDeleted={() => router.push(`/sites/${siteID}/pages`)}
+                    />
+                  </Card.Content>
+                </Card>
               ) : null}
-            </Card.Content>
-          </Card>
-
-          {canWrite ? (
-            <Card className="border border-danger/40 bg-danger/5">
-              <Card.Header>
-                <Card.Title className="text-danger">Danger zone</Card.Title>
-                <Card.Description>
-                  Deleting the page removes its drafts, versions and the public
-                  URL.
-                </Card.Description>
-              </Card.Header>
-              <Card.Content>
-                <DeletePageButton
-                  page={detail.page}
-                  siteID={siteID}
-                  onDeleted={() => router.push(`/sites/${siteID}/pages`)}
-                />
-              </Card.Content>
-            </Card>
-          ) : null}
+            </div>
+          </div>
         </Tabs.Panel>
 
         <Tabs.Panel className="flex flex-col gap-6 pt-4" id="content">
@@ -524,15 +633,15 @@ function PageEditorForm({
             <Card.Header>
               <Card.Title>Blocks</Card.Title>
               <Card.Description>
-                The draft is this ordered list. Forms are generated from each
-                component&apos;s schema.
+                This version is an ordered list of blocks. Forms are generated
+                from each component&apos;s schema.
               </Card.Description>
             </Card.Header>
             <Card.Content>
               <BlockList
                 blocks={autosave.editor.blocks}
                 components={componentsData?.items ?? []}
-                formKey={autosave.version}
+                formKey={autosave.revision}
                 isDisabled={!canWrite}
                 onChange={(blocks) => autosave.setEditor({ ...autosave.editor, blocks })}
               />
@@ -542,28 +651,68 @@ function PageEditorForm({
 
         <Tabs.Panel className="flex flex-col gap-6 pt-4" id="versions">
           <VersionList
+            activeVersionID={version.id}
             canPublish={canPublish}
             canWrite={canWrite}
             pageID={pageID}
+            pageStatus={detail.page.status}
             publicHost={site?.host}
             publishedVersionID={detail.page.published_version_id}
             siteID={siteID}
-            onStart={startFromVersion}
+            onSelect={onSelect}
           />
+          <p className="text-xs text-muted">
+            {versions.length} version{versions.length === 1 ? "" : "s"} in total.
+          </p>
         </Tabs.Panel>
       </Tabs>
     </div>
   );
 }
 
-function initialEditor(detail: PageDetail): EditorState {
-  if (detail.draft) {
-    return editorStateFromDraft(detail.draft);
+function PageStatusBadge({ status }: { status: PageStatus }) {
+  switch (status) {
+    case "published":
+      return (
+        <span className="rounded-full bg-success-soft px-2 py-0.5 text-xs font-medium text-success-soft-foreground">
+          Published
+        </span>
+      );
+    case "hidden":
+      return (
+        <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-soft-foreground">
+          Hidden
+        </span>
+      );
+    default:
+      return (
+        <span className="rounded-full bg-default px-2 py-0.5 text-xs font-medium text-muted">
+          Draft
+        </span>
+      );
   }
-  if (detail.published_version) {
-    return editorStateFromVersion(detail.published_version);
+}
+
+function pageStatusDescription(status: PageStatus): string {
+  switch (status) {
+    case "published":
+      return "The page is live and rolls out one version at its public path.";
+    case "hidden":
+      return "The page answers 404 publicly. The last live version is kept, so showing it again is instant.";
+    default:
+      return "The page has never been published. Nothing is public yet.";
   }
-  return EMPTY;
+}
+
+function selectVersion(
+  router: ReturnType<typeof useRouter>,
+  siteID: string,
+  pageID: string,
+  versionID: string,
+) {
+  router.replace(`/sites/${siteID}/pages/${pageID}?version=${versionID}`, {
+    scroll: false,
+  });
 }
 
 function autosaveStatus(status: string): string {

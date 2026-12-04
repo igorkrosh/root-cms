@@ -18,7 +18,7 @@ import { FormError } from "@/shared/ui/FormError";
 import { useCreatePage } from "../hooks";
 import type { PageDetail } from "../model";
 
-/** Creates a page with its first draft and opens it. */
+/** Creates a draft page with its first version and opens it. */
 export function CreatePageButton({
   siteID,
   onCreated,

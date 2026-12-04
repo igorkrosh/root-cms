@@ -1,34 +1,46 @@
 "use client";
 
 import { Button, Card, Modal, useOverlayState } from "@heroui/react";
-import { Eye, GitBranch, History, Trash2, Upload } from "lucide-react";
+import { Eye, GitBranch, History, Pencil, Trash2, Upload } from "lucide-react";
 import { useState } from "react";
 
 import { FormError } from "@/shared/ui/FormError";
 
-import { useCreatePreview, useDeleteVersion, usePageVersions, usePublishPage } from "../hooks";
-import { pageErrorMessage, previewURL, type PageVersion } from "../model";
+import {
+  useCreatePreview,
+  useCreateVersion,
+  useDeleteVersion,
+  usePageVersions,
+  usePublishPage,
+} from "../hooks";
+import { pageErrorMessage, previewURL, type PageStatus, type PageVersion } from "../model";
+import { CreateVersionButton } from "./CreateVersionButton";
 
-/** Versions of a page: preview, publish, start a draft from one, delete. */
+/** Versions of a page: edit, fork, preview, publish and delete. */
 export function VersionList({
   siteID,
   pageID,
+  pageStatus,
   publishedVersionID,
+  activeVersionID,
   canWrite,
   canPublish,
   publicHost,
-  onStart,
+  onSelect,
 }: {
   siteID: string;
   pageID: string;
+  pageStatus: PageStatus;
   publishedVersionID?: string | null;
+  activeVersionID: string;
   canWrite: boolean;
   canPublish: boolean;
   publicHost?: string;
-  onStart: (version: PageVersion) => void;
+  onSelect: (version: PageVersion) => void;
 }) {
   const { data, error, isPending } = usePageVersions(siteID, pageID);
   const publish = usePublishPage(siteID, pageID);
+  const fork = useCreateVersion(siteID, pageID);
   const [actionError, setActionError] = useState<string | null>(null);
 
   function publishVersion(versionID: string) {
@@ -39,6 +51,21 @@ export function VersionList({
     });
   }
 
+  function forkVersion(version: PageVersion) {
+    setActionError(null);
+    fork.mutate(
+      {
+        from_version_id: version.id,
+        name: `Fork of ${version.name || version.title}`,
+      },
+      {
+        onSuccess: onSelect,
+        onError: (cause) =>
+          setActionError(pageErrorMessage(cause, "Could not fork this version.")),
+      },
+    );
+  }
+
   return (
     <Card>
       <Card.Header>
@@ -47,12 +74,18 @@ export function VersionList({
           Versions
         </Card.Title>
         <Card.Description>
-          Immutable snapshots and published anchors. Drafts stay separate and
-          are never listed here until you create a version.
+          Every version is editable and shared with the site team. The page
+          rolls out one of them; forking copies content into a new version.
         </Card.Description>
       </Card.Header>
 
       <Card.Content className="flex flex-col gap-3">
+        {canWrite ? (
+          <div>
+            <CreateVersionButton pageID={pageID} siteID={siteID} onCreated={onSelect} />
+          </div>
+        ) : null}
+
         {isPending ? (
           <p className="text-sm text-muted" role="status">
             Loading…
@@ -64,32 +97,38 @@ export function VersionList({
 
         <ul className="flex flex-col divide-y divide-border">
           {data?.items.map((version) => {
-            const published = version.id === publishedVersionID;
+            const live = version.id === publishedVersionID;
+            const active = version.id === activeVersionID;
 
             return (
               <li key={version.id} className="flex flex-col gap-2 py-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-medium text-foreground">
-                    {version.title}
+                    {version.name || "Untitled version"}
                   </span>
-                  {published ? (
-                    <span className="rounded-full bg-success-soft px-2 py-0.5 text-xs font-medium text-success-soft-foreground">
-                      Published
+                  {active ? (
+                    <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-soft-foreground">
+                      Editing
                     </span>
-                  ) : version.published_at ? (
-                    <span className="rounded-full bg-default px-2 py-0.5 text-xs font-medium text-muted">
-                      Was published
+                  ) : null}
+                  {live ? (
+                    <span className="rounded-full bg-success-soft px-2 py-0.5 text-xs font-medium text-success-soft-foreground">
+                      {pageStatus === "hidden" ? "Last live" : "Live"}
                     </span>
                   ) : null}
                   <span className="text-xs text-muted">
-                    {version.actor_kind} · {formatDate(version.created_at)}
+                    {version.title} · {version.actor_kind} ·{" "}
+                    {formatDate(version.updated_at)}
                   </span>
                 </div>
-                {version.message ? (
-                  <p className="text-xs text-muted">{version.message}</p>
-                ) : null}
 
                 <div className="flex flex-wrap items-center gap-2">
+                  {active ? null : (
+                    <Button size="sm" variant="secondary" onPress={() => onSelect(version)}>
+                      <Pencil aria-hidden className="size-4" />
+                      Edit this version
+                    </Button>
+                  )}
                   <PreviewVersionButton
                     pageID={pageID}
                     publicHost={publicHost}
@@ -98,15 +137,16 @@ export function VersionList({
                   />
                   {canWrite ? (
                     <Button
+                      isDisabled={fork.isPending}
                       size="sm"
-                      variant="secondary"
-                      onPress={() => onStart(version)}
+                      variant="ghost"
+                      onPress={() => forkVersion(version)}
                     >
                       <GitBranch aria-hidden className="size-4" />
-                      Start from this version
+                      Fork
                     </Button>
                   ) : null}
-                  {canPublish && !published ? (
+                  {canPublish && !live ? (
                     <Button
                       isDisabled={publish.isPending}
                       size="sm"
@@ -114,10 +154,10 @@ export function VersionList({
                       onPress={() => publishVersion(version.id)}
                     >
                       <Upload aria-hidden className="size-4" />
-                      Publish this version
+                      Roll out
                     </Button>
                   ) : null}
-                  {canPublish && !published ? (
+                  {canPublish && !live ? (
                     <DeleteVersionButton
                       pageID={pageID}
                       siteID={siteID}
@@ -133,7 +173,7 @@ export function VersionList({
         <FormError>{actionError}</FormError>
         {data && data.items.length === 0 ? (
           <p className="text-sm text-muted">
-            No versions yet. Create one from the draft when you want a checkpoint.
+            No versions yet. Create one to start editing.
           </p>
         ) : null}
       </Card.Content>
@@ -206,19 +246,11 @@ function DeleteVersionButton({
 
   function handleDelete() {
     setError(null);
-    remove.mutate(
-      { versionID: version.id, confirm: true },
-      {
-        onSuccess: () => state.close(),
-        onError: (cause) =>
-          setError(
-            pageErrorMessage(
-              cause,
-              "Could not delete the version. Publish another version first.",
-            ),
-          ),
-      },
-    );
+    remove.mutate(version.id, {
+      onSuccess: () => state.close(),
+      onError: (cause) =>
+        setError(pageErrorMessage(cause, "Could not delete the version.")),
+    });
   }
 
   return (
@@ -241,9 +273,8 @@ function DeleteVersionButton({
             <Modal.Header>
               <Modal.Heading>Delete this version?</Modal.Heading>
               <p className="mt-1.5 text-sm text-muted">
-                {version.published_at
-                  ? "This version has been published before. Deleting it removes that anchor and any preview links to it."
-                  : "The snapshot is removed; the draft and other versions stay."}
+                The version and its content are removed permanently. Preview
+                links to it stop working. The page stays on the live version.
               </p>
             </Modal.Header>
             <Modal.Body>
