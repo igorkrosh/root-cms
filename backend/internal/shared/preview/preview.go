@@ -1,4 +1,4 @@
-// Package preview signs short-lived links to unpublished page drafts and versions.
+// Package preview signs short-lived links to unpublished page versions.
 package preview
 
 import (
@@ -18,12 +18,10 @@ var ErrInvalidToken = errors.New("invalid preview token")
 
 const tokenVersion = "v1"
 
-// Claims are the parts of a preview link that the renderer needs. Exactly one
-// of DraftID and VersionID is set.
+// Claims are the parts of a preview link that the renderer needs.
 type Claims struct {
 	SiteID    uuid.UUID
 	PageID    uuid.UUID
-	DraftID   uuid.UUID
 	VersionID uuid.UUID
 	ExpiresAt time.Time
 }
@@ -31,7 +29,6 @@ type Claims struct {
 type wireClaims struct {
 	SiteID    string `json:"sid"`
 	PageID    string `json:"pid"`
-	DraftID   string `json:"did"`
 	VersionID string `json:"vid"`
 	ExpiresAt int64  `json:"exp"`
 }
@@ -53,12 +50,11 @@ func NewSigner(secret string, ttl time.Duration) *Signer {
 }
 
 // Sign returns the token and the instant it expires.
-func (s *Signer) Sign(siteID, pageID, draftID, versionID uuid.UUID) (string, time.Time) {
+func (s *Signer) Sign(siteID, pageID, versionID uuid.UUID) (string, time.Time) {
 	expiresAt := s.now().Add(s.ttl).UTC()
 	payload, err := json.Marshal(wireClaims{
 		SiteID:    siteID.String(),
 		PageID:    pageID.String(),
-		DraftID:   draftID.String(),
 		VersionID: versionID.String(),
 		ExpiresAt: expiresAt.Unix(),
 	})
@@ -101,15 +97,8 @@ func (s *Signer) Verify(token string) (Claims, error) {
 	if err != nil {
 		return Claims{}, ErrInvalidToken
 	}
-	draftID, err := uuid.Parse(wire.DraftID)
-	if err != nil {
-		return Claims{}, ErrInvalidToken
-	}
 	versionID, err := uuid.Parse(wire.VersionID)
-	if err != nil {
-		return Claims{}, ErrInvalidToken
-	}
-	if draftID == uuid.Nil && versionID == uuid.Nil {
+	if err != nil || versionID == uuid.Nil {
 		return Claims{}, ErrInvalidToken
 	}
 
@@ -121,7 +110,6 @@ func (s *Signer) Verify(token string) (Claims, error) {
 	return Claims{
 		SiteID:    siteID,
 		PageID:    pageID,
-		DraftID:   draftID,
 		VersionID: versionID,
 		ExpiresAt: expiresAt,
 	}, nil

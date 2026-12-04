@@ -36,7 +36,7 @@ func (f fakePages) PublishedByPath(context.Context, uuid.UUID, string) (page.Pub
 	return f.published, f.err
 }
 
-func (f fakePages) PreviewContent(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID) (page.Content, error) {
+func (f fakePages) PreviewContent(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (page.Content, error) {
 	return f.content, f.contentErr
 }
 
@@ -184,12 +184,12 @@ func TestEscapesSiteName(t *testing.T) {
 	}
 }
 
-func TestPreviewRendersDraft(t *testing.T) {
+func TestPreviewRendersVersion(t *testing.T) {
 	siteID := uuid.New()
 	pageID := uuid.New()
-	draftID := uuid.New()
+	versionID := uuid.New()
 	signer := preview.NewSigner("0123456789abcdef0123456789abcdef", time.Minute)
-	token, _ := signer.Sign(siteID, pageID, draftID, uuid.Nil)
+	token, _ := signer.Sign(siteID, pageID, versionID)
 
 	h := Handler{
 		Sites:   fakeSites{site: site.Site{ID: siteID, Name: "Site A", Host: "site-a.localhost"}},
@@ -222,7 +222,7 @@ func TestPreviewRendersDraft(t *testing.T) {
 
 func TestPreviewRejectsWrongSite(t *testing.T) {
 	signer := preview.NewSigner("0123456789abcdef0123456789abcdef", time.Minute)
-	token, _ := signer.Sign(uuid.New(), uuid.New(), uuid.New(), uuid.Nil)
+	token, _ := signer.Sign(uuid.New(), uuid.New(), uuid.New())
 
 	h := Handler{
 		Sites:   fakeSites{site: site.Site{ID: uuid.New(), Name: "Site A", Host: "site-a.localhost"}},
@@ -243,7 +243,7 @@ func TestPreviewRejectsWrongSite(t *testing.T) {
 func TestPreviewRejectsExpiredAndTamperedTokens(t *testing.T) {
 	siteID := uuid.New()
 	expired := preview.NewSigner("0123456789abcdef0123456789abcdef", -time.Minute)
-	token, _ := expired.Sign(siteID, uuid.New(), uuid.New(), uuid.Nil)
+	token, _ := expired.Sign(siteID, uuid.New(), uuid.New())
 
 	h := Handler{
 		Sites:   fakeSites{site: site.Site{ID: siteID, Name: "Site A", Host: "site-a.localhost"}},

@@ -21,38 +21,27 @@ type Page struct {
 	ID                 uuid.UUID   `json:"id"`
 	SiteID             uuid.UUID   `json:"site_id"`
 	Path               string      `json:"path"`
+	Status             string      `json:"status"`
 	CreatedBy          pgtype.UUID `json:"created_by"`
 	PublishedVersionID pgtype.UUID `json:"published_version_id"`
 	CreatedAt          time.Time   `json:"created_at"`
 	UpdatedAt          time.Time   `json:"updated_at"`
 }
 
-type PageDraft struct {
-	ID            uuid.UUID   `json:"id"`
-	SiteID        uuid.UUID   `json:"site_id"`
-	PageID        uuid.UUID   `json:"page_id"`
-	AuthorID      uuid.UUID   `json:"author_id"`
-	BaseVersionID pgtype.UUID `json:"base_version_id"`
-	Title         string      `json:"title"`
-	Seo           []byte      `json:"seo"`
-	Blocks        []byte      `json:"blocks"`
-	DraftVersion  int64       `json:"draft_version"`
-	CreatedAt     time.Time   `json:"created_at"`
-	UpdatedAt     time.Time   `json:"updated_at"`
-}
-
 type PageVersion struct {
-	ID          uuid.UUID          `json:"id"`
-	SiteID      uuid.UUID          `json:"site_id"`
-	PageID      uuid.UUID          `json:"page_id"`
-	Title       string             `json:"title"`
-	Seo         []byte             `json:"seo"`
-	Blocks      []byte             `json:"blocks"`
-	AuthorID    pgtype.UUID        `json:"author_id"`
-	ActorKind   string             `json:"actor_kind"`
-	Message     string             `json:"message"`
-	PublishedAt pgtype.Timestamptz `json:"published_at"`
-	CreatedAt   time.Time          `json:"created_at"`
+	ID                  uuid.UUID   `json:"id"`
+	SiteID              uuid.UUID   `json:"site_id"`
+	PageID              uuid.UUID   `json:"page_id"`
+	Title               string      `json:"title"`
+	Seo                 []byte      `json:"seo"`
+	Blocks              []byte      `json:"blocks"`
+	AuthorID            pgtype.UUID `json:"author_id"`
+	ActorKind           string      `json:"actor_kind"`
+	Name                string      `json:"name"`
+	ForkedFromVersionID pgtype.UUID `json:"forked_from_version_id"`
+	Revision            int64       `json:"revision"`
+	CreatedAt           time.Time   `json:"created_at"`
+	UpdatedAt           time.Time   `json:"updated_at"`
 }
 
 type Permission struct {

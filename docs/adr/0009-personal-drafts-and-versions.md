@@ -1,6 +1,6 @@
 # 0009 — Personal drafts and explicit versions
 
-- Status: accepted
+- Status: superseded by 0010
 - Date: 2026-12-03
 - Supersedes: 0007 (the revision-per-save model)
 

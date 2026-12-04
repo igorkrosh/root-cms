@@ -6,9 +6,7 @@ package oapi
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"time"
 
@@ -17,6 +15,27 @@ import (
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
+
+// Defines values for PageStatus.
+const (
+	Draft     PageStatus = "draft"
+	Hidden    PageStatus = "hidden"
+	Published PageStatus = "published"
+)
+
+// Valid indicates whether the value is a known member of the PageStatus enum.
+func (e PageStatus) Valid() bool {
+	switch e {
+	case Draft:
+		return true
+	case Hidden:
+		return true
+	case Published:
+		return true
+	default:
+		return false
+	}
+}
 
 // Defines values for PageVersionActorKind.
 const (
@@ -87,8 +106,8 @@ type CreatePageRequest struct {
 
 // CreatePreviewRequest defines model for CreatePreviewRequest.
 type CreatePreviewRequest struct {
-	// VersionId The version to preview; omitted previews the caller's draft.
-	VersionId *openapi_types.UUID `json:"version_id,omitempty"`
+	// VersionId The version to preview.
+	VersionId openapi_types.UUID `json:"version_id"`
 }
 
 // CreateSiteRequest defines model for CreateSiteRequest.
@@ -100,7 +119,13 @@ type CreateSiteRequest struct {
 
 // CreateVersionRequest defines model for CreateVersionRequest.
 type CreateVersionRequest struct {
-	Message *string `json:"message,omitempty"`
+	Blocks *[]Block `json:"blocks,omitempty"`
+
+	// FromVersionId Copy this version into a new one. When set, title, seo and blocks are ignored.
+	FromVersionId *openapi_types.UUID `json:"from_version_id,omitempty"`
+	Name          *string             `json:"name,omitempty"`
+	Seo           *PageSEO            `json:"seo,omitempty"`
+	Title         *string             `json:"title,omitempty"`
 }
 
 // Domain defines model for Domain.
@@ -112,13 +137,6 @@ type Domain struct {
 type DomainList struct {
 	Items []Domain `json:"items"`
 	Total int      `json:"total"`
-}
-
-// DraftResolution defines model for DraftResolution.
-type DraftResolution struct {
-	Draft         PageDraft   `json:"draft"`
-	MyVersion     PageVersion `json:"my_version"`
-	ServerVersion PageVersion `json:"server_version"`
 }
 
 // Error defines model for Error.
@@ -144,36 +162,26 @@ type Page struct {
 	Id        openapi_types.UUID `json:"id"`
 
 	// Path Normalized absolute path, for example `/about`.
-	Path               string              `json:"path"`
-	Published          bool                `json:"published"`
+	Path string `json:"path"`
+
+	// PublishedVersionId The version the page rolls out; kept while hidden.
 	PublishedVersionId *openapi_types.UUID `json:"published_version_id"`
 
-	// Title The title of the caller's draft, then the published version, then the path when neither exists.
+	// Status `draft` is a page that has never been published, `published` rolls out a version at the public path, and `hidden` keeps the published version but answers 404 publicly.
+	Status PageStatus `json:"status"`
+
+	// Title The title of the published version, then the most recently updated version, then the path when neither exists.
 	Title     string    `json:"title"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// PageStatus `draft` is a page that has never been published, `published` rolls out a version at the public path, and `hidden` keeps the published version but answers 404 publicly.
+type PageStatus string
+
 // PageDetail defines model for PageDetail.
 type PageDetail struct {
-	Draft            *PageDraft   `json:"draft,omitempty"`
 	Page             Page         `json:"page"`
 	PublishedVersion *PageVersion `json:"published_version,omitempty"`
-}
-
-// PageDraft defines model for PageDraft.
-type PageDraft struct {
-	AuthorId      *openapi_types.UUID `json:"author_id"`
-	BaseVersionId *openapi_types.UUID `json:"base_version_id"`
-	Blocks        []Block             `json:"blocks"`
-	CreatedAt     time.Time           `json:"created_at"`
-	Id            openapi_types.UUID  `json:"id"`
-	PageId        openapi_types.UUID  `json:"page_id"`
-	Seo           PageSEO             `json:"seo"`
-	Title         string              `json:"title"`
-	UpdatedAt     time.Time           `json:"updated_at"`
-
-	// Version The optimistic-locking version of this draft.
-	Version int64 `json:"version"`
 }
 
 // PageList defines model for PageList.
@@ -197,14 +205,20 @@ type PageVersion struct {
 	AuthorId  *openapi_types.UUID  `json:"author_id"`
 	Blocks    []Block              `json:"blocks"`
 	CreatedAt time.Time            `json:"created_at"`
-	Id        openapi_types.UUID   `json:"id"`
-	Message   string               `json:"message"`
-	PageId    openapi_types.UUID   `json:"page_id"`
 
-	// PublishedAt Non-null once the version has been published.
-	PublishedAt *time.Time `json:"published_at"`
-	Seo         PageSEO    `json:"seo"`
-	Title       string     `json:"title"`
+	// ForkedFromVersionId The version this one was copied from, if any.
+	ForkedFromVersionId *openapi_types.UUID `json:"forked_from_version_id"`
+	Id                  openapi_types.UUID  `json:"id"`
+
+	// Name The name of the version; it identifies the version and can be edited.
+	Name   string             `json:"name"`
+	PageId openapi_types.UUID `json:"page_id"`
+
+	// Revision The optimistic-locking revision of this version.
+	Revision  int64     `json:"revision"`
+	Seo       PageSEO   `json:"seo"`
+	Title     string    `json:"title"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // PageVersionActorKind defines model for PageVersion.ActorKind.
@@ -229,26 +243,19 @@ type PreviewLink struct {
 
 // PublishPageRequest defines model for PublishPageRequest.
 type PublishPageRequest struct {
-	// VersionId A version to publish. Omitted publishes the caller's draft.
-	VersionId *openapi_types.UUID `json:"version_id,omitempty"`
+	// VersionId The version to roll out.
+	VersionId openapi_types.UUID `json:"version_id"`
 }
 
-// ResolveDraftConflictRequest defines model for ResolveDraftConflictRequest.
-type ResolveDraftConflictRequest struct {
-	Blocks  []Block  `json:"blocks"`
-	Message *string  `json:"message,omitempty"`
-	Seo     *PageSEO `json:"seo,omitempty"`
-	Title   string   `json:"title"`
-}
+// SaveVersionRequest defines model for SaveVersionRequest.
+type SaveVersionRequest struct {
+	Blocks []Block `json:"blocks"`
+	Name   *string `json:"name,omitempty"`
 
-// SaveDraftRequest defines model for SaveDraftRequest.
-type SaveDraftRequest struct {
-	Blocks []Block  `json:"blocks"`
-	Seo    *PageSEO `json:"seo,omitempty"`
-	Title  string   `json:"title"`
-
-	// Version The draft version the client read; 0 creates the first draft. A mismatch is `409 draft_conflict`.
-	Version int64 `json:"version"`
+	// Revision The revision the client read. A mismatch is `409 version_conflict`.
+	Revision int64    `json:"revision"`
+	Seo      *PageSEO `json:"seo,omitempty"`
+	Title    string   `json:"title"`
 }
 
 // Session defines model for Session.
@@ -269,13 +276,6 @@ type Site struct {
 type SiteList struct {
 	Items []Site `json:"items"`
 	Total int    `json:"total"`
-}
-
-// StartDraftFromVersionRequest defines model for StartDraftFromVersionRequest.
-type StartDraftFromVersionRequest struct {
-	// DraftVersion The draft version the client read; 0 creates a draft.
-	DraftVersion int64              `json:"draft_version"`
-	VersionId    openapi_types.UUID `json:"version_id"`
 }
 
 // UpdatePageRequest defines model for UpdatePageRequest.
@@ -330,11 +330,6 @@ type ListPageVersionsParams struct {
 	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
-// DeletePageVersionParams defines parameters for DeletePageVersion.
-type DeletePageVersionParams struct {
-	Confirm *bool `form:"confirm,omitempty" json:"confirm,omitempty"`
-}
-
 // LoginAdminJSONRequestBody defines body for LoginAdmin for application/json ContentType.
 type LoginAdminJSONRequestBody = LoginRequest
 
@@ -353,15 +348,6 @@ type CreatePageJSONRequestBody = CreatePageRequest
 // UpdatePageJSONRequestBody defines body for UpdatePage for application/json ContentType.
 type UpdatePageJSONRequestBody = UpdatePageRequest
 
-// SavePageDraftJSONRequestBody defines body for SavePageDraft for application/json ContentType.
-type SavePageDraftJSONRequestBody = SaveDraftRequest
-
-// StartDraftFromVersionJSONRequestBody defines body for StartDraftFromVersion for application/json ContentType.
-type StartDraftFromVersionJSONRequestBody = StartDraftFromVersionRequest
-
-// ResolveDraftConflictJSONRequestBody defines body for ResolveDraftConflict for application/json ContentType.
-type ResolveDraftConflictJSONRequestBody = ResolveDraftConflictRequest
-
 // CreatePagePreviewJSONRequestBody defines body for CreatePagePreview for application/json ContentType.
 type CreatePagePreviewJSONRequestBody = CreatePreviewRequest
 
@@ -370,6 +356,9 @@ type PublishPageJSONRequestBody = PublishPageRequest
 
 // CreatePageVersionJSONRequestBody defines body for CreatePageVersion for application/json ContentType.
 type CreatePageVersionJSONRequestBody = CreateVersionRequest
+
+// SavePageVersionJSONRequestBody defines body for SavePageVersion for application/json ContentType.
+type SavePageVersionJSONRequestBody = SaveVersionRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -412,48 +401,42 @@ type ServerInterface interface {
 	// ListPages Pages of a site
 	// (GET /api/v1/sites/{siteID}/pages)
 	ListPages(c *gin.Context, siteID openapi_types.UUID, params ListPagesParams)
-	// CreatePage Create a page and the creator's first draft
+	// CreatePage Create a page and its first version
 	// (POST /api/v1/sites/{siteID}/pages)
 	CreatePage(c *gin.Context, siteID openapi_types.UUID)
-	// DeletePage Delete a page, its drafts and versions
+	// DeletePage Delete a page and all its versions
 	// (DELETE /api/v1/sites/{siteID}/pages/{pageID})
 	DeletePage(c *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID)
-	// GetPage One page with the caller's draft
+	// GetPage One page with its published version
 	// (GET /api/v1/sites/{siteID}/pages/{pageID})
 	GetPage(c *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID)
 	// UpdatePage Change the path of a page
 	// (PATCH /api/v1/sites/{siteID}/pages/{pageID})
 	UpdatePage(c *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID)
-	// DeletePageDraft Discard the caller's personal draft
-	// (DELETE /api/v1/sites/{siteID}/pages/{pageID}/draft)
-	DeletePageDraft(c *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID)
-	// SavePageDraft Save the caller's personal draft
-	// (PUT /api/v1/sites/{siteID}/pages/{pageID}/draft)
-	SavePageDraft(c *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID)
-	// StartDraftFromVersion Replace the caller's draft with a version
-	// (POST /api/v1/sites/{siteID}/pages/{pageID}/draft/from-version)
-	StartDraftFromVersion(c *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID)
-	// ResolveDraftConflict Save local changes as a version and keep editing
-	// (POST /api/v1/sites/{siteID}/pages/{pageID}/draft/resolve)
-	ResolveDraftConflict(c *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID)
-	// CreatePagePreview Create a short-lived link to a draft or version
+	// HidePage Hide a page
+	// (POST /api/v1/sites/{siteID}/pages/{pageID}/hide)
+	HidePage(c *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID)
+	// CreatePagePreview Create a short-lived link to a version
 	// (POST /api/v1/sites/{siteID}/pages/{pageID}/preview)
 	CreatePagePreview(c *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID)
-	// PublishPage Publish a version or the caller's draft
+	// PublishPage Roll out a version
 	// (POST /api/v1/sites/{siteID}/pages/{pageID}/publish)
 	PublishPage(c *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID)
-	// UnpublishPage Hide a page by clearing the published pointer
-	// (POST /api/v1/sites/{siteID}/pages/{pageID}/unpublish)
-	UnpublishPage(c *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID)
-	// ListPageVersions Versions of a page, newest first
+	// ListPageVersions Versions of a page, most recently updated first
 	// (GET /api/v1/sites/{siteID}/pages/{pageID}/versions)
 	ListPageVersions(c *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID, params ListPageVersionsParams)
-	// CreatePageVersion Snapshot the caller's draft as a version
+	// CreatePageVersion Create or fork a version
 	// (POST /api/v1/sites/{siteID}/pages/{pageID}/versions)
 	CreatePageVersion(c *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID)
 	// DeletePageVersion Delete a version
 	// (DELETE /api/v1/sites/{siteID}/pages/{pageID}/versions/{versionID})
-	DeletePageVersion(c *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID, versionID openapi_types.UUID, params DeletePageVersionParams)
+	DeletePageVersion(c *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID, versionID openapi_types.UUID)
+	// GetPageVersion One version
+	// (GET /api/v1/sites/{siteID}/pages/{pageID}/versions/{versionID})
+	GetPageVersion(c *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID, versionID openapi_types.UUID)
+	// SavePageVersion Save a version in place
+	// (PUT /api/v1/sites/{siteID}/pages/{pageID}/versions/{versionID})
+	SavePageVersion(c *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID, versionID openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -914,8 +897,8 @@ func (siw *ServerInterfaceWrapper) UpdatePage(c *gin.Context) {
 	siw.Handler.UpdatePage(c, siteID, pageID)
 }
 
-// DeletePageDraft operation middleware
-func (siw *ServerInterfaceWrapper) DeletePageDraft(c *gin.Context) {
+// HidePage operation middleware
+func (siw *ServerInterfaceWrapper) HidePage(c *gin.Context) {
 
 	var err error
 	_ = err
@@ -945,109 +928,7 @@ func (siw *ServerInterfaceWrapper) DeletePageDraft(c *gin.Context) {
 		}
 	}
 
-	siw.Handler.DeletePageDraft(c, siteID, pageID)
-}
-
-// SavePageDraft operation middleware
-func (siw *ServerInterfaceWrapper) SavePageDraft(c *gin.Context) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "siteID" -------------
-	var siteID openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "siteID", c.Param("siteID"), &siteID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter siteID: %w", err), http.StatusBadRequest)
-		return
-	}
-
-	// ------------- Path parameter "pageID" -------------
-	var pageID openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "pageID", c.Param("pageID"), &pageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter pageID: %w", err), http.StatusBadRequest)
-		return
-	}
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		middleware(c)
-		if c.IsAborted() {
-			return
-		}
-	}
-
-	siw.Handler.SavePageDraft(c, siteID, pageID)
-}
-
-// StartDraftFromVersion operation middleware
-func (siw *ServerInterfaceWrapper) StartDraftFromVersion(c *gin.Context) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "siteID" -------------
-	var siteID openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "siteID", c.Param("siteID"), &siteID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter siteID: %w", err), http.StatusBadRequest)
-		return
-	}
-
-	// ------------- Path parameter "pageID" -------------
-	var pageID openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "pageID", c.Param("pageID"), &pageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter pageID: %w", err), http.StatusBadRequest)
-		return
-	}
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		middleware(c)
-		if c.IsAborted() {
-			return
-		}
-	}
-
-	siw.Handler.StartDraftFromVersion(c, siteID, pageID)
-}
-
-// ResolveDraftConflict operation middleware
-func (siw *ServerInterfaceWrapper) ResolveDraftConflict(c *gin.Context) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "siteID" -------------
-	var siteID openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "siteID", c.Param("siteID"), &siteID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter siteID: %w", err), http.StatusBadRequest)
-		return
-	}
-
-	// ------------- Path parameter "pageID" -------------
-	var pageID openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "pageID", c.Param("pageID"), &pageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter pageID: %w", err), http.StatusBadRequest)
-		return
-	}
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		middleware(c)
-		if c.IsAborted() {
-			return
-		}
-	}
-
-	siw.Handler.ResolveDraftConflict(c, siteID, pageID)
+	siw.Handler.HidePage(c, siteID, pageID)
 }
 
 // CreatePagePreview operation middleware
@@ -1116,40 +997,6 @@ func (siw *ServerInterfaceWrapper) PublishPage(c *gin.Context) {
 	}
 
 	siw.Handler.PublishPage(c, siteID, pageID)
-}
-
-// UnpublishPage operation middleware
-func (siw *ServerInterfaceWrapper) UnpublishPage(c *gin.Context) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "siteID" -------------
-	var siteID openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "siteID", c.Param("siteID"), &siteID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter siteID: %w", err), http.StatusBadRequest)
-		return
-	}
-
-	// ------------- Path parameter "pageID" -------------
-	var pageID openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "pageID", c.Param("pageID"), &pageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter pageID: %w", err), http.StatusBadRequest)
-		return
-	}
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		middleware(c)
-		if c.IsAborted() {
-			return
-		}
-	}
-
-	siw.Handler.UnpublishPage(c, siteID, pageID)
 }
 
 // ListPageVersions operation middleware
@@ -1272,14 +1119,46 @@ func (siw *ServerInterfaceWrapper) DeletePageVersion(c *gin.Context) {
 		return
 	}
 
-	// Parameter object where we will unmarshal all parameters from the context
-	var params DeletePageVersionParams
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
 
-	// ------------- Optional query parameter "confirm" -------------
+	siw.Handler.DeletePageVersion(c, siteID, pageID, versionID)
+}
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "confirm", c.Request.URL.Query(), &params.Confirm, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+// GetPageVersion operation middleware
+func (siw *ServerInterfaceWrapper) GetPageVersion(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "siteID" -------------
+	var siteID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "siteID", c.Param("siteID"), &siteID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter confirm: %w", err), http.StatusBadRequest)
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter siteID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "pageID" -------------
+	var pageID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageID", c.Param("pageID"), &pageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter pageID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "versionID" -------------
+	var versionID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "versionID", c.Param("versionID"), &versionID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter versionID: %w", err), http.StatusBadRequest)
 		return
 	}
 
@@ -1290,7 +1169,50 @@ func (siw *ServerInterfaceWrapper) DeletePageVersion(c *gin.Context) {
 		}
 	}
 
-	siw.Handler.DeletePageVersion(c, siteID, pageID, versionID, params)
+	siw.Handler.GetPageVersion(c, siteID, pageID, versionID)
+}
+
+// SavePageVersion operation middleware
+func (siw *ServerInterfaceWrapper) SavePageVersion(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "siteID" -------------
+	var siteID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "siteID", c.Param("siteID"), &siteID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter siteID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "pageID" -------------
+	var pageID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageID", c.Param("pageID"), &pageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter pageID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "versionID" -------------
+	var versionID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "versionID", c.Param("versionID"), &versionID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter versionID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.SavePageVersion(c, siteID, pageID, versionID)
 }
 
 // GinServerOptions provides options for the Gin server.
@@ -1333,15 +1255,13 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.DELETE(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID", wrapper.DeletePage)
 	router.GET(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID", wrapper.GetPage)
 	router.PATCH(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID", wrapper.UpdatePage)
-	router.DELETE(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID/draft", wrapper.DeletePageDraft)
-	router.PUT(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID/draft", wrapper.SavePageDraft)
-	router.POST(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID/draft/from-version", wrapper.StartDraftFromVersion)
-	router.POST(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID/draft/resolve", wrapper.ResolveDraftConflict)
 	router.GET(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID/versions", wrapper.ListPageVersions)
 	router.POST(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID/versions", wrapper.CreatePageVersion)
 	router.DELETE(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID/versions/:versionID", wrapper.DeletePageVersion)
+	router.GET(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID/versions/:versionID", wrapper.GetPageVersion)
+	router.PUT(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID/versions/:versionID", wrapper.SavePageVersion)
 	router.POST(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID/publish", wrapper.PublishPage)
-	router.POST(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID/unpublish", wrapper.UnpublishPage)
+	router.POST(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID/hide", wrapper.HidePage)
 	router.POST(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID/preview", wrapper.CreatePagePreview)
 	router.GET(options.BaseURL+"/api/v1/components", wrapper.ListComponents)
 	router.POST(options.BaseURL+"/api/auth/login", wrapper.LoginAdmin)
@@ -2492,78 +2412,18 @@ func (response UpdatePage409JSONResponse) VisitUpdatePageResponse(w http.Respons
 	return err
 }
 
-type DeletePageDraftRequestObject struct {
+type HidePageRequestObject struct {
 	SiteID openapi_types.UUID `json:"siteID"`
 	PageID openapi_types.UUID `json:"pageID"`
 }
 
-type DeletePageDraftResponseObject interface {
-	VisitDeletePageDraftResponse(w http.ResponseWriter) error
+type HidePageResponseObject interface {
+	VisitHidePageResponse(w http.ResponseWriter) error
 }
 
-type DeletePageDraft204Response struct {
-}
+type HidePage200JSONResponse Page
 
-func (response DeletePageDraft204Response) VisitDeletePageDraftResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type DeletePageDraft401JSONResponse Error
-
-func (response DeletePageDraft401JSONResponse) VisitDeletePageDraftResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type DeletePageDraft403JSONResponse Error
-
-func (response DeletePageDraft403JSONResponse) VisitDeletePageDraftResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type DeletePageDraft404JSONResponse Error
-
-func (response DeletePageDraft404JSONResponse) VisitDeletePageDraftResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SavePageDraftRequestObject struct {
-	SiteID openapi_types.UUID `json:"siteID"`
-	PageID openapi_types.UUID `json:"pageID"`
-	Body   *SavePageDraftJSONRequestBody
-}
-
-type SavePageDraftResponseObject interface {
-	VisitSavePageDraftResponse(w http.ResponseWriter) error
-}
-
-type SavePageDraft200JSONResponse PageDraft
-
-func (response SavePageDraft200JSONResponse) VisitSavePageDraftResponse(w http.ResponseWriter) error {
+func (response HidePage200JSONResponse) VisitHidePageResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -2575,23 +2435,9 @@ func (response SavePageDraft200JSONResponse) VisitSavePageDraftResponse(w http.R
 	return err
 }
 
-type SavePageDraft400JSONResponse Error
+type HidePage401JSONResponse Error
 
-func (response SavePageDraft400JSONResponse) VisitSavePageDraftResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SavePageDraft401JSONResponse Error
-
-func (response SavePageDraft401JSONResponse) VisitSavePageDraftResponse(w http.ResponseWriter) error {
+func (response HidePage401JSONResponse) VisitHidePageResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -2603,117 +2449,9 @@ func (response SavePageDraft401JSONResponse) VisitSavePageDraftResponse(w http.R
 	return err
 }
 
-type SavePageDraft403JSONResponse Error
+type HidePage403JSONResponse Error
 
-func (response SavePageDraft403JSONResponse) VisitSavePageDraftResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SavePageDraft404JSONResponse Error
-
-func (response SavePageDraft404JSONResponse) VisitSavePageDraftResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SavePageDraft409JSONResponse Error
-
-func (response SavePageDraft409JSONResponse) VisitSavePageDraftResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SavePageDraft422JSONResponse Error
-
-func (response SavePageDraft422JSONResponse) VisitSavePageDraftResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(422)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type StartDraftFromVersionRequestObject struct {
-	SiteID openapi_types.UUID `json:"siteID"`
-	PageID openapi_types.UUID `json:"pageID"`
-	Body   *StartDraftFromVersionJSONRequestBody
-}
-
-type StartDraftFromVersionResponseObject interface {
-	VisitStartDraftFromVersionResponse(w http.ResponseWriter) error
-}
-
-type StartDraftFromVersion200JSONResponse PageDraft
-
-func (response StartDraftFromVersion200JSONResponse) VisitStartDraftFromVersionResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type StartDraftFromVersion400JSONResponse Error
-
-func (response StartDraftFromVersion400JSONResponse) VisitStartDraftFromVersionResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type StartDraftFromVersion401JSONResponse Error
-
-func (response StartDraftFromVersion401JSONResponse) VisitStartDraftFromVersionResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type StartDraftFromVersion403JSONResponse Error
-
-func (response StartDraftFromVersion403JSONResponse) VisitStartDraftFromVersionResponse(w http.ResponseWriter) error {
+func (response HidePage403JSONResponse) VisitHidePageResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -2725,103 +2463,9 @@ func (response StartDraftFromVersion403JSONResponse) VisitStartDraftFromVersionR
 	return err
 }
 
-type StartDraftFromVersion404JSONResponse Error
+type HidePage404JSONResponse Error
 
-func (response StartDraftFromVersion404JSONResponse) VisitStartDraftFromVersionResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type StartDraftFromVersion409JSONResponse Error
-
-func (response StartDraftFromVersion409JSONResponse) VisitStartDraftFromVersionResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ResolveDraftConflictRequestObject struct {
-	SiteID openapi_types.UUID `json:"siteID"`
-	PageID openapi_types.UUID `json:"pageID"`
-	Body   *ResolveDraftConflictJSONRequestBody
-}
-
-type ResolveDraftConflictResponseObject interface {
-	VisitResolveDraftConflictResponse(w http.ResponseWriter) error
-}
-
-type ResolveDraftConflict200JSONResponse DraftResolution
-
-func (response ResolveDraftConflict200JSONResponse) VisitResolveDraftConflictResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ResolveDraftConflict400JSONResponse Error
-
-func (response ResolveDraftConflict400JSONResponse) VisitResolveDraftConflictResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ResolveDraftConflict401JSONResponse Error
-
-func (response ResolveDraftConflict401JSONResponse) VisitResolveDraftConflictResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ResolveDraftConflict403JSONResponse Error
-
-func (response ResolveDraftConflict403JSONResponse) VisitResolveDraftConflictResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ResolveDraftConflict404JSONResponse Error
-
-func (response ResolveDraftConflict404JSONResponse) VisitResolveDraftConflictResponse(w http.ResponseWriter) error {
+func (response HidePage404JSONResponse) VisitHidePageResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -2829,34 +2473,6 @@ func (response ResolveDraftConflict404JSONResponse) VisitResolveDraftConflictRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ResolveDraftConflict409JSONResponse Error
-
-func (response ResolveDraftConflict409JSONResponse) VisitResolveDraftConflictResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ResolveDraftConflict422JSONResponse Error
-
-func (response ResolveDraftConflict422JSONResponse) VisitResolveDraftConflictResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2881,6 +2497,20 @@ func (response CreatePagePreview200JSONResponse) VisitCreatePagePreviewResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePagePreview400JSONResponse Error
+
+func (response CreatePagePreview400JSONResponse) VisitCreatePagePreviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2982,85 +2612,6 @@ func (response PublishPage403JSONResponse) VisitPublishPageResponse(w http.Respo
 type PublishPage404JSONResponse Error
 
 func (response PublishPage404JSONResponse) VisitPublishPageResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PublishPage409JSONResponse Error
-
-func (response PublishPage409JSONResponse) VisitPublishPageResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UnpublishPageRequestObject struct {
-	SiteID openapi_types.UUID `json:"siteID"`
-	PageID openapi_types.UUID `json:"pageID"`
-}
-
-type UnpublishPageResponseObject interface {
-	VisitUnpublishPageResponse(w http.ResponseWriter) error
-}
-
-type UnpublishPage200JSONResponse Page
-
-func (response UnpublishPage200JSONResponse) VisitUnpublishPageResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UnpublishPage401JSONResponse Error
-
-func (response UnpublishPage401JSONResponse) VisitUnpublishPageResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UnpublishPage403JSONResponse Error
-
-func (response UnpublishPage403JSONResponse) VisitUnpublishPageResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UnpublishPage404JSONResponse Error
-
-func (response UnpublishPage404JSONResponse) VisitUnpublishPageResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -3204,11 +2755,24 @@ func (response CreatePageVersion404JSONResponse) VisitCreatePageVersionResponse(
 	return err
 }
 
+type CreatePageVersion422JSONResponse Error
+
+func (response CreatePageVersion422JSONResponse) VisitCreatePageVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeletePageVersionRequestObject struct {
 	SiteID    openapi_types.UUID `json:"siteID"`
 	PageID    openapi_types.UUID `json:"pageID"`
 	VersionID openapi_types.UUID `json:"versionID"`
-	Params    DeletePageVersionParams
 }
 
 type DeletePageVersionResponseObject interface {
@@ -3279,6 +2843,167 @@ func (response DeletePageVersion409JSONResponse) VisitDeletePageVersionResponse(
 	return err
 }
 
+type GetPageVersionRequestObject struct {
+	SiteID    openapi_types.UUID `json:"siteID"`
+	PageID    openapi_types.UUID `json:"pageID"`
+	VersionID openapi_types.UUID `json:"versionID"`
+}
+
+type GetPageVersionResponseObject interface {
+	VisitGetPageVersionResponse(w http.ResponseWriter) error
+}
+
+type GetPageVersion200JSONResponse PageVersion
+
+func (response GetPageVersion200JSONResponse) VisitGetPageVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPageVersion401JSONResponse Error
+
+func (response GetPageVersion401JSONResponse) VisitGetPageVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPageVersion404JSONResponse Error
+
+func (response GetPageVersion404JSONResponse) VisitGetPageVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SavePageVersionRequestObject struct {
+	SiteID    openapi_types.UUID `json:"siteID"`
+	PageID    openapi_types.UUID `json:"pageID"`
+	VersionID openapi_types.UUID `json:"versionID"`
+	Body      *SavePageVersionJSONRequestBody
+}
+
+type SavePageVersionResponseObject interface {
+	VisitSavePageVersionResponse(w http.ResponseWriter) error
+}
+
+type SavePageVersion200JSONResponse PageVersion
+
+func (response SavePageVersion200JSONResponse) VisitSavePageVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SavePageVersion400JSONResponse Error
+
+func (response SavePageVersion400JSONResponse) VisitSavePageVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SavePageVersion401JSONResponse Error
+
+func (response SavePageVersion401JSONResponse) VisitSavePageVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SavePageVersion403JSONResponse Error
+
+func (response SavePageVersion403JSONResponse) VisitSavePageVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SavePageVersion404JSONResponse Error
+
+func (response SavePageVersion404JSONResponse) VisitSavePageVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SavePageVersion409JSONResponse Error
+
+func (response SavePageVersion409JSONResponse) VisitSavePageVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SavePageVersion422JSONResponse Error
+
+func (response SavePageVersion422JSONResponse) VisitSavePageVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// LoginAdmin Start an admin session
@@ -3320,48 +3045,42 @@ type StrictServerInterface interface {
 	// ListPages Pages of a site
 	// (GET /api/v1/sites/{siteID}/pages)
 	ListPages(ctx context.Context, request ListPagesRequestObject) (ListPagesResponseObject, error)
-	// CreatePage Create a page and the creator's first draft
+	// CreatePage Create a page and its first version
 	// (POST /api/v1/sites/{siteID}/pages)
 	CreatePage(ctx context.Context, request CreatePageRequestObject) (CreatePageResponseObject, error)
-	// DeletePage Delete a page, its drafts and versions
+	// DeletePage Delete a page and all its versions
 	// (DELETE /api/v1/sites/{siteID}/pages/{pageID})
 	DeletePage(ctx context.Context, request DeletePageRequestObject) (DeletePageResponseObject, error)
-	// GetPage One page with the caller's draft
+	// GetPage One page with its published version
 	// (GET /api/v1/sites/{siteID}/pages/{pageID})
 	GetPage(ctx context.Context, request GetPageRequestObject) (GetPageResponseObject, error)
 	// UpdatePage Change the path of a page
 	// (PATCH /api/v1/sites/{siteID}/pages/{pageID})
 	UpdatePage(ctx context.Context, request UpdatePageRequestObject) (UpdatePageResponseObject, error)
-	// DeletePageDraft Discard the caller's personal draft
-	// (DELETE /api/v1/sites/{siteID}/pages/{pageID}/draft)
-	DeletePageDraft(ctx context.Context, request DeletePageDraftRequestObject) (DeletePageDraftResponseObject, error)
-	// SavePageDraft Save the caller's personal draft
-	// (PUT /api/v1/sites/{siteID}/pages/{pageID}/draft)
-	SavePageDraft(ctx context.Context, request SavePageDraftRequestObject) (SavePageDraftResponseObject, error)
-	// StartDraftFromVersion Replace the caller's draft with a version
-	// (POST /api/v1/sites/{siteID}/pages/{pageID}/draft/from-version)
-	StartDraftFromVersion(ctx context.Context, request StartDraftFromVersionRequestObject) (StartDraftFromVersionResponseObject, error)
-	// ResolveDraftConflict Save local changes as a version and keep editing
-	// (POST /api/v1/sites/{siteID}/pages/{pageID}/draft/resolve)
-	ResolveDraftConflict(ctx context.Context, request ResolveDraftConflictRequestObject) (ResolveDraftConflictResponseObject, error)
-	// CreatePagePreview Create a short-lived link to a draft or version
+	// HidePage Hide a page
+	// (POST /api/v1/sites/{siteID}/pages/{pageID}/hide)
+	HidePage(ctx context.Context, request HidePageRequestObject) (HidePageResponseObject, error)
+	// CreatePagePreview Create a short-lived link to a version
 	// (POST /api/v1/sites/{siteID}/pages/{pageID}/preview)
 	CreatePagePreview(ctx context.Context, request CreatePagePreviewRequestObject) (CreatePagePreviewResponseObject, error)
-	// PublishPage Publish a version or the caller's draft
+	// PublishPage Roll out a version
 	// (POST /api/v1/sites/{siteID}/pages/{pageID}/publish)
 	PublishPage(ctx context.Context, request PublishPageRequestObject) (PublishPageResponseObject, error)
-	// UnpublishPage Hide a page by clearing the published pointer
-	// (POST /api/v1/sites/{siteID}/pages/{pageID}/unpublish)
-	UnpublishPage(ctx context.Context, request UnpublishPageRequestObject) (UnpublishPageResponseObject, error)
-	// ListPageVersions Versions of a page, newest first
+	// ListPageVersions Versions of a page, most recently updated first
 	// (GET /api/v1/sites/{siteID}/pages/{pageID}/versions)
 	ListPageVersions(ctx context.Context, request ListPageVersionsRequestObject) (ListPageVersionsResponseObject, error)
-	// CreatePageVersion Snapshot the caller's draft as a version
+	// CreatePageVersion Create or fork a version
 	// (POST /api/v1/sites/{siteID}/pages/{pageID}/versions)
 	CreatePageVersion(ctx context.Context, request CreatePageVersionRequestObject) (CreatePageVersionResponseObject, error)
 	// DeletePageVersion Delete a version
 	// (DELETE /api/v1/sites/{siteID}/pages/{pageID}/versions/{versionID})
 	DeletePageVersion(ctx context.Context, request DeletePageVersionRequestObject) (DeletePageVersionResponseObject, error)
+	// GetPageVersion One version
+	// (GET /api/v1/sites/{siteID}/pages/{pageID}/versions/{versionID})
+	GetPageVersion(ctx context.Context, request GetPageVersionRequestObject) (GetPageVersionResponseObject, error)
+	// SavePageVersion Save a version in place
+	// (PUT /api/v1/sites/{siteID}/pages/{pageID}/versions/{versionID})
+	SavePageVersion(ctx context.Context, request SavePageVersionRequestObject) (SavePageVersionResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -3970,161 +3689,26 @@ func (sh *strictHandler) UpdatePage(ctx *gin.Context, siteID openapi_types.UUID,
 	}
 }
 
-// DeletePageDraft operation middleware
-func (sh *strictHandler) DeletePageDraft(ctx *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID) {
-	var request DeletePageDraftRequestObject
+// HidePage operation middleware
+func (sh *strictHandler) HidePage(ctx *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID) {
+	var request HidePageRequestObject
 
 	request.SiteID = siteID
 	request.PageID = pageID
 
 	handler := func(ctx *gin.Context, request any) (any, error) {
-		return sh.ssi.DeletePageDraft(ctx, request.(DeletePageDraftRequestObject))
+		return sh.ssi.HidePage(ctx, request.(HidePageRequestObject))
 	}
 	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "DeletePageDraft")
+		handler = middleware(handler, "HidePage")
 	}
 
 	response, err := handler(ctx, request)
 
 	if err != nil {
 		sh.options.HandlerErrorFunc(ctx, err)
-	} else if validResponse, ok := response.(DeletePageDraftResponseObject); ok {
-		if err := validResponse.VisitDeletePageDraftResponse(ctx.Writer); err != nil {
-			sh.options.ResponseErrorHandlerFunc(ctx, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// SavePageDraft operation middleware
-func (sh *strictHandler) SavePageDraft(ctx *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID) {
-	var request SavePageDraftRequestObject
-
-	request.SiteID = siteID
-	request.PageID = pageID
-
-	var body SavePageDraftJSONRequestBody
-	var err error
-	// A request validator built on kin-openapi's openapi3filter with
-	// KeepValidatedValue leaves the value it validated on the body. Bind
-	// that value, matching member names exactly, so the handler receives
-	// what was validated instead of a second, case-insensitive decode.
-	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
-		err = ctx.ShouldBindJSON(&body)
-	} else if binding.Validator != nil {
-		// ShouldBindJSON runs the struct validator after decoding; keep that.
-		err = binding.Validator.ValidateStruct(&body)
-	}
-	if err != nil {
-		sh.options.RequestErrorHandlerFunc(ctx, err)
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx *gin.Context, request any) (any, error) {
-		return sh.ssi.SavePageDraft(ctx, request.(SavePageDraftRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "SavePageDraft")
-	}
-
-	response, err := handler(ctx, request)
-
-	if err != nil {
-		sh.options.HandlerErrorFunc(ctx, err)
-	} else if validResponse, ok := response.(SavePageDraftResponseObject); ok {
-		if err := validResponse.VisitSavePageDraftResponse(ctx.Writer); err != nil {
-			sh.options.ResponseErrorHandlerFunc(ctx, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// StartDraftFromVersion operation middleware
-func (sh *strictHandler) StartDraftFromVersion(ctx *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID) {
-	var request StartDraftFromVersionRequestObject
-
-	request.SiteID = siteID
-	request.PageID = pageID
-
-	var body StartDraftFromVersionJSONRequestBody
-	var err error
-	// A request validator built on kin-openapi's openapi3filter with
-	// KeepValidatedValue leaves the value it validated on the body. Bind
-	// that value, matching member names exactly, so the handler receives
-	// what was validated instead of a second, case-insensitive decode.
-	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
-		err = ctx.ShouldBindJSON(&body)
-	} else if binding.Validator != nil {
-		// ShouldBindJSON runs the struct validator after decoding; keep that.
-		err = binding.Validator.ValidateStruct(&body)
-	}
-	if err != nil {
-		sh.options.RequestErrorHandlerFunc(ctx, err)
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx *gin.Context, request any) (any, error) {
-		return sh.ssi.StartDraftFromVersion(ctx, request.(StartDraftFromVersionRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "StartDraftFromVersion")
-	}
-
-	response, err := handler(ctx, request)
-
-	if err != nil {
-		sh.options.HandlerErrorFunc(ctx, err)
-	} else if validResponse, ok := response.(StartDraftFromVersionResponseObject); ok {
-		if err := validResponse.VisitStartDraftFromVersionResponse(ctx.Writer); err != nil {
-			sh.options.ResponseErrorHandlerFunc(ctx, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// ResolveDraftConflict operation middleware
-func (sh *strictHandler) ResolveDraftConflict(ctx *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID) {
-	var request ResolveDraftConflictRequestObject
-
-	request.SiteID = siteID
-	request.PageID = pageID
-
-	var body ResolveDraftConflictJSONRequestBody
-	var err error
-	// A request validator built on kin-openapi's openapi3filter with
-	// KeepValidatedValue leaves the value it validated on the body. Bind
-	// that value, matching member names exactly, so the handler receives
-	// what was validated instead of a second, case-insensitive decode.
-	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
-		err = ctx.ShouldBindJSON(&body)
-	} else if binding.Validator != nil {
-		// ShouldBindJSON runs the struct validator after decoding; keep that.
-		err = binding.Validator.ValidateStruct(&body)
-	}
-	if err != nil {
-		sh.options.RequestErrorHandlerFunc(ctx, err)
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx *gin.Context, request any) (any, error) {
-		return sh.ssi.ResolveDraftConflict(ctx, request.(ResolveDraftConflictRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ResolveDraftConflict")
-	}
-
-	response, err := handler(ctx, request)
-
-	if err != nil {
-		sh.options.HandlerErrorFunc(ctx, err)
-	} else if validResponse, ok := response.(ResolveDraftConflictResponseObject); ok {
-		if err := validResponse.VisitResolveDraftConflictResponse(ctx.Writer); err != nil {
+	} else if validResponse, ok := response.(HidePageResponseObject); ok {
+		if err := validResponse.VisitHidePageResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {
@@ -4152,13 +3736,10 @@ func (sh *strictHandler) CreatePagePreview(ctx *gin.Context, siteID openapi_type
 		err = binding.Validator.ValidateStruct(&body)
 	}
 	if err != nil {
-		if !errors.Is(err, io.EOF) {
-			sh.options.RequestErrorHandlerFunc(ctx, err)
-			return
-		}
-	} else {
-		request.Body = &body
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
 	}
+	request.Body = &body
 
 	handler := func(ctx *gin.Context, request any) (any, error) {
 		return sh.ssi.CreatePagePreview(ctx, request.(CreatePagePreviewRequestObject))
@@ -4200,13 +3781,10 @@ func (sh *strictHandler) PublishPage(ctx *gin.Context, siteID openapi_types.UUID
 		err = binding.Validator.ValidateStruct(&body)
 	}
 	if err != nil {
-		if !errors.Is(err, io.EOF) {
-			sh.options.RequestErrorHandlerFunc(ctx, err)
-			return
-		}
-	} else {
-		request.Body = &body
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
 	}
+	request.Body = &body
 
 	handler := func(ctx *gin.Context, request any) (any, error) {
 		return sh.ssi.PublishPage(ctx, request.(PublishPageRequestObject))
@@ -4221,33 +3799,6 @@ func (sh *strictHandler) PublishPage(ctx *gin.Context, siteID openapi_types.UUID
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(PublishPageResponseObject); ok {
 		if err := validResponse.VisitPublishPageResponse(ctx.Writer); err != nil {
-			sh.options.ResponseErrorHandlerFunc(ctx, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// UnpublishPage operation middleware
-func (sh *strictHandler) UnpublishPage(ctx *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID) {
-	var request UnpublishPageRequestObject
-
-	request.SiteID = siteID
-	request.PageID = pageID
-
-	handler := func(ctx *gin.Context, request any) (any, error) {
-		return sh.ssi.UnpublishPage(ctx, request.(UnpublishPageRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "UnpublishPage")
-	}
-
-	response, err := handler(ctx, request)
-
-	if err != nil {
-		sh.options.HandlerErrorFunc(ctx, err)
-	} else if validResponse, ok := response.(UnpublishPageResponseObject); ok {
-		if err := validResponse.VisitUnpublishPageResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {
@@ -4303,13 +3854,10 @@ func (sh *strictHandler) CreatePageVersion(ctx *gin.Context, siteID openapi_type
 		err = binding.Validator.ValidateStruct(&body)
 	}
 	if err != nil {
-		if !errors.Is(err, io.EOF) {
-			sh.options.RequestErrorHandlerFunc(ctx, err)
-			return
-		}
-	} else {
-		request.Body = &body
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
 	}
+	request.Body = &body
 
 	handler := func(ctx *gin.Context, request any) (any, error) {
 		return sh.ssi.CreatePageVersion(ctx, request.(CreatePageVersionRequestObject))
@@ -4332,13 +3880,12 @@ func (sh *strictHandler) CreatePageVersion(ctx *gin.Context, siteID openapi_type
 }
 
 // DeletePageVersion operation middleware
-func (sh *strictHandler) DeletePageVersion(ctx *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID, versionID openapi_types.UUID, params DeletePageVersionParams) {
+func (sh *strictHandler) DeletePageVersion(ctx *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID, versionID openapi_types.UUID) {
 	var request DeletePageVersionRequestObject
 
 	request.SiteID = siteID
 	request.PageID = pageID
 	request.VersionID = versionID
-	request.Params = params
 
 	handler := func(ctx *gin.Context, request any) (any, error) {
 		return sh.ssi.DeletePageVersion(ctx, request.(DeletePageVersionRequestObject))
@@ -4353,6 +3900,80 @@ func (sh *strictHandler) DeletePageVersion(ctx *gin.Context, siteID openapi_type
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(DeletePageVersionResponseObject); ok {
 		if err := validResponse.VisitDeletePageVersionResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPageVersion operation middleware
+func (sh *strictHandler) GetPageVersion(ctx *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID, versionID openapi_types.UUID) {
+	var request GetPageVersionRequestObject
+
+	request.SiteID = siteID
+	request.PageID = pageID
+	request.VersionID = versionID
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.GetPageVersion(ctx, request.(GetPageVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPageVersion")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetPageVersionResponseObject); ok {
+		if err := validResponse.VisitGetPageVersionResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SavePageVersion operation middleware
+func (sh *strictHandler) SavePageVersion(ctx *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID, versionID openapi_types.UUID) {
+	var request SavePageVersionRequestObject
+
+	request.SiteID = siteID
+	request.PageID = pageID
+	request.VersionID = versionID
+
+	var body SavePageVersionJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.SavePageVersion(ctx, request.(SavePageVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SavePageVersion")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(SavePageVersionResponseObject); ok {
+		if err := validResponse.VisitSavePageVersionResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

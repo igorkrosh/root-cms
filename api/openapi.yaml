@@ -375,8 +375,8 @@ paths:
       tags: [pages]
       summary: Pages of a site
       description: >
-        Requires membership in the site. The title comes from the caller's
-        personal draft, then the published version, then the path.
+        Requires membership in the site. The title comes from the published
+        version, then the most recently updated version, then the path.
       parameters:
         - name: limit
           in: query
@@ -414,8 +414,10 @@ paths:
     post:
       operationId: createPage
       tags: [pages]
-      summary: Create a page and the creator's first draft
-      description: Requires `content:write`. Nothing is public until publishing.
+      summary: Create a page and its first version
+      description: >
+        Requires `content:write`. The page starts as a draft with one empty
+        version. Nothing is public until a version is published.
       requestBody:
         required: true
         content:
@@ -424,7 +426,7 @@ paths:
               $ref: "#/components/schemas/CreatePageRequest"
       responses:
         "201":
-          description: The created page and the creator's draft.
+          description: The created page.
           content:
             application/json:
               schema:
@@ -482,13 +484,14 @@ paths:
     get:
       operationId: getPage
       tags: [pages]
-      summary: One page with the caller's draft
+      summary: One page with its published version
       description: >
-        Requires membership in the site. The draft is personal to the caller;
-        the published version is shared.
+        Requires membership in the site. Versions are shared and listed
+        separately; the published version is the one the page currently rolls
+        out.
       responses:
         "200":
-          description: The page, the caller's draft and the published version.
+          description: The page and the version it publishes, if any.
           content:
             application/json:
               schema:
@@ -556,7 +559,7 @@ paths:
     delete:
       operationId: deletePage
       tags: [pages]
-      summary: Delete a page, its drafts and versions
+      summary: Delete a page and all its versions
       description: Requires `content:write`. Irreversible.
       responses:
         "204":
@@ -579,239 +582,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-  /api/v1/sites/{siteID}/pages/{pageID}/draft:
-    parameters:
-      - name: siteID
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: pageID
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-    put:
-      operationId: savePageDraft
-      tags: [pages]
-      summary: Save the caller's personal draft
-      description: >
-        Requires `content:write`. `version` is the draft version the client
-        read; `0` creates the first draft. A stale version is `409 draft_conflict`
-        and never overwrites another save.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SaveDraftRequest"
-      responses:
-        "200":
-          description: The saved draft with the next version.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/PageDraft"
-        "400":
-          description: Missing or malformed title.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "401":
-          description: No valid session.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "403":
-          description: The session lacks `content:write`.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "404":
-          description: No such site or page.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "409":
-          description: The draft was changed by another save.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "422":
-          description: Invalid blocks; see `problems`.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-    delete:
-      operationId: deletePageDraft
-      tags: [pages]
-      summary: Discard the caller's personal draft
-      description: Requires `content:write`. Other drafts and versions stay.
-      responses:
-        "204":
-          description: The caller's draft is gone.
-        "401":
-          description: No valid session.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "403":
-          description: The session lacks `content:write`.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "404":
-          description: No such site or page.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-  /api/v1/sites/{siteID}/pages/{pageID}/draft/from-version:
-    parameters:
-      - name: siteID
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: pageID
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-    post:
-      operationId: startDraftFromVersion
-      tags: [pages]
-      summary: Replace the caller's draft with a version
-      description: >
-        Requires `content:write`. The version becomes the base of the draft;
-        `draft_version` guards against overwriting a concurrent save.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/StartDraftFromVersionRequest"
-      responses:
-        "200":
-          description: The draft after the replace.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/PageDraft"
-        "400":
-          description: Missing or malformed input.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "401":
-          description: No valid session.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "403":
-          description: The session lacks `content:write`.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "404":
-          description: No such site, page or version.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "409":
-          description: The draft was changed by another save.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-  /api/v1/sites/{siteID}/pages/{pageID}/draft/resolve:
-    parameters:
-      - name: siteID
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: pageID
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-    post:
-      operationId: resolveDraftConflict
-      tags: [pages]
-      summary: Save local changes as a version and keep editing
-      description: >
-        Requires `content:write`. The status-of-the-server draft is snapshotted
-        as a version, the local content is snapshotted as another version, and
-        the caller's draft becomes the local content with a new draft version.
-        Other users' drafts are untouched.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ResolveDraftConflictRequest"
-      responses:
-        "200":
-          description: The saved draft and both versions.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/DraftResolution"
-        "400":
-          description: Missing or malformed input.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "401":
-          description: No valid session.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "403":
-          description: The session lacks `content:write`.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "404":
-          description: No such site or page.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "409":
-          description: The draft changed while resolving; retry.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "422":
-          description: Invalid blocks; see `problems`.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
   /api/v1/sites/{siteID}/pages/{pageID}/versions:
     parameters:
       - name: siteID
@@ -829,7 +599,7 @@ paths:
     get:
       operationId: listPageVersions
       tags: [pages]
-      summary: Versions of a page, newest first
+      summary: Versions of a page, most recently updated first
       description: Requires membership in the site.
       parameters:
         - name: limit
@@ -867,12 +637,13 @@ paths:
     post:
       operationId: createPageVersion
       tags: [pages]
-      summary: Snapshot the caller's draft as a version
+      summary: Create or fork a version
       description: >
-        Requires `content:write`. The draft is not changed; the version is
-        immutable. A missing draft is `404`.
+        Requires `content:write`. With `from_version_id` the content is copied
+        into a new version and the source is never changed. Without it, `title`,
+        `seo` and `blocks` define a new version.
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
@@ -885,7 +656,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/PageVersion"
         "400":
-          description: Missing or malformed message.
+          description: Missing or malformed title or name.
           content:
             application/json:
               schema:
@@ -903,7 +674,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: No such site, page or draft.
+          description: No such site, page or source version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Invalid blocks; see `problems`.
           content:
             application/json:
               schema:
@@ -928,20 +705,94 @@ paths:
         schema:
           type: string
           format: uuid
+    get:
+      operationId: getPageVersion
+      tags: [pages]
+      summary: One version
+      description: Requires membership in the site.
+      responses:
+        "200":
+          description: The version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageVersion"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site, page or version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      operationId: savePageVersion
+      tags: [pages]
+      summary: Save a version in place
+      description: >
+        Requires `content:write`. `revision` is the value the client read; a
+        stale revision is `409 version_conflict` and never overwrites a newer
+        save. Saving the published version changes the public page immediately.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveVersionRequest"
+      responses:
+        "200":
+          description: The saved version with the next revision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageVersion"
+        "400":
+          description: Missing or malformed title or name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `content:write`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site, page or version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The version changed; reload and retry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Invalid blocks; see `problems`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
     delete:
       operationId: deletePageVersion
       tags: [pages]
       summary: Delete a version
       description: >
-        Requires `content:publish`. The current published version cannot be
-        deleted. A version that has been published before requires
-        `confirm=true`.
-      parameters:
-        - name: confirm
-          in: query
-          schema:
-            type: boolean
-            default: false
+        Requires `content:publish`. The version currently selected by the page
+        cannot be deleted, whether the page is published or hidden.
       responses:
         "204":
           description: The version is gone.
@@ -964,8 +815,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: >
-            The version is currently published, or confirmation is required.
+          description: The version is currently selected by the page.
           content:
             application/json:
               schema:
@@ -987,13 +837,13 @@ paths:
     post:
       operationId: publishPage
       tags: [pages]
-      summary: Publish a version or the caller's draft
+      summary: Roll out a version
       description: >
-        Requires `content:publish`. Without `version_id`, the caller's draft is
-        snapshotted and published unless it matches the current published
-        version. With `version_id`, that version becomes the published anchor.
+        Requires `content:publish`. `version_id` is required and must belong to
+        the page. It becomes the published version. This is also the rollback
+        path and the way to show a hidden page again.
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
@@ -1006,7 +856,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Page"
         "400":
-          description: The version does not belong to this page.
+          description: Missing version id.
           content:
             application/json:
               schema:
@@ -1024,18 +874,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: No such site, page or draft.
+          description: No such site, page or version.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-        "409":
-          description: The draft changed while publishing; retry.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-  /api/v1/sites/{siteID}/pages/{pageID}/unpublish:
+  /api/v1/sites/{siteID}/pages/{pageID}/hide:
     parameters:
       - name: siteID
         in: path
@@ -1050,12 +894,13 @@ paths:
           type: string
           format: uuid
     post:
-      operationId: unpublishPage
+      operationId: hidePage
       tags: [pages]
-      summary: Hide a page by clearing the published pointer
+      summary: Hide a page
       description: >
-        Requires `content:publish`. Drafts and versions stay; the public URL
-        stops resolving. Idempotent.
+        Requires `content:publish`. The status becomes `hidden` and the
+        published version is kept, so publishing that version again shows the
+        page. The public URL returns 404 while hidden. Idempotent.
       responses:
         "200":
           description: The page after hiding it.
@@ -1098,13 +943,12 @@ paths:
     post:
       operationId: createPagePreview
       tags: [pages]
-      summary: Create a short-lived link to a draft or version
+      summary: Create a short-lived link to a version
       description: >
-        Requires membership in the site. Without `version_id`, previews the
-        caller's draft. The link is a bearer token and never enters the public
-        cache.
+        Requires membership in the site. `version_id` is required. The link is a
+        bearer token and never enters the public cache.
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
@@ -1116,6 +960,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PreviewLink"
+        "400":
+          description: Missing version id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "401":
           description: No valid session.
           content:
@@ -1123,11 +973,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: No such site, page, draft or version.
+          description: No such site, page or version.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+
   /api/v1/components:
     get:
       operationId: listComponents
@@ -1393,7 +1244,7 @@ components:
         - id
         - path
         - title
-        - published
+        - status
         - created_at
         - updated_at
       properties:
@@ -1406,14 +1257,20 @@ components:
         title:
           type: string
           description: >
-            The title of the caller's draft, then the published version, then
-            the path when neither exists.
-        published:
-          type: boolean
+            The title of the published version, then the most recently updated
+            version, then the path when neither exists.
+        status:
+          type: string
+          enum: [draft, published, hidden]
+          description: >
+            `draft` is a page that has never been published, `published` rolls
+            out a version at the public path, and `hidden` keeps the published
+            version but answers 404 publicly.
         published_version_id:
           type: string
           format: uuid
           nullable: true
+          description: The version the page rolls out; kept while hidden.
         author:
           $ref: "#/components/schemas/User"
         created_at:
@@ -1433,51 +1290,6 @@ components:
             $ref: "#/components/schemas/Page"
         total:
           type: integer
-    PageDraft:
-      type: object
-      additionalProperties: false
-      required:
-        - id
-        - page_id
-        - title
-        - seo
-        - blocks
-        - version
-        - created_at
-        - updated_at
-      properties:
-        id:
-          type: string
-          format: uuid
-        page_id:
-          type: string
-          format: uuid
-        author_id:
-          type: string
-          format: uuid
-          nullable: true
-        base_version_id:
-          type: string
-          format: uuid
-          nullable: true
-        title:
-          type: string
-        seo:
-          $ref: "#/components/schemas/PageSEO"
-        blocks:
-          type: array
-          items:
-            $ref: "#/components/schemas/Block"
-        version:
-          type: integer
-          format: int64
-          description: The optimistic-locking version of this draft.
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
     PageVersion:
       type: object
       additionalProperties: false
@@ -1488,8 +1300,10 @@ components:
         - seo
         - blocks
         - actor_kind
-        - message
+        - name
+        - revision
         - created_at
+        - updated_at
       properties:
         id:
           type: string
@@ -1512,14 +1326,22 @@ components:
         actor_kind:
           type: string
           enum: [human, agent, mcp]
-        message:
+        name:
           type: string
-        published_at:
+          description: The name of the version; it identifies the version and can be edited.
+        forked_from_version_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The version this one was copied from, if any.
+        revision:
+          type: integer
+          format: int64
+          description: The optimistic-locking revision of this version.
+        created_at:
           type: string
           format: date-time
-          nullable: true
-          description: Non-null once the version has been published.
-        created_at:
+        updated_at:
           type: string
           format: date-time
     PageVersionList:
@@ -1540,8 +1362,6 @@ components:
       properties:
         page:
           $ref: "#/components/schemas/Page"
-        draft:
-          $ref: "#/components/schemas/PageDraft"
         published_version:
           $ref: "#/components/schemas/PageVersion"
     CreatePageRequest:
@@ -1571,52 +1391,33 @@ components:
       properties:
         path:
           type: string
-    SaveDraftRequest:
-      type: object
-      additionalProperties: false
-      required: [title, blocks, version]
-      properties:
-        title:
-          type: string
-          minLength: 1
-          maxLength: 300
-        seo:
-          $ref: "#/components/schemas/PageSEO"
-        blocks:
-          type: array
-          items:
-            $ref: "#/components/schemas/Block"
-        version:
-          type: integer
-          format: int64
-          minimum: 0
-          description: >
-            The draft version the client read; 0 creates the first draft. A
-            mismatch is `409 draft_conflict`.
-    StartDraftFromVersionRequest:
-      type: object
-      additionalProperties: false
-      required: [version_id, draft_version]
-      properties:
-        version_id:
-          type: string
-          format: uuid
-        draft_version:
-          type: integer
-          format: int64
-          minimum: 0
-          description: The draft version the client read; 0 creates a draft.
     CreateVersionRequest:
       type: object
       additionalProperties: false
       properties:
-        message:
+        from_version_id:
+          type: string
+          format: uuid
+          description: >
+            Copy this version into a new one. When set, title, seo and blocks
+            are ignored.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        seo:
+          $ref: "#/components/schemas/PageSEO"
+        blocks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Block"
+        name:
           type: string
           maxLength: 500
-    ResolveDraftConflictRequest:
+    SaveVersionRequest:
       type: object
       additionalProperties: false
-      required: [title, blocks]
+      required: [title, blocks, revision]
       properties:
         title:
           type: string
@@ -1628,38 +1429,33 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Block"
-        message:
+        name:
           type: string
           maxLength: 500
-    DraftResolution:
-      type: object
-      additionalProperties: false
-      required: [draft, server_version, my_version]
-      properties:
-        draft:
-          $ref: "#/components/schemas/PageDraft"
-        server_version:
-          $ref: "#/components/schemas/PageVersion"
-        my_version:
-          $ref: "#/components/schemas/PageVersion"
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+          description: >
+            The revision the client read. A mismatch is `409 version_conflict`.
     PublishPageRequest:
       type: object
       additionalProperties: false
+      required: [version_id]
       properties:
         version_id:
           type: string
           format: uuid
-          description: >
-            A version to publish. Omitted publishes the caller's draft.
+          description: The version to roll out.
     CreatePreviewRequest:
       type: object
       additionalProperties: false
+      required: [version_id]
       properties:
         version_id:
           type: string
           format: uuid
-          description: >
-            The version to preview; omitted previews the caller's draft.
+          description: The version to preview.
     PreviewLink:
       type: object
       additionalProperties: false
@@ -1677,6 +1473,7 @@ components:
         expires_at:
           type: string
           format: date-time
+
     Component:
       type: object
       additionalProperties: false

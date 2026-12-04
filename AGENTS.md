@@ -18,9 +18,9 @@ Monorepo: backend, admin frontend, infrastructure, documentation.
 
 Status: the compose environment runs; the backend implements admin
 authentication, sites with primary and extra domains, site deletion, public host
-resolution, pages with personal drafts, immutable versions and explicit
-publishing, signed short-lived preview links for drafts and versions, and the
-public renderer for published pages. The admin panel has its login, the site list, site settings and
+resolution, pages with mutable versions, an explicit draft/hidden/published
+status and explicit publishing, signed short-lived preview links for versions,
+and the public renderer for published pages. The admin panel has its login, the site list, site settings and
 the pages list with the block editor. This file and the
 per-container `AGENTS.md` files record the decisions the implementation must
 follow. Each container file keeps its own `Status` section up to date once
@@ -39,10 +39,10 @@ and ask.
 3. **Tenant isolation.** Every content query is scoped to a site. Postgres RLS
    is enabled and fails closed when no site is set; a missing site scope is an
    incident, not a bug.
-4. **Explicit publishing.** Drafts are personal and mutable; they never render
-   publicly except through a signed preview link. Versions are immutable and
-   created explicitly or by publishing; publish and rollback are explicit,
-   reversible operations.
+4. **Explicit publishing.** Versions are mutable and shared; a version never
+   renders publicly except through a signed preview link or when the page rolls
+   it out. A page is `draft`, `published` or `hidden`; publishing, hiding,
+   rollback and roll-out all name the version explicitly and are reversible.
 5. **Attribution.** Every mutation records actor, kind (`human`|`agent`|`mcp`)
    and token. Mutating POSTs accept `Idempotency-Key`.
 6. **Sanitized HTML.** Rich text is sanitized on write against an allowlist
@@ -62,8 +62,8 @@ and ask.
   over the same REST API).
 - Postgres is the source of truth, including jobs. Redis holds rendered pages,
   rate limits and cache invalidation only.
-- Public pages are rendered server-side from the published version of a page.
-  Drafts are reachable only through signed preview links.
+- Public pages are rendered server-side from the version a published page rolls
+  out. Other versions are reachable only through signed preview links.
 - Custom domains are issued TLS certificates on demand; Caddy asks the backend
   whether a host belongs to a site before issuing.
 

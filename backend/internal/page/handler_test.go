@@ -83,12 +83,13 @@ func TestCreatePageValidationProblems(t *testing.T) {
 	}
 }
 
-func TestListPagesIncludesAuthor(t *testing.T) {
+func TestListPagesIncludesAuthorAndStatus(t *testing.T) {
 	authorID := uuid.New()
 	store := &fakeStore{page: Page{
 		ID:          uuid.New(),
 		Title:       "About",
 		Path:        "/about",
+		Status:      StatusHidden,
 		CreatedBy:   authorID,
 		AuthorEmail: "author@example.test",
 	}}
@@ -112,63 +113,68 @@ func TestListPagesIncludesAuthor(t *testing.T) {
 	if body.Items[0].Author.Id != authorID || body.Items[0].Author.Email != "author@example.test" {
 		t.Errorf("author = %+v", body.Items[0].Author)
 	}
+	if body.Items[0].Status != oapi.Hidden {
+		t.Errorf("status = %q", body.Items[0].Status)
+	}
 }
 
-func TestSaveDraftConflict(t *testing.T) {
-	h := NewHandler(NewService(&fakeStore{err: ErrDraftConflict}, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
+func TestSavePageVersionConflict(t *testing.T) {
+	h := NewHandler(NewService(&fakeStore{err: ErrVersionConflict}, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
 	ctx := httpx.WithPrincipal(context.Background(), writerPrincipal())
 
-	response, err := h.SavePageDraft(ctx, oapi.SavePageDraftRequestObject{
-		SiteID: uuid.New(),
-		PageID: uuid.New(),
-		Body: &oapi.SavePageDraftJSONRequestBody{
-			Title:   "About",
-			Blocks:  []oapi.Block{},
-			Version: 3,
+	response, err := h.SavePageVersion(ctx, oapi.SavePageVersionRequestObject{
+		SiteID:    uuid.New(),
+		PageID:    uuid.New(),
+		VersionID: uuid.New(),
+		Body: &oapi.SavePageVersionJSONRequestBody{
+			Title:    "About",
+			Blocks:   []oapi.Block{},
+			Revision: 3,
 		},
 	})
 	if err != nil {
-		t.Fatalf("SavePageDraft() error = %v", err)
+		t.Fatalf("SavePageVersion() error = %v", err)
 	}
-	body, ok := response.(oapi.SavePageDraft409JSONResponse)
+	body, ok := response.(oapi.SavePageVersion409JSONResponse)
 	if !ok {
 		t.Fatalf("response = %T, want 409", response)
 	}
-	if body.Code != "draft_conflict" {
+	if body.Code != "version_conflict" {
 		t.Errorf("code = %q", body.Code)
 	}
 }
 
-func TestSaveDraftSuccess(t *testing.T) {
-	store := &fakeStore{draft: Draft{ID: uuid.New(), PageID: uuid.New(), Title: "About", Version: 4}}
+func TestSavePageVersionSuccess(t *testing.T) {
+	store := &fakeStore{}
 	h := NewHandler(NewService(store, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
 
-	response, err := h.SavePageDraft(
+	response, err := h.SavePageVersion(
 		httpx.WithPrincipal(context.Background(), writerPrincipal()),
-		oapi.SavePageDraftRequestObject{
-			SiteID: uuid.New(),
-			PageID: store.draft.PageID,
-			Body: &oapi.SavePageDraftJSONRequestBody{
-				Title:   "About",
-				Blocks:  []oapi.Block{},
-				Version: 3,
+		oapi.SavePageVersionRequestObject{
+			SiteID:    uuid.New(),
+			PageID:    uuid.New(),
+			VersionID: uuid.New(),
+			Body: &oapi.SavePageVersionJSONRequestBody{
+				Title:    "About",
+				Blocks:   []oapi.Block{},
+				Revision: 3,
 			},
 		},
 	)
 	if err != nil {
-		t.Fatalf("SavePageDraft() error = %v", err)
+		t.Fatalf("SavePageVersion() error = %v", err)
 	}
-	body, ok := response.(oapi.SavePageDraft200JSONResponse)
+	body, ok := response.(oapi.SavePageVersion200JSONResponse)
 	if !ok {
 		t.Fatalf("response = %T, want 200", response)
 	}
-	if body.Version != 4 {
-		t.Errorf("version = %d", body.Version)
+	if body.Revision != 4 {
+		t.Errorf("revision = %d", body.Revision)
 	}
 }
 
-func TestDeleteVersionPublished(t *testing.T) {
-	h := NewHandler(NewService(&fakeStore{err: ErrVersionPublished}, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
+func TestDeleteVersionInUse(t *testing.T) {
+	h := NewHandler(NewService(&fakeStore{err: ErrVersionInUse}, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
 
 	response, err := h.DeletePageVersion(
 		httpx.WithPrincipal(context.Background(), writerPrincipal()),
@@ -182,28 +188,34 @@ func TestDeleteVersionPublished(t *testing.T) {
 	}
 }
 
-func TestDeleteVersionConfirmationRequired(t *testing.T) {
-	h := NewHandler(NewService(&fakeStore{err: ErrConfirmationRequired}, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
-	confirm := false
+func TestCreatePageVersionForks(t *testing.T) {
+	versionID := uuid.New()
+	store := &fakeStore{ver: Version{ID: versionID, Title: "Source"}}
+	h := NewHandler(NewService(store, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
 
-	response, err := h.DeletePageVersion(
+	response, err := h.CreatePageVersion(
 		httpx.WithPrincipal(context.Background(), writerPrincipal()),
-		oapi.DeletePageVersionRequestObject{
-			SiteID: uuid.New(), PageID: uuid.New(), VersionID: uuid.New(),
-			Params: oapi.DeletePageVersionParams{Confirm: &confirm},
+		oapi.CreatePageVersionRequestObject{
+			SiteID: uuid.New(),
+			PageID: uuid.New(),
+			Body:   &oapi.CreatePageVersionJSONRequestBody{FromVersionId: &versionID},
 		},
 	)
 	if err != nil {
-		t.Fatalf("DeletePageVersion() error = %v", err)
+		t.Fatalf("CreatePageVersion() error = %v", err)
 	}
-	if _, ok := response.(oapi.DeletePageVersion409JSONResponse); !ok {
-		t.Fatalf("response = %T, want 409", response)
+	body, ok := response.(oapi.CreatePageVersion201JSONResponse)
+	if !ok {
+		t.Fatalf("response = %T, want 201", response)
+	}
+	if body.ForkedFromVersionId == nil || *body.ForkedFromVersionId != versionID {
+		t.Errorf("forked from = %v", body.ForkedFromVersionId)
 	}
 }
 
-func TestCreatePagePreviewDraft(t *testing.T) {
-	draftID := uuid.New()
-	store := &fakeStore{draft: Draft{ID: draftID}}
+func TestCreatePagePreviewVersion(t *testing.T) {
+	versionID := uuid.New()
+	store := &fakeStore{ver: Version{ID: versionID}}
 	signer := testSigner()
 	h := NewHandler(
 		NewService(store, &fakeAccess{allowed: true, host: "site-a.localhost"}, &fakeValidator{}),
@@ -212,7 +224,11 @@ func TestCreatePagePreviewDraft(t *testing.T) {
 
 	response, err := h.CreatePagePreview(
 		httpx.WithPrincipal(context.Background(), writerPrincipal()),
-		oapi.CreatePagePreviewRequestObject{SiteID: uuid.New(), PageID: uuid.New()},
+		oapi.CreatePagePreviewRequestObject{
+			SiteID: uuid.New(),
+			PageID: uuid.New(),
+			Body:   &oapi.CreatePagePreviewJSONRequestBody{VersionId: versionID},
+		},
 	)
 	if err != nil {
 		t.Fatalf("CreatePagePreview() error = %v", err)
@@ -229,26 +245,26 @@ func TestCreatePagePreviewDraft(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Verify() error = %v", err)
 	}
-	if claims.DraftID != draftID || claims.VersionID != uuid.Nil {
+	if claims.VersionID != versionID {
 		t.Errorf("claims = %+v", claims)
 	}
 }
 
-func TestUnpublishPageForbidden(t *testing.T) {
+func TestHidePageForbidden(t *testing.T) {
 	h := NewHandler(NewService(&fakeStore{}, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
 	ctx := httpx.WithPrincipal(context.Background(), httpx.Principal{
 		UserID:      uuid.New(),
 		Permissions: []string{PermissionWrite},
 	})
 
-	response, err := h.UnpublishPage(ctx, oapi.UnpublishPageRequestObject{
+	response, err := h.HidePage(ctx, oapi.HidePageRequestObject{
 		SiteID: uuid.New(),
 		PageID: uuid.New(),
 	})
 	if err != nil {
-		t.Fatalf("UnpublishPage() error = %v", err)
+		t.Fatalf("HidePage() error = %v", err)
 	}
-	if _, ok := response.(oapi.UnpublishPage403JSONResponse); !ok {
+	if _, ok := response.(oapi.HidePage403JSONResponse); !ok {
 		t.Fatalf("response = %T, want 403", response)
 	}
 }

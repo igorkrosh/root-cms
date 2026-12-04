@@ -14,11 +14,12 @@ permissions, sessions, login/logout/me and the bootstrap of the first admin.
 Sites work: creation with a primary domain, the site list for the session,
 membership, RLS-scoped reads, renaming, extra domains, deletion, public host
 resolution and the on-demand TLS ask against `site_domains`. Pages work:
-personal drafts with autosave, explicit immutable versions, publish anchors and
-rollback, block validation against the built-in `hero` and `rich_text`
-components, component discovery with JSON Schema, and a public renderer that
-serves the published version at the page path. Drafts and versions can be
-previewed through short-lived signed links without publishing. `/healthz` is
+mutable shared versions with an optimistic revision, a draft/hidden/published
+page status, explicit roll-out and rollback, block validation against the
+built-in `hero` and `rich_text` components, component discovery with JSON
+Schema, and a public renderer that serves the rolled-out version at the page
+path. Any version can be previewed through a short-lived signed link without
+publishing. `/healthz` is
 there too. Media, patterns, locales, the agent API, river and
 `cmd/worker`/`cmd/mcp` are planned; this file describes their target state.
 
@@ -36,7 +37,7 @@ backend/
 │   └── mcp/            # MCP adapter: thin client over the REST API
 ├── internal/
 │   ├── site/           # feature: sites, domains, memberships
-│   ├── page/           # feature: pages, personal drafts, versions
+│   ├── page/           # feature: pages, mutable versions, publishing
 │   ├── content/        # feature: block registry, validation, JSON Schema, patterns
 │   ├── media/          # feature: uploads, image metadata, asset paths
 │   ├── render/         # feature: host resolution, page assembly, sitemap, feeds
@@ -117,26 +118,24 @@ Rules:
   and used by the admin to render forms. The struct is the only source of
   truth — no hand-written schema files.
 - Unknown `type` or invalid `props` → `422` with a JSON Pointer per problem.
-- `pages`: `site_id`, `path`, `created_by`, `published_version_id`, timestamps.
-  The path is normalized, unique per site and must not collide with `/api`,
-  `/assets`, `/_`, `/healthz`, `/sitemap.xml` or `/robots.txt`. A page's public
-  output is defined by the published version alone. The API exposes the page
-  creator, with the user's email, for the admin list. Locale and locale-prefixed
-  URLs are planned, not implemented.
-- `page_drafts` are personal and mutable: one row per `(page_id, author_id)`,
-  with `draft_version` for optimistic locking, `base_version_id`, title, SEO and
-  blocks. Autosave and Save overwrite the caller's row; a stale `draft_version`
-  is `409 draft_conflict`. Users never read or edit another user's draft.
-- `page_versions` are immutable: insert only, never update. A version stores the
-  full block list, title, SEO, author, `actor_kind`, message and `published_at`.
-  Versions are created explicitly, by publishing a draft, or when resolving a
-  same-user draft conflict; publishing an unchanged draft reuses the current
-  published version.
-- Publishing and rollback move `published_version_id`; unpublishing (hiding)
-  clears it. A version that was published before needs explicit confirmation to
-  be deleted; the current published version cannot be deleted. The render cache,
-  when it lands, is keyed by the published version. No content is copied on
-  publish, so rollback is instant.
+- `pages`: `site_id`, `path`, `status` (`draft`|`published`|`hidden`),
+  `created_by`, `published_version_id`, timestamps. The path is normalized,
+  unique per site and must not collide with `/api`, `/assets`, `/_`,
+  `/healthz`, `/sitemap.xml` or `/robots.txt`. A new page is `draft`; a
+  `draft` has no published pointer, `hidden` keeps it and answers 404 publicly.
+  The API exposes the page creator, with the user's email, for the admin list.
+  Locale and locale-prefixed URLs are planned, not implemented.
+- `page_versions` are mutable and shared: title, SEO, blocks, author,
+  `actor_kind`, name, `forked_from_version_id` and `revision`. Nothing is
+  personal. Editing writes the row in place; a stale `revision` is
+  `409 version_conflict`. Forking inserts a copy with `forked_from_version_id`
+  and never changes the source. There is no per-save history.
+- Publishing takes an explicit `version_id`, sets `status = 'published'` and
+  moves `published_version_id`; rollback publishes an older version. Hiding
+  keeps the pointer, so showing the page publishes it again. The selected
+  version cannot be deleted, whether the page is published or hidden. The
+  render cache, when it lands, is keyed by version id **and revision**, because
+  a version can change after it is published.
 - Patterns are saved reusable block compositions (`site_id`, `name`, `blocks`,
   defaults). They are data; instantiating a pattern writes blocks into the page.
 - Rich text is sanitized on write with a bluemonday allowlist: no `<script>`,
@@ -159,13 +158,11 @@ Rules:
 - `templ.Raw` is allowed only in `theme/components/richtext`; anything else that
   emits raw HTML is a review blocker.
 - Rendered HTML is not cached yet; the renderer reads Postgres on each request.
-  When caching lands it is keyed by site, path and published version
-  (`site:{id}:page:{path}:{version}`), so publishing and rollback switch keys
-  without a purge.
-- Draft preview uses a short-lived HMAC token (`PREVIEW_SECRET`, `PREVIEW_TTL`)
+  When caching lands it is keyed by site, path, version id and revision
+  (`site:{id}:page:{path}:{version}:{revision}`), because a version is mutable.
+- Version preview uses a short-lived HMAC token (`PREVIEW_SECRET`, `PREVIEW_TTL`)
   at `/_preview/<token>` on the site host. The token carries site, page and
-  either a draft or a version, plus expiry; a foreign site, expired or tampered
-  token is `404`. The
+  version, plus expiry; a foreign site, expired or tampered token is `404`. The
   response is `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow` and
   `Referrer-Policy: no-referrer`, and it never enters the public cache.
 - `sitemap.xml` and `robots.txt` are per site; feeds come later.
@@ -195,8 +192,8 @@ Rules:
   including listing them.
 - `sites` is workspace metadata and has no `site_id`: it is not site-scoped, and
   access is filtered in the query by membership or `site:manage`.
-- RLS is enabled on every site-scoped table (`pages`, `page_drafts`,
-  `page_versions`, `patterns`, `media`, `site_domains`, `memberships`,
+- RLS is enabled on every site-scoped table (`pages`, `page_versions`,
+  `patterns`, `media`, `site_domains`, `memberships`,
   `api_tokens`, `audit_log`). Policies compare `site_id` with
   `current_setting('app.site_id', true)::uuid`; when the setting is missing the
   policy matches nothing. `site_domains` also allows the requested `app.host`
@@ -329,12 +326,11 @@ Docker tag and the `go:generate` directive.
   - site management — domain add/remove, the last domain is refused, deleting a
     site cascades its domains and memberships;
   - rich text sanitization — script, handlers and `javascript:` are stripped;
-  - personal drafts — two users never see or overwrite each other's draft; a
-    stale `draft_version` is `409 draft_conflict`;
-  - versions/publishing — draft publish, explicit version publish, unchanged
-    publish reuse, current published version protected, old published version
-    requires confirmation;
-  - preview — a valid token renders a draft or version with no-store and
+  - versions — editing bumps `revision`, a stale revision is
+    `409 version_conflict`, forking copies content without changing the source;
+  - publishing — explicit roll-out, rollback, hide keeps the pointer, a hidden
+    page is 404 publicly, the selected version cannot be deleted;
+  - preview — a valid token renders a version with no-store and
     noindex, while an expired, tampered or foreign-site token is `404`;
   - props struct ↔ JSON Schema stay in sync;
   - every component renders a golden snapshot.
@@ -351,7 +347,7 @@ Docker tag and the `go:generate` directive.
 - Interfaces: no `I` prefix, named by behavior (`Renderer`, `TokenIssuer`).
 - Abbreviations uppercase: `ID`, `URL`, `HTTP`, `API`, `SEO`.
 - Error values: `ErrNotFound`.
-- SQL: tables plural snake_case (`pages`, `page_drafts`, `page_versions`),
+- SQL: tables plural snake_case (`pages`, `page_versions`),
   columns snake_case (`created_at`).
 - goose migrations: `NNNN_description.sql` (`0002_create_pages.sql`).
 - API JSON fields: snake_case.

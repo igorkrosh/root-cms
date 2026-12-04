@@ -8,8 +8,8 @@ commands and OpenAPI keys are English.
 ## Structure
 
 - `architecture.md` — containers, request flow, host resolution, rendering.
-- `content-model.md` — pages, blocks, component props, patterns, personal
-  drafts, versions, publishing.
+- `content-model.md` — pages, status, blocks, component props, mutable
+  versions, publishing.
 - `agents.md` — the agent API: tokens, scopes, idempotency, audit, MCP tools.
 - `guides/` — instructions (local setup, deploy, custom domains).
 - `adr/` — architecture decision records; index and naming rules in
@@ -39,7 +39,8 @@ Decided: `0001` — Apache-2.0 license (see `adr/0001-apache-2-0-license.md`);
 `0004` — site deletion and domains; `0005` — backend stack; `0006` — admin
 frontend; `0007` — content model: typed blocks and explicit publishing
 (superseded by 0009); `0008` — draft preview: signed short-lived links;
-`0009` — personal drafts, explicit versions and publish anchors.
+`0009` — personal drafts, explicit versions and publish anchors (superseded by
+0010); `0010` — mutable versions and page status.
 
 Planned, written together with the implementation:
 

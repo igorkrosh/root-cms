@@ -1,6 +1,6 @@
-// Package page owns pages, personal drafts, immutable versions and the
-// published pointer. The public renderer reads published content; drafts never
-// reach a visitor except through a signed preview link.
+// Package page owns pages, mutable versions and publishing. The public renderer
+// reads the version the page rolls out; versions never reach a visitor except
+// through a signed preview link.
 package page
 
 import (
@@ -25,16 +25,25 @@ const (
 	ActorMCP   = "mcp"
 )
 
+// PageStatus is the lifecycle of a page.
+type PageStatus string
+
+// Page statuses. A new page starts as a draft.
+const (
+	StatusDraft     PageStatus = "draft"
+	StatusPublished PageStatus = "published"
+	StatusHidden    PageStatus = "hidden"
+)
+
 // Errors returned by the page service.
 var (
-	ErrNotFound             = errors.New("page not found")
-	ErrInvalidPath          = errors.New("invalid page path")
-	ErrInvalidTitle         = errors.New("invalid page title")
-	ErrInvalidMessage       = errors.New("invalid version message")
-	ErrPathTaken            = errors.New("page path already exists")
-	ErrDraftConflict        = errors.New("draft version conflict")
-	ErrVersionPublished     = errors.New("the version is currently published")
-	ErrConfirmationRequired = errors.New("version deletion requires confirmation")
+	ErrNotFound        = errors.New("page not found")
+	ErrInvalidPath     = errors.New("invalid page path")
+	ErrInvalidTitle    = errors.New("invalid page title")
+	ErrInvalidName     = errors.New("invalid version name")
+	ErrPathTaken       = errors.New("page path already exists")
+	ErrVersionConflict = errors.New("version revision conflict")
+	ErrVersionInUse    = errors.New("the version is selected by the page")
 )
 
 // Block is one component instance. Props are data; the component owns their
@@ -45,19 +54,21 @@ type Block struct {
 	Props map[string]any `json:"props"`
 }
 
-// SEO is the per-draft and per-version search metadata.
+// SEO is the per-version search metadata.
 type SEO struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
 }
 
-// Page is the identity of a page and the published pointer. Title is derived
-// for the viewer: their draft, then the published version, then the path.
+// Page is the identity of a page, its status and the version it rolls out.
+// Title is derived: the published version, then the most recently updated
+// version, then the path.
 type Page struct {
 	ID                 uuid.UUID
 	SiteID             uuid.UUID
 	Path               string
 	Title              string
+	Status             PageStatus
 	CreatedBy          uuid.UUID
 	AuthorEmail        string
 	PublishedVersionID uuid.UUID
@@ -65,46 +76,33 @@ type Page struct {
 	UpdatedAt          time.Time
 }
 
-// Published reports whether the page has a public version.
+// Published reports whether the page is live at its public path.
 func (p Page) Published() bool {
-	return p.PublishedVersionID != uuid.Nil
+	return p.Status == StatusPublished
 }
 
-// Draft is one user's mutable working copy of a page.
-type Draft struct {
-	ID            uuid.UUID
-	SiteID        uuid.UUID
-	PageID        uuid.UUID
-	AuthorID      uuid.UUID
-	BaseVersionID uuid.UUID
-	Title         string
-	SEO           SEO
-	Blocks        []Block
-	Version       int64
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-}
-
-// Content is the part shared by a draft and a version, used by previews.
+// Content is the renderable part of a version.
 type Content struct {
 	Title  string
 	SEO    SEO
 	Blocks []Block
 }
 
-// Version is one immutable snapshot of a page.
+// Version is one mutable content document of a page.
 type Version struct {
-	ID          uuid.UUID
-	SiteID      uuid.UUID
-	PageID      uuid.UUID
-	Title       string
-	SEO         SEO
-	Blocks      []Block
-	AuthorID    uuid.UUID
-	ActorKind   string
-	Message     string
-	PublishedAt *time.Time
-	CreatedAt   time.Time
+	ID                  uuid.UUID
+	SiteID              uuid.UUID
+	PageID              uuid.UUID
+	Title               string
+	SEO                 SEO
+	Blocks              []Block
+	AuthorID            uuid.UUID
+	ActorKind           string
+	Name                string
+	ForkedFromVersionID uuid.UUID
+	Revision            int64
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 }
 
 // Content returns the renderable part of the version.
@@ -112,10 +110,9 @@ func (v Version) Content() Content {
 	return Content{Title: v.Title, SEO: v.SEO, Blocks: v.Blocks}
 }
 
-// PageDetail is a page with the caller's draft and the published version.
+// PageDetail is a page with the version it currently rolls out.
 type PageDetail struct {
 	Page             Page
-	Draft            *Draft
 	PublishedVersion *Version
 }
 

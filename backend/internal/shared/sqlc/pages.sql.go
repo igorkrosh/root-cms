@@ -13,33 +13,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const clearPublishedVersion = `-- name: ClearPublishedVersion :one
-UPDATE pages
-SET published_version_id = NULL, updated_at = now()
-WHERE id = $1 AND site_id = $2
-RETURNING id, site_id, path, created_by, published_version_id, created_at, updated_at
-`
-
-type ClearPublishedVersionParams struct {
-	ID     uuid.UUID `json:"id"`
-	SiteID uuid.UUID `json:"site_id"`
-}
-
-func (q *Queries) ClearPublishedVersion(ctx context.Context, arg ClearPublishedVersionParams) (Page, error) {
-	row := q.db.QueryRow(ctx, clearPublishedVersion, arg.ID, arg.SiteID)
-	var i Page
-	err := row.Scan(
-		&i.ID,
-		&i.SiteID,
-		&i.Path,
-		&i.CreatedBy,
-		&i.PublishedVersionID,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const countPages = `-- name: CountPages :one
 SELECT count(*) FROM pages WHERE site_id = $1
 `
@@ -70,7 +43,7 @@ func (q *Queries) CountVersions(ctx context.Context, arg CountVersionsParams) (i
 const createPage = `-- name: CreatePage :one
 INSERT INTO pages (id, site_id, path, created_by)
 VALUES ($1, $2, $3, $4)
-RETURNING id, site_id, path, created_by, published_version_id, created_at, updated_at
+RETURNING id, site_id, path, status, created_by, published_version_id, created_at, updated_at
 `
 
 type CreatePageParams struct {
@@ -92,30 +65,13 @@ func (q *Queries) CreatePage(ctx context.Context, arg CreatePageParams) (Page, e
 		&i.ID,
 		&i.SiteID,
 		&i.Path,
+		&i.Status,
 		&i.CreatedBy,
 		&i.PublishedVersionID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
-}
-
-const deleteDraft = `-- name: DeleteDraft :execrows
-DELETE FROM page_drafts WHERE page_id = $1 AND author_id = $2 AND site_id = $3
-`
-
-type DeleteDraftParams struct {
-	PageID   uuid.UUID `json:"page_id"`
-	AuthorID uuid.UUID `json:"author_id"`
-	SiteID   uuid.UUID `json:"site_id"`
-}
-
-func (q *Queries) DeleteDraft(ctx context.Context, arg DeleteDraftParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteDraft, arg.PageID, arg.AuthorID, arg.SiteID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const deletePage = `-- name: DeletePage :execrows
@@ -153,74 +109,19 @@ func (q *Queries) DeleteVersion(ctx context.Context, arg DeleteVersionParams) (i
 	return result.RowsAffected(), nil
 }
 
-const getDraft = `-- name: GetDraft :one
-SELECT id, site_id, page_id, author_id, base_version_id, title, seo, blocks,
-	draft_version, created_at, updated_at
-FROM page_drafts
-WHERE page_id = $1 AND author_id = $2 AND site_id = $3
-`
-
-type GetDraftParams struct {
-	PageID   uuid.UUID `json:"page_id"`
-	AuthorID uuid.UUID `json:"author_id"`
-	SiteID   uuid.UUID `json:"site_id"`
-}
-
-func (q *Queries) GetDraft(ctx context.Context, arg GetDraftParams) (PageDraft, error) {
-	row := q.db.QueryRow(ctx, getDraft, arg.PageID, arg.AuthorID, arg.SiteID)
-	var i PageDraft
-	err := row.Scan(
-		&i.ID,
-		&i.SiteID,
-		&i.PageID,
-		&i.AuthorID,
-		&i.BaseVersionID,
-		&i.Title,
-		&i.Seo,
-		&i.Blocks,
-		&i.DraftVersion,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const getDraftByID = `-- name: GetDraftByID :one
-SELECT id, site_id, page_id, author_id, base_version_id, title, seo, blocks,
-	draft_version, created_at, updated_at
-FROM page_drafts
-WHERE id = $1 AND page_id = $2 AND site_id = $3
-`
-
-type GetDraftByIDParams struct {
-	ID     uuid.UUID `json:"id"`
-	PageID uuid.UUID `json:"page_id"`
-	SiteID uuid.UUID `json:"site_id"`
-}
-
-func (q *Queries) GetDraftByID(ctx context.Context, arg GetDraftByIDParams) (PageDraft, error) {
-	row := q.db.QueryRow(ctx, getDraftByID, arg.ID, arg.PageID, arg.SiteID)
-	var i PageDraft
-	err := row.Scan(
-		&i.ID,
-		&i.SiteID,
-		&i.PageID,
-		&i.AuthorID,
-		&i.BaseVersionID,
-		&i.Title,
-		&i.Seo,
-		&i.Blocks,
-		&i.DraftVersion,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getPage = `-- name: GetPage :one
-SELECT p.id, p.site_id, p.path, p.created_by, COALESCE(u.email, '') AS author_email,
+SELECT p.id, p.site_id, p.path, p.status,
+	COALESCE(pv.title, lv.title, p.path) AS title,
+	p.created_by, COALESCE(u.email, '') AS author_email,
 	p.published_version_id, p.created_at, p.updated_at
 FROM pages p
+LEFT JOIN page_versions pv ON pv.id = p.published_version_id
+LEFT JOIN LATERAL (
+	SELECT title FROM page_versions
+	WHERE page_id = p.id
+	ORDER BY updated_at DESC, id
+	LIMIT 1
+) lv ON true
 LEFT JOIN users u ON u.id = p.created_by
 WHERE p.id = $1 AND p.site_id = $2
 `
@@ -234,6 +135,8 @@ type GetPageRow struct {
 	ID                 uuid.UUID   `json:"id"`
 	SiteID             uuid.UUID   `json:"site_id"`
 	Path               string      `json:"path"`
+	Status             string      `json:"status"`
+	Title              string      `json:"title"`
 	CreatedBy          pgtype.UUID `json:"created_by"`
 	AuthorEmail        string      `json:"author_email"`
 	PublishedVersionID pgtype.UUID `json:"published_version_id"`
@@ -248,6 +151,8 @@ func (q *Queries) GetPage(ctx context.Context, arg GetPageParams) (GetPageRow, e
 		&i.ID,
 		&i.SiteID,
 		&i.Path,
+		&i.Status,
+		&i.Title,
 		&i.CreatedBy,
 		&i.AuthorEmail,
 		&i.PublishedVersionID,
@@ -257,32 +162,11 @@ func (q *Queries) GetPage(ctx context.Context, arg GetPageParams) (GetPageRow, e
 	return i, err
 }
 
-const getPageTitle = `-- name: GetPageTitle :one
-SELECT COALESCE(d.title, v.title, p.path) AS title
-FROM pages p
-LEFT JOIN page_drafts d ON d.page_id = p.id AND d.author_id = $2
-LEFT JOIN page_versions v ON v.id = p.published_version_id
-WHERE p.id = $1 AND p.site_id = $3
-`
-
-type GetPageTitleParams struct {
-	ID       uuid.UUID `json:"id"`
-	AuthorID uuid.UUID `json:"author_id"`
-	SiteID   uuid.UUID `json:"site_id"`
-}
-
-func (q *Queries) GetPageTitle(ctx context.Context, arg GetPageTitleParams) (string, error) {
-	row := q.db.QueryRow(ctx, getPageTitle, arg.ID, arg.AuthorID, arg.SiteID)
-	var title string
-	err := row.Scan(&title)
-	return title, err
-}
-
 const getPublishedPage = `-- name: GetPublishedPage :one
 SELECT p.id AS page_id, p.site_id, p.path, v.id AS version_id, v.title, v.seo, v.blocks
 FROM pages p
 JOIN page_versions v ON v.id = p.published_version_id
-WHERE p.site_id = $1 AND p.path = $2
+WHERE p.site_id = $1 AND p.path = $2 AND p.status = 'published'
 `
 
 type GetPublishedPageParams struct {
@@ -317,7 +201,7 @@ func (q *Queries) GetPublishedPage(ctx context.Context, arg GetPublishedPagePara
 
 const getVersion = `-- name: GetVersion :one
 SELECT id, site_id, page_id, title, seo, blocks, author_id, actor_kind,
-	message, published_at, created_at
+	name, forked_from_version_id, revision, created_at, updated_at
 FROM page_versions
 WHERE id = $1 AND page_id = $2 AND site_id = $3
 `
@@ -340,55 +224,37 @@ func (q *Queries) GetVersion(ctx context.Context, arg GetVersionParams) (PageVer
 		&i.Blocks,
 		&i.AuthorID,
 		&i.ActorKind,
-		&i.Message,
-		&i.PublishedAt,
+		&i.Name,
+		&i.ForkedFromVersionID,
+		&i.Revision,
 		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
 
-const insertDraft = `-- name: InsertDraft :one
-INSERT INTO page_drafts (
-	id, site_id, page_id, author_id, base_version_id, title, seo, blocks
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-ON CONFLICT (page_id, author_id) DO NOTHING
-RETURNING id, site_id, page_id, author_id, base_version_id, title, seo, blocks,
-	draft_version, created_at, updated_at
+const hidePage = `-- name: HidePage :one
+UPDATE pages
+SET status = 'hidden', updated_at = now()
+WHERE id = $1 AND site_id = $2
+RETURNING id, site_id, path, status, created_by, published_version_id, created_at, updated_at
 `
 
-type InsertDraftParams struct {
-	ID            uuid.UUID   `json:"id"`
-	SiteID        uuid.UUID   `json:"site_id"`
-	PageID        uuid.UUID   `json:"page_id"`
-	AuthorID      uuid.UUID   `json:"author_id"`
-	BaseVersionID pgtype.UUID `json:"base_version_id"`
-	Title         string      `json:"title"`
-	Seo           []byte      `json:"seo"`
-	Blocks        []byte      `json:"blocks"`
+type HidePageParams struct {
+	ID     uuid.UUID `json:"id"`
+	SiteID uuid.UUID `json:"site_id"`
 }
 
-func (q *Queries) InsertDraft(ctx context.Context, arg InsertDraftParams) (PageDraft, error) {
-	row := q.db.QueryRow(ctx, insertDraft,
-		arg.ID,
-		arg.SiteID,
-		arg.PageID,
-		arg.AuthorID,
-		arg.BaseVersionID,
-		arg.Title,
-		arg.Seo,
-		arg.Blocks,
-	)
-	var i PageDraft
+func (q *Queries) HidePage(ctx context.Context, arg HidePageParams) (Page, error) {
+	row := q.db.QueryRow(ctx, hidePage, arg.ID, arg.SiteID)
+	var i Page
 	err := row.Scan(
 		&i.ID,
 		&i.SiteID,
-		&i.PageID,
-		&i.AuthorID,
-		&i.BaseVersionID,
-		&i.Title,
-		&i.Seo,
-		&i.Blocks,
-		&i.DraftVersion,
+		&i.Path,
+		&i.Status,
+		&i.CreatedBy,
+		&i.PublishedVersionID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -397,24 +263,24 @@ func (q *Queries) InsertDraft(ctx context.Context, arg InsertDraftParams) (PageD
 
 const insertVersion = `-- name: InsertVersion :one
 INSERT INTO page_versions (
-	id, site_id, page_id, title, seo, blocks, author_id, actor_kind, message,
-	published_at
+	id, site_id, page_id, title, seo, blocks, author_id, actor_kind, name,
+	forked_from_version_id
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING id, site_id, page_id, title, seo, blocks, author_id, actor_kind,
-	message, published_at, created_at
+	name, forked_from_version_id, revision, created_at, updated_at
 `
 
 type InsertVersionParams struct {
-	ID          uuid.UUID          `json:"id"`
-	SiteID      uuid.UUID          `json:"site_id"`
-	PageID      uuid.UUID          `json:"page_id"`
-	Title       string             `json:"title"`
-	Seo         []byte             `json:"seo"`
-	Blocks      []byte             `json:"blocks"`
-	AuthorID    pgtype.UUID        `json:"author_id"`
-	ActorKind   string             `json:"actor_kind"`
-	Message     string             `json:"message"`
-	PublishedAt pgtype.Timestamptz `json:"published_at"`
+	ID                  uuid.UUID   `json:"id"`
+	SiteID              uuid.UUID   `json:"site_id"`
+	PageID              uuid.UUID   `json:"page_id"`
+	Title               string      `json:"title"`
+	Seo                 []byte      `json:"seo"`
+	Blocks              []byte      `json:"blocks"`
+	AuthorID            pgtype.UUID `json:"author_id"`
+	ActorKind           string      `json:"actor_kind"`
+	Name                string      `json:"name"`
+	ForkedFromVersionID pgtype.UUID `json:"forked_from_version_id"`
 }
 
 func (q *Queries) InsertVersion(ctx context.Context, arg InsertVersionParams) (PageVersion, error) {
@@ -427,8 +293,8 @@ func (q *Queries) InsertVersion(ctx context.Context, arg InsertVersionParams) (P
 		arg.Blocks,
 		arg.AuthorID,
 		arg.ActorKind,
-		arg.Message,
-		arg.PublishedAt,
+		arg.Name,
+		arg.ForkedFromVersionID,
 	)
 	var i PageVersion
 	err := row.Scan(
@@ -440,38 +306,45 @@ func (q *Queries) InsertVersion(ctx context.Context, arg InsertVersionParams) (P
 		&i.Blocks,
 		&i.AuthorID,
 		&i.ActorKind,
-		&i.Message,
-		&i.PublishedAt,
+		&i.Name,
+		&i.ForkedFromVersionID,
+		&i.Revision,
 		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const listPages = `-- name: ListPages :many
-SELECT p.id, p.site_id, p.path,
-	COALESCE(d.title, v.title, p.path) AS title,
+SELECT p.id, p.site_id, p.path, p.status,
+	COALESCE(pv.title, lv.title, p.path) AS title,
 	p.created_by, COALESCE(u.email, '') AS author_email,
 	p.published_version_id, p.created_at, p.updated_at
 FROM pages p
-LEFT JOIN page_drafts d ON d.page_id = p.id AND d.author_id = $2
-LEFT JOIN page_versions v ON v.id = p.published_version_id
+LEFT JOIN page_versions pv ON pv.id = p.published_version_id
+LEFT JOIN LATERAL (
+	SELECT title FROM page_versions
+	WHERE page_id = p.id
+	ORDER BY updated_at DESC, id
+	LIMIT 1
+) lv ON true
 LEFT JOIN users u ON u.id = p.created_by
 WHERE p.site_id = $1
 ORDER BY p.path
-LIMIT $3 OFFSET $4
+LIMIT $2 OFFSET $3
 `
 
 type ListPagesParams struct {
-	SiteID   uuid.UUID `json:"site_id"`
-	AuthorID uuid.UUID `json:"author_id"`
-	Limit    int32     `json:"limit"`
-	Offset   int32     `json:"offset"`
+	SiteID uuid.UUID `json:"site_id"`
+	Limit  int32     `json:"limit"`
+	Offset int32     `json:"offset"`
 }
 
 type ListPagesRow struct {
 	ID                 uuid.UUID   `json:"id"`
 	SiteID             uuid.UUID   `json:"site_id"`
 	Path               string      `json:"path"`
+	Status             string      `json:"status"`
 	Title              string      `json:"title"`
 	CreatedBy          pgtype.UUID `json:"created_by"`
 	AuthorEmail        string      `json:"author_email"`
@@ -481,12 +354,7 @@ type ListPagesRow struct {
 }
 
 func (q *Queries) ListPages(ctx context.Context, arg ListPagesParams) ([]ListPagesRow, error) {
-	rows, err := q.db.Query(ctx, listPages,
-		arg.SiteID,
-		arg.AuthorID,
-		arg.Limit,
-		arg.Offset,
-	)
+	rows, err := q.db.Query(ctx, listPages, arg.SiteID, arg.Limit, arg.Offset)
 	if err != nil {
 		return nil, err
 	}
@@ -498,6 +366,7 @@ func (q *Queries) ListPages(ctx context.Context, arg ListPagesParams) ([]ListPag
 			&i.ID,
 			&i.SiteID,
 			&i.Path,
+			&i.Status,
 			&i.Title,
 			&i.CreatedBy,
 			&i.AuthorEmail,
@@ -517,10 +386,10 @@ func (q *Queries) ListPages(ctx context.Context, arg ListPagesParams) ([]ListPag
 
 const listVersions = `-- name: ListVersions :many
 SELECT id, site_id, page_id, title, seo, blocks, author_id, actor_kind,
-	message, published_at, created_at
+	name, forked_from_version_id, revision, created_at, updated_at
 FROM page_versions
 WHERE page_id = $1 AND site_id = $2
-ORDER BY created_at DESC, id
+ORDER BY updated_at DESC, id
 LIMIT $3 OFFSET $4
 `
 
@@ -554,9 +423,11 @@ func (q *Queries) ListVersions(ctx context.Context, arg ListVersionsParams) ([]P
 			&i.Blocks,
 			&i.AuthorID,
 			&i.ActorKind,
-			&i.Message,
-			&i.PublishedAt,
+			&i.Name,
+			&i.ForkedFromVersionID,
+			&i.Revision,
 			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -569,7 +440,7 @@ func (q *Queries) ListVersions(ctx context.Context, arg ListVersionsParams) ([]P
 }
 
 const lockPage = `-- name: LockPage :one
-SELECT id, site_id, path, created_by, published_version_id, created_at, updated_at
+SELECT id, site_id, path, status, created_by, published_version_id, created_at, updated_at
 FROM pages
 WHERE id = $1 AND site_id = $2
 FOR UPDATE
@@ -587,6 +458,7 @@ func (q *Queries) LockPage(ctx context.Context, arg LockPageParams) (Page, error
 		&i.ID,
 		&i.SiteID,
 		&i.Path,
+		&i.Status,
 		&i.CreatedBy,
 		&i.PublishedVersionID,
 		&i.CreatedAt,
@@ -595,92 +467,11 @@ func (q *Queries) LockPage(ctx context.Context, arg LockPageParams) (Page, error
 	return i, err
 }
 
-const markVersionPublished = `-- name: MarkVersionPublished :one
-UPDATE page_versions
-SET published_at = COALESCE(published_at, now())
-WHERE id = $1 AND page_id = $2 AND site_id = $3
-RETURNING id, site_id, page_id, title, seo, blocks, author_id, actor_kind,
-	message, published_at, created_at
-`
-
-type MarkVersionPublishedParams struct {
-	ID     uuid.UUID `json:"id"`
-	PageID uuid.UUID `json:"page_id"`
-	SiteID uuid.UUID `json:"site_id"`
-}
-
-func (q *Queries) MarkVersionPublished(ctx context.Context, arg MarkVersionPublishedParams) (PageVersion, error) {
-	row := q.db.QueryRow(ctx, markVersionPublished, arg.ID, arg.PageID, arg.SiteID)
-	var i PageVersion
-	err := row.Scan(
-		&i.ID,
-		&i.SiteID,
-		&i.PageID,
-		&i.Title,
-		&i.Seo,
-		&i.Blocks,
-		&i.AuthorID,
-		&i.ActorKind,
-		&i.Message,
-		&i.PublishedAt,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
-const replaceDraft = `-- name: ReplaceDraft :one
-UPDATE page_drafts
-SET title = $4, seo = $5, blocks = $6, base_version_id = $7,
-	draft_version = draft_version + 1, updated_at = now()
-WHERE page_id = $1 AND author_id = $2 AND site_id = $3 AND draft_version = $8
-RETURNING id, site_id, page_id, author_id, base_version_id, title, seo, blocks,
-	draft_version, created_at, updated_at
-`
-
-type ReplaceDraftParams struct {
-	PageID        uuid.UUID   `json:"page_id"`
-	AuthorID      uuid.UUID   `json:"author_id"`
-	SiteID        uuid.UUID   `json:"site_id"`
-	Title         string      `json:"title"`
-	Seo           []byte      `json:"seo"`
-	Blocks        []byte      `json:"blocks"`
-	BaseVersionID pgtype.UUID `json:"base_version_id"`
-	DraftVersion  int64       `json:"draft_version"`
-}
-
-func (q *Queries) ReplaceDraft(ctx context.Context, arg ReplaceDraftParams) (PageDraft, error) {
-	row := q.db.QueryRow(ctx, replaceDraft,
-		arg.PageID,
-		arg.AuthorID,
-		arg.SiteID,
-		arg.Title,
-		arg.Seo,
-		arg.Blocks,
-		arg.BaseVersionID,
-		arg.DraftVersion,
-	)
-	var i PageDraft
-	err := row.Scan(
-		&i.ID,
-		&i.SiteID,
-		&i.PageID,
-		&i.AuthorID,
-		&i.BaseVersionID,
-		&i.Title,
-		&i.Seo,
-		&i.Blocks,
-		&i.DraftVersion,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const setPublishedVersion = `-- name: SetPublishedVersion :one
 UPDATE pages
-SET published_version_id = $2, updated_at = now()
+SET published_version_id = $2, status = 'published', updated_at = now()
 WHERE id = $1 AND site_id = $3
-RETURNING id, site_id, path, created_by, published_version_id, created_at, updated_at
+RETURNING id, site_id, path, status, created_by, published_version_id, created_at, updated_at
 `
 
 type SetPublishedVersionParams struct {
@@ -696,54 +487,9 @@ func (q *Queries) SetPublishedVersion(ctx context.Context, arg SetPublishedVersi
 		&i.ID,
 		&i.SiteID,
 		&i.Path,
+		&i.Status,
 		&i.CreatedBy,
 		&i.PublishedVersionID,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const updateDraft = `-- name: UpdateDraft :one
-UPDATE page_drafts
-SET title = $4, seo = $5, blocks = $6, draft_version = draft_version + 1,
-	updated_at = now()
-WHERE page_id = $1 AND author_id = $2 AND site_id = $3 AND draft_version = $7
-RETURNING id, site_id, page_id, author_id, base_version_id, title, seo, blocks,
-	draft_version, created_at, updated_at
-`
-
-type UpdateDraftParams struct {
-	PageID       uuid.UUID `json:"page_id"`
-	AuthorID     uuid.UUID `json:"author_id"`
-	SiteID       uuid.UUID `json:"site_id"`
-	Title        string    `json:"title"`
-	Seo          []byte    `json:"seo"`
-	Blocks       []byte    `json:"blocks"`
-	DraftVersion int64     `json:"draft_version"`
-}
-
-func (q *Queries) UpdateDraft(ctx context.Context, arg UpdateDraftParams) (PageDraft, error) {
-	row := q.db.QueryRow(ctx, updateDraft,
-		arg.PageID,
-		arg.AuthorID,
-		arg.SiteID,
-		arg.Title,
-		arg.Seo,
-		arg.Blocks,
-		arg.DraftVersion,
-	)
-	var i PageDraft
-	err := row.Scan(
-		&i.ID,
-		&i.SiteID,
-		&i.PageID,
-		&i.AuthorID,
-		&i.BaseVersionID,
-		&i.Title,
-		&i.Seo,
-		&i.Blocks,
-		&i.DraftVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -754,7 +500,7 @@ const updatePagePath = `-- name: UpdatePagePath :one
 UPDATE pages
 SET path = $2, updated_at = now()
 WHERE id = $1 AND site_id = $3
-RETURNING id, site_id, path, created_by, published_version_id, created_at, updated_at
+RETURNING id, site_id, path, status, created_by, published_version_id, created_at, updated_at
 `
 
 type UpdatePagePathParams struct {
@@ -770,8 +516,59 @@ func (q *Queries) UpdatePagePath(ctx context.Context, arg UpdatePagePathParams) 
 		&i.ID,
 		&i.SiteID,
 		&i.Path,
+		&i.Status,
 		&i.CreatedBy,
 		&i.PublishedVersionID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateVersion = `-- name: UpdateVersion :one
+UPDATE page_versions
+SET title = $4, seo = $5, blocks = $6, name = $7,
+	revision = revision + 1, updated_at = now()
+WHERE id = $1 AND page_id = $2 AND site_id = $3 AND revision = $8
+RETURNING id, site_id, page_id, title, seo, blocks, author_id, actor_kind,
+	name, forked_from_version_id, revision, created_at, updated_at
+`
+
+type UpdateVersionParams struct {
+	ID       uuid.UUID `json:"id"`
+	PageID   uuid.UUID `json:"page_id"`
+	SiteID   uuid.UUID `json:"site_id"`
+	Title    string    `json:"title"`
+	Seo      []byte    `json:"seo"`
+	Blocks   []byte    `json:"blocks"`
+	Name     string    `json:"name"`
+	Revision int64     `json:"revision"`
+}
+
+func (q *Queries) UpdateVersion(ctx context.Context, arg UpdateVersionParams) (PageVersion, error) {
+	row := q.db.QueryRow(ctx, updateVersion,
+		arg.ID,
+		arg.PageID,
+		arg.SiteID,
+		arg.Title,
+		arg.Seo,
+		arg.Blocks,
+		arg.Name,
+		arg.Revision,
+	)
+	var i PageVersion
+	err := row.Scan(
+		&i.ID,
+		&i.SiteID,
+		&i.PageID,
+		&i.Title,
+		&i.Seo,
+		&i.Blocks,
+		&i.AuthorID,
+		&i.ActorKind,
+		&i.Name,
+		&i.ForkedFromVersionID,
+		&i.Revision,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

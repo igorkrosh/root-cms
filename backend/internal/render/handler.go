@@ -27,14 +27,14 @@ type SiteResolver interface {
 }
 
 // PageReader answers with the version the published pointer selects and, for a
-// signed preview, with one explicit draft or version.
+// signed preview, with one explicit version.
 type PageReader interface {
 	PublishedByPath(ctx context.Context, siteID uuid.UUID, path string) (page.PublishedPage, error)
-	PreviewContent(ctx context.Context, siteID, pageID, draftID, versionID uuid.UUID) (page.Content, error)
+	PreviewContent(ctx context.Context, siteID, pageID, versionID uuid.UUID) (page.Content, error)
 }
 
-// Handler is the public page renderer. It never reads drafts except through a
-// verified preview token.
+// Handler is the public page renderer. It never reads a version except through
+// the published pointer or a verified preview token.
 type Handler struct {
 	Sites   SiteResolver
 	Pages   PageReader
@@ -123,7 +123,7 @@ func blockComponents(blocks []page.Block) []templ.Component {
 	for _, block := range blocks {
 		rendered, err := theme.Render(block.Type, block.Props)
 		if err != nil {
-			// Drafts and versions are validated on write; a bad row is skipped rather than
+			// Versions are validated on write; a bad row is skipped rather than
 			// breaking the whole page.
 			continue
 		}
@@ -195,10 +195,10 @@ func (h Handler) servePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	content, err := h.Pages.PreviewContent(ctx, resolved.ID, claims.PageID, claims.DraftID, claims.VersionID)
+	content, err := h.Pages.PreviewContent(ctx, resolved.ID, claims.PageID, claims.VersionID)
 	switch {
 	case errors.Is(err, page.ErrNotFound):
-		writeError(w, r, http.StatusNotFound, "Preview not found", "This page, draft or version no longer exists.")
+		writeError(w, r, http.StatusNotFound, "Preview not found", "This page or version no longer exists.")
 		return
 	case err != nil:
 		writeError(w, r, http.StatusServiceUnavailable, "Preview unavailable", "The preview could not be loaded. Try again later.")

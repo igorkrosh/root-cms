@@ -45,7 +45,7 @@ func (h *Handler) ListPages(
 	return oapi.ListPages200JSONResponse(toOAPIList(pages, total)), nil
 }
 
-// CreatePage creates a page and the creator's first draft.
+// CreatePage creates a draft page and its first version.
 func (h *Handler) CreatePage(
 	ctx context.Context,
 	request oapi.CreatePageRequestObject,
@@ -79,7 +79,7 @@ func (h *Handler) CreatePage(
 	return oapi.CreatePage201JSONResponse(toOAPIDetail(detail)), nil
 }
 
-// GetPage returns one page with the caller's draft.
+// GetPage returns one page with the version it rolls out.
 func (h *Handler) GetPage(
 	ctx context.Context,
 	request oapi.GetPageRequestObject,
@@ -143,7 +143,7 @@ func (h *Handler) UpdatePage(
 	return oapi.UpdatePage200JSONResponse(toOAPIPage(updated)), nil
 }
 
-// DeletePage removes a page, its drafts and versions.
+// DeletePage removes a page and all its versions.
 func (h *Handler) DeletePage(
 	ctx context.Context,
 	request oapi.DeletePageRequestObject,
@@ -169,161 +169,7 @@ func (h *Handler) DeletePage(
 	return oapi.DeletePage204Response{}, nil
 }
 
-// SavePageDraft saves the caller's personal draft.
-func (h *Handler) SavePageDraft(
-	ctx context.Context,
-	request oapi.SavePageDraftRequestObject,
-) (oapi.SavePageDraftResponseObject, error) {
-	principal, ok := httpx.PrincipalFromContext(ctx)
-	if !ok {
-		return oapi.SavePageDraft401JSONResponse(apiError("unauthorized", "no session")), nil
-	}
-	if !principal.HasPermission(PermissionWrite) {
-		return oapi.SavePageDraft403JSONResponse(
-			apiError("forbidden", "the content:write permission is required"),
-		), nil
-	}
-	if request.Body == nil {
-		return oapi.SavePageDraft400JSONResponse(apiError("invalid_request", "missing body")), nil
-	}
-
-	draft, err := h.svc.SaveDraft(
-		ctx,
-		actorFor(principal),
-		request.SiteID,
-		request.PageID,
-		request.Body.Title,
-		seoFromOAPI(request.Body.Seo),
-		blocksFromOAPI(&request.Body.Blocks),
-		request.Body.Version,
-	)
-	if err != nil {
-		return h.saveDraftError(err)
-	}
-
-	return oapi.SavePageDraft200JSONResponse(toOAPIDraft(draft)), nil
-}
-
-// DeletePageDraft discards the caller's personal draft.
-func (h *Handler) DeletePageDraft(
-	ctx context.Context,
-	request oapi.DeletePageDraftRequestObject,
-) (oapi.DeletePageDraftResponseObject, error) {
-	principal, ok := httpx.PrincipalFromContext(ctx)
-	if !ok {
-		return oapi.DeletePageDraft401JSONResponse(apiError("unauthorized", "no session")), nil
-	}
-	if !principal.HasPermission(PermissionWrite) {
-		return oapi.DeletePageDraft403JSONResponse(
-			apiError("forbidden", "the content:write permission is required"),
-		), nil
-	}
-
-	err := h.svc.DeleteDraft(ctx, actorFor(principal), request.SiteID, request.PageID)
-	switch {
-	case errors.Is(err, ErrNotFound):
-		return oapi.DeletePageDraft404JSONResponse(
-			apiError("not_found", "no such site or page"),
-		), nil
-	case err != nil:
-		return nil, fmt.Errorf("deleting page draft: %w", err)
-	}
-
-	return oapi.DeletePageDraft204Response{}, nil
-}
-
-// StartDraftFromVersion replaces the caller's draft with a version.
-func (h *Handler) StartDraftFromVersion(
-	ctx context.Context,
-	request oapi.StartDraftFromVersionRequestObject,
-) (oapi.StartDraftFromVersionResponseObject, error) {
-	principal, ok := httpx.PrincipalFromContext(ctx)
-	if !ok {
-		return oapi.StartDraftFromVersion401JSONResponse(apiError("unauthorized", "no session")), nil
-	}
-	if !principal.HasPermission(PermissionWrite) {
-		return oapi.StartDraftFromVersion403JSONResponse(
-			apiError("forbidden", "the content:write permission is required"),
-		), nil
-	}
-	if request.Body == nil {
-		return oapi.StartDraftFromVersion400JSONResponse(
-			apiError("invalid_request", "missing body"),
-		), nil
-	}
-
-	draft, err := h.svc.StartFromVersion(
-		ctx,
-		actorFor(principal),
-		request.SiteID,
-		request.PageID,
-		request.Body.VersionId,
-		request.Body.DraftVersion,
-	)
-	switch {
-	case errors.Is(err, ErrDraftConflict):
-		return oapi.StartDraftFromVersion409JSONResponse(
-			apiError("draft_conflict", "the draft changed; reload and retry"),
-		), nil
-	case errors.Is(err, ErrNotFound):
-		return oapi.StartDraftFromVersion404JSONResponse(
-			apiError("not_found", "no such site, page or version"),
-		), nil
-	case err != nil:
-		return nil, fmt.Errorf("starting draft from version: %w", err)
-	}
-
-	return oapi.StartDraftFromVersion200JSONResponse(toOAPIDraft(draft)), nil
-}
-
-// ResolveDraftConflict snapshots the server draft and the local content, then
-// replaces the caller's draft with the local content.
-func (h *Handler) ResolveDraftConflict(
-	ctx context.Context,
-	request oapi.ResolveDraftConflictRequestObject,
-) (oapi.ResolveDraftConflictResponseObject, error) {
-	principal, ok := httpx.PrincipalFromContext(ctx)
-	if !ok {
-		return oapi.ResolveDraftConflict401JSONResponse(apiError("unauthorized", "no session")), nil
-	}
-	if !principal.HasPermission(PermissionWrite) {
-		return oapi.ResolveDraftConflict403JSONResponse(
-			apiError("forbidden", "the content:write permission is required"),
-		), nil
-	}
-	if request.Body == nil {
-		return oapi.ResolveDraftConflict400JSONResponse(
-			apiError("invalid_request", "missing body"),
-		), nil
-	}
-
-	message := ""
-	if request.Body.Message != nil {
-		message = *request.Body.Message
-	}
-
-	resolution, err := h.svc.ResolveConflict(
-		ctx,
-		actorFor(principal),
-		request.SiteID,
-		request.PageID,
-		request.Body.Title,
-		seoFromOAPI(request.Body.Seo),
-		blocksFromOAPI(&request.Body.Blocks),
-		message,
-	)
-	if err != nil {
-		return h.resolveConflictError(err)
-	}
-
-	return oapi.ResolveDraftConflict200JSONResponse(oapi.DraftResolution{
-		Draft:         toOAPIDraft(resolution.Draft),
-		ServerVersion: toOAPIVersion(resolution.ServerVersion),
-		MyVersion:     toOAPIVersion(resolution.MyVersion),
-	}), nil
-}
-
-// ListPageVersions returns the versions of a page, newest first.
+// ListPageVersions returns the versions of a page.
 func (h *Handler) ListPageVersions(
 	ctx context.Context,
 	request oapi.ListPageVersionsRequestObject,
@@ -354,7 +200,7 @@ func (h *Handler) ListPageVersions(
 	return oapi.ListPageVersions200JSONResponse(toOAPIListVersions(versions, total)), nil
 }
 
-// CreatePageVersion snapshots the caller's draft as a version.
+// CreatePageVersion creates a version, optionally by copying another one.
 func (h *Handler) CreatePageVersion(
 	ctx context.Context,
 	request oapi.CreatePageVersionRequestObject,
@@ -368,10 +214,17 @@ func (h *Handler) CreatePageVersion(
 			apiError("forbidden", "the content:write permission is required"),
 		), nil
 	}
+	if request.Body == nil {
+		return oapi.CreatePageVersion400JSONResponse(apiError("invalid_request", "missing body")), nil
+	}
 
-	message := ""
-	if request.Body != nil && request.Body.Message != nil {
-		message = *request.Body.Message
+	name := ""
+	if request.Body.Name != nil {
+		name = *request.Body.Name
+	}
+	title := ""
+	if request.Body.Title != nil {
+		title = *request.Body.Title
 	}
 
 	version, err := h.svc.CreateVersion(
@@ -379,25 +232,102 @@ func (h *Handler) CreatePageVersion(
 		actorFor(principal),
 		request.SiteID,
 		request.PageID,
-		message,
+		request.Body.FromVersionId,
+		title,
+		seoFromOAPI(request.Body.Seo),
+		blocksFromOAPI(request.Body.Blocks),
+		name,
 	)
 	switch {
-	case errors.Is(err, ErrInvalidMessage):
+	case errors.Is(err, ErrInvalidTitle):
 		return oapi.CreatePageVersion400JSONResponse(
-			apiError("invalid_request", "the message is too long"),
+			apiError("invalid_request", "the title is empty or too long"),
+		), nil
+	case errors.Is(err, ErrInvalidName):
+		return oapi.CreatePageVersion400JSONResponse(
+			apiError("invalid_request", "the name is too long"),
 		), nil
 	case errors.Is(err, ErrNotFound):
 		return oapi.CreatePageVersion404JSONResponse(
-			apiError("not_found", "no such site, page or draft"),
+			apiError("not_found", "no such site, page or source version"),
 		), nil
 	case err != nil:
+		if response, ok := validationResponse(err); ok {
+			return oapi.CreatePageVersion422JSONResponse(response), nil
+		}
 		return nil, fmt.Errorf("creating page version: %w", err)
 	}
 
 	return oapi.CreatePageVersion201JSONResponse(toOAPIVersion(version)), nil
 }
 
-// DeletePageVersion removes a version.
+// GetPageVersion returns one version.
+func (h *Handler) GetPageVersion(
+	ctx context.Context,
+	request oapi.GetPageVersionRequestObject,
+) (oapi.GetPageVersionResponseObject, error) {
+	principal, ok := httpx.PrincipalFromContext(ctx)
+	if !ok {
+		return oapi.GetPageVersion401JSONResponse(apiError("unauthorized", "no session")), nil
+	}
+
+	version, err := h.svc.GetVersion(
+		ctx,
+		viewerFor(principal),
+		request.SiteID,
+		request.PageID,
+		request.VersionID,
+	)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return oapi.GetPageVersion404JSONResponse(
+			apiError("not_found", "no such site, page or version"),
+		), nil
+	case err != nil:
+		return nil, fmt.Errorf("getting page version: %w", err)
+	}
+
+	return oapi.GetPageVersion200JSONResponse(toOAPIVersion(version)), nil
+}
+
+// SavePageVersion saves a version in place.
+func (h *Handler) SavePageVersion(
+	ctx context.Context,
+	request oapi.SavePageVersionRequestObject,
+) (oapi.SavePageVersionResponseObject, error) {
+	principal, ok := httpx.PrincipalFromContext(ctx)
+	if !ok {
+		return oapi.SavePageVersion401JSONResponse(apiError("unauthorized", "no session")), nil
+	}
+	if !principal.HasPermission(PermissionWrite) {
+		return oapi.SavePageVersion403JSONResponse(
+			apiError("forbidden", "the content:write permission is required"),
+		), nil
+	}
+	if request.Body == nil {
+		return oapi.SavePageVersion400JSONResponse(apiError("invalid_request", "missing body")), nil
+	}
+
+	version, err := h.svc.SaveVersion(
+		ctx,
+		actorFor(principal),
+		request.SiteID,
+		request.PageID,
+		request.VersionID,
+		request.Body.Title,
+		seoFromOAPI(request.Body.Seo),
+		blocksFromOAPI(&request.Body.Blocks),
+		request.Body.Name,
+		request.Body.Revision,
+	)
+	if err != nil {
+		return h.saveVersionError(err)
+	}
+
+	return oapi.SavePageVersion200JSONResponse(toOAPIVersion(version)), nil
+}
+
+// DeletePageVersion removes a version unless the page selects it.
 func (h *Handler) DeletePageVersion(
 	ctx context.Context,
 	request oapi.DeletePageVersionRequestObject,
@@ -412,23 +342,17 @@ func (h *Handler) DeletePageVersion(
 		), nil
 	}
 
-	confirm := request.Params.Confirm != nil && *request.Params.Confirm
 	err := h.svc.DeleteVersion(
 		ctx,
 		actorFor(principal),
 		request.SiteID,
 		request.PageID,
 		request.VersionID,
-		confirm,
 	)
 	switch {
-	case errors.Is(err, ErrVersionPublished):
+	case errors.Is(err, ErrVersionInUse):
 		return oapi.DeletePageVersion409JSONResponse(
-			apiError("published_version", "publish another version or unpublish the page first"),
-		), nil
-	case errors.Is(err, ErrConfirmationRequired):
-		return oapi.DeletePageVersion409JSONResponse(
-			apiError("confirmation_required", "this version has been published; confirm its deletion"),
+			apiError("version_in_use", "publish another version or hide the page first"),
 		), nil
 	case errors.Is(err, ErrNotFound):
 		return oapi.DeletePageVersion404JSONResponse(
@@ -441,7 +365,7 @@ func (h *Handler) DeletePageVersion(
 	return oapi.DeletePageVersion204Response{}, nil
 }
 
-// PublishPage publishes the caller's draft or an explicit version.
+// PublishPage rolls out one version.
 func (h *Handler) PublishPage(
 	ctx context.Context,
 	request oapi.PublishPageRequestObject,
@@ -455,18 +379,23 @@ func (h *Handler) PublishPage(
 			apiError("forbidden", "the content:publish permission is required"),
 		), nil
 	}
-
-	var versionID *uuid.UUID
-	if request.Body != nil && request.Body.VersionId != nil {
-		id := *request.Body.VersionId
-		versionID = &id
+	if request.Body == nil || request.Body.VersionId == uuid.Nil {
+		return oapi.PublishPage400JSONResponse(
+			apiError("invalid_request", "version_id is required"),
+		), nil
 	}
 
-	published, err := h.svc.Publish(ctx, actorFor(principal), request.SiteID, request.PageID, versionID)
+	published, err := h.svc.Publish(
+		ctx,
+		actorFor(principal),
+		request.SiteID,
+		request.PageID,
+		request.Body.VersionId,
+	)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return oapi.PublishPage404JSONResponse(
-			apiError("not_found", "no such site, page, draft or version"),
+			apiError("not_found", "no such site, page or version"),
 		), nil
 	case err != nil:
 		return nil, fmt.Errorf("publishing page: %w", err)
@@ -475,34 +404,33 @@ func (h *Handler) PublishPage(
 	return oapi.PublishPage200JSONResponse(toOAPIPage(published)), nil
 }
 
-// UnpublishPage hides a page by clearing the published pointer.
-func (h *Handler) UnpublishPage(
+// HidePage sets the page status to hidden and keeps the selected version.
+func (h *Handler) HidePage(
 	ctx context.Context,
-	request oapi.UnpublishPageRequestObject,
-) (oapi.UnpublishPageResponseObject, error) {
+	request oapi.HidePageRequestObject,
+) (oapi.HidePageResponseObject, error) {
 	principal, ok := httpx.PrincipalFromContext(ctx)
 	if !ok {
-		return oapi.UnpublishPage401JSONResponse(apiError("unauthorized", "no session")), nil
+		return oapi.HidePage401JSONResponse(apiError("unauthorized", "no session")), nil
 	}
 	if !principal.HasPermission(PermissionPublish) {
-		return oapi.UnpublishPage403JSONResponse(
+		return oapi.HidePage403JSONResponse(
 			apiError("forbidden", "the content:publish permission is required"),
 		), nil
 	}
 
-	hidden, err := h.svc.Unpublish(ctx, actorFor(principal), request.SiteID, request.PageID)
+	hidden, err := h.svc.Hide(ctx, actorFor(principal), request.SiteID, request.PageID)
 	switch {
 	case errors.Is(err, ErrNotFound):
-		return oapi.UnpublishPage404JSONResponse(apiError("not_found", "no such site or page")), nil
+		return oapi.HidePage404JSONResponse(apiError("not_found", "no such site or page")), nil
 	case err != nil:
-		return nil, fmt.Errorf("unpublishing page: %w", err)
+		return nil, fmt.Errorf("hiding page: %w", err)
 	}
 
-	return oapi.UnpublishPage200JSONResponse(toOAPIPage(hidden)), nil
+	return oapi.HidePage200JSONResponse(toOAPIPage(hidden)), nil
 }
 
-// CreatePagePreview returns a short-lived link to the caller's draft or a
-// version.
+// CreatePagePreview returns a short-lived link to a version.
 func (h *Handler) CreatePagePreview(
 	ctx context.Context,
 	request oapi.CreatePagePreviewRequestObject,
@@ -514,24 +442,29 @@ func (h *Handler) CreatePagePreview(
 	if h.signer == nil {
 		return nil, errors.New("preview signer is not configured")
 	}
-
-	var versionID *uuid.UUID
-	if request.Body != nil && request.Body.VersionId != nil {
-		id := *request.Body.VersionId
-		versionID = &id
+	if request.Body == nil || request.Body.VersionId == uuid.Nil {
+		return oapi.CreatePagePreview400JSONResponse(
+			apiError("invalid_request", "version_id is required"),
+		), nil
 	}
 
-	target, host, err := h.svc.Preview(ctx, actorFor(principal), request.SiteID, request.PageID, versionID)
+	host, err := h.svc.Preview(
+		ctx,
+		actorFor(principal),
+		request.SiteID,
+		request.PageID,
+		request.Body.VersionId,
+	)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return oapi.CreatePagePreview404JSONResponse(
-			apiError("not_found", "no such site, page, draft or version"),
+			apiError("not_found", "no such site, page or version"),
 		), nil
 	case err != nil:
 		return nil, fmt.Errorf("creating page preview: %w", err)
 	}
 
-	token, expiresAt := h.signer.Sign(request.SiteID, request.PageID, target.DraftID, target.VersionID)
+	token, expiresAt := h.signer.Sign(request.SiteID, request.PageID, request.Body.VersionId)
 	path := "/_preview/" + token
 
 	return oapi.CreatePagePreview200JSONResponse(oapi.PreviewLink{
@@ -568,55 +501,30 @@ func (h *Handler) createPageError(err error) (oapi.CreatePageResponseObject, err
 	return nil, nil
 }
 
-func (h *Handler) saveDraftError(err error) (oapi.SavePageDraftResponseObject, error) {
+func (h *Handler) saveVersionError(err error) (oapi.SavePageVersionResponseObject, error) {
 	if response, ok := validationResponse(err); ok {
-		return oapi.SavePageDraft422JSONResponse(response), nil
+		return oapi.SavePageVersion422JSONResponse(response), nil
 	}
 
 	switch {
 	case errors.Is(err, ErrInvalidTitle):
-		return oapi.SavePageDraft400JSONResponse(
+		return oapi.SavePageVersion400JSONResponse(
 			apiError("invalid_request", "the title is empty or too long"),
 		), nil
-	case errors.Is(err, ErrDraftConflict):
-		return oapi.SavePageDraft409JSONResponse(
-			apiError("draft_conflict", "the draft changed; reload and retry"),
+	case errors.Is(err, ErrInvalidName):
+		return oapi.SavePageVersion400JSONResponse(
+			apiError("invalid_request", "the name is too long"),
+		), nil
+	case errors.Is(err, ErrVersionConflict):
+		return oapi.SavePageVersion409JSONResponse(
+			apiError("version_conflict", "the version changed; reload and retry"),
 		), nil
 	case errors.Is(err, ErrNotFound):
-		return oapi.SavePageDraft404JSONResponse(
-			apiError("not_found", "no such site or page"),
+		return oapi.SavePageVersion404JSONResponse(
+			apiError("not_found", "no such site, page or version"),
 		), nil
 	case err != nil:
-		return nil, fmt.Errorf("saving page draft: %w", err)
-	}
-
-	return nil, nil
-}
-
-func (h *Handler) resolveConflictError(err error) (oapi.ResolveDraftConflictResponseObject, error) {
-	if response, ok := validationResponse(err); ok {
-		return oapi.ResolveDraftConflict422JSONResponse(response), nil
-	}
-
-	switch {
-	case errors.Is(err, ErrInvalidTitle):
-		return oapi.ResolveDraftConflict400JSONResponse(
-			apiError("invalid_request", "the title is empty or too long"),
-		), nil
-	case errors.Is(err, ErrInvalidMessage):
-		return oapi.ResolveDraftConflict400JSONResponse(
-			apiError("invalid_request", "the message is too long"),
-		), nil
-	case errors.Is(err, ErrDraftConflict):
-		return oapi.ResolveDraftConflict409JSONResponse(
-			apiError("draft_conflict", "the draft changed again; reload and retry"),
-		), nil
-	case errors.Is(err, ErrNotFound):
-		return oapi.ResolveDraftConflict404JSONResponse(
-			apiError("not_found", "no such site or page"),
-		), nil
-	case err != nil:
-		return nil, fmt.Errorf("resolving draft conflict: %w", err)
+		return nil, fmt.Errorf("saving page version: %w", err)
 	}
 
 	return nil, nil
@@ -702,7 +610,7 @@ func toOAPIPage(page Page) oapi.Page {
 		Id:        page.ID,
 		Path:      page.Path,
 		Title:     page.Title,
-		Published: page.Published(),
+		Status:    oapi.PageStatus(page.Status),
 		CreatedAt: page.CreatedAt,
 		UpdatedAt: page.UpdatedAt,
 	}
@@ -722,10 +630,6 @@ func toOAPIDetail(detail PageDetail) oapi.PageDetail {
 	result := oapi.PageDetail{
 		Page: toOAPIPage(detail.Page),
 	}
-	if detail.Draft != nil {
-		draft := toOAPIDraft(*detail.Draft)
-		result.Draft = &draft
-	}
 	if detail.PublishedVersion != nil {
 		version := toOAPIVersion(*detail.PublishedVersion)
 		result.PublishedVersion = &version
@@ -743,30 +647,6 @@ func toOAPIList(pages []Page, total int64) oapi.PageList {
 	return oapi.PageList{Items: items, Total: int(total)}
 }
 
-func toOAPIDraft(draft Draft) oapi.PageDraft {
-	result := oapi.PageDraft{
-		Id:        draft.ID,
-		PageId:    draft.PageID,
-		Title:     draft.Title,
-		Seo:       oapi.PageSEO{Title: draft.SEO.Title, Description: draft.SEO.Description},
-		Blocks:    toOAPIBlocks(draft.Blocks),
-		Version:   draft.Version,
-		CreatedAt: draft.CreatedAt,
-		UpdatedAt: draft.UpdatedAt,
-	}
-
-	if draft.AuthorID != uuid.Nil {
-		author := draft.AuthorID
-		result.AuthorId = &author
-	}
-	if draft.BaseVersionID != uuid.Nil {
-		base := draft.BaseVersionID
-		result.BaseVersionId = &base
-	}
-
-	return result
-}
-
 func toOAPIVersion(version Version) oapi.PageVersion {
 	result := oapi.PageVersion{
 		Id:        version.ID,
@@ -775,17 +655,19 @@ func toOAPIVersion(version Version) oapi.PageVersion {
 		Seo:       oapi.PageSEO{Title: version.SEO.Title, Description: version.SEO.Description},
 		Blocks:    toOAPIBlocks(version.Blocks),
 		ActorKind: oapi.PageVersionActorKind(version.ActorKind),
-		Message:   version.Message,
+		Name:      version.Name,
+		Revision:  version.Revision,
 		CreatedAt: version.CreatedAt,
+		UpdatedAt: version.UpdatedAt,
 	}
 
 	if version.AuthorID != uuid.Nil {
 		author := version.AuthorID
 		result.AuthorId = &author
 	}
-	if version.PublishedAt != nil {
-		published := *version.PublishedAt
-		result.PublishedAt = &published
+	if version.ForkedFromVersionID != uuid.Nil {
+		source := version.ForkedFromVersionID
+		result.ForkedFromVersionId = &source
 	}
 
 	return result

@@ -6,12 +6,11 @@ Postgres as the source of truth. The content model is in
 decisions and their reasoning live in [adr/](adr/).
 
 Status: Caddy, Postgres, Redis, admin authentication, sites and public host
-resolution run. Pages work end to end: each user edits a personal draft with
-autosave, explicit versions and publish anchors are immutable, publishing moves
-the pointer and the public renderer serves the published version at the page
-path. Drafts and versions preview through short-lived signed links without
-publishing. The agent API, media, patterns and the worker are still planned and
-marked as such.
+resolution run. Pages work end to end: versions are mutable and shared, a page
+has a `draft`/`published`/`hidden` status, publishing rolls out one explicit
+version and the public renderer serves it at the page path. Any version previews
+through short-lived signed links without publishing. The agent API, media,
+patterns and the worker are still planned and marked as such.
 
 ## Containers
 
@@ -120,29 +119,31 @@ domain row and nothing else.
 
 ## Pages and rendering
 
-A page is a site-scoped row with a path and a published pointer. Each user has a
-personal mutable draft (`page_drafts`, unique per page and user); the content
-history is explicit immutable versions (`page_versions`). Autosave writes the
-draft with an optimistic version; publishing and rollback move the published
-pointer. The full model is in [content-model.md](content-model.md) and
-[ADR 0009](adr/0009-personal-drafts-and-versions.md).
+A page is a site-scoped row with a path, a status and a published pointer. The
+content lives in mutable, shared versions (`page_versions`) with an optimistic
+`revision`; editing a version overwrites it, and forking copies it into a new
+one. Publishing rolls out an explicit version; hiding keeps the pointer. The
+full model is in [content-model.md](content-model.md) and
+[ADR 0010](adr/0010-mutable-versions-and-page-status.md).
 
-- The admin calls the page API: list, create, autosave the personal draft, create
-  a version, publish, roll back and manage the path. Blocks are validated against
+- The admin calls the page API: list, create, edit a selected version, fork,
+  publish, roll back, hide and manage the path. Blocks are validated against
   the JSON Schema derived from the component's Go props struct; every problem is
   returned with a JSON Pointer.
 - Components live in `backend/theme/` as Go + `templ` and are listed explicitly
   in `theme/registry.go`. There is no template or script editing through the API.
 - Rich text is sanitized on write and again before rendering; `templ.Raw` is used
   only there.
-- The public renderer reads the published version only. It renders the blocks
-  through the theme registry inside `theme/layouts`, sets the title, meta
-  description and canonical URL, and returns `404` for a path without a published
-  version.
-- Draft preview uses a short-lived HMAC link (`/_preview/<token>`) on the site
-  host. The renderer verifies the site, page and draft/version, and responds with
+- The public renderer reads the selected version of a `published` page only. It
+  renders the blocks through the theme registry inside `theme/layouts`, sets the
+  title, meta description and canonical URL, and returns `404` for `draft`,
+  `hidden` and missing paths.
+- Version preview uses a short-lived HMAC link (`/_preview/<token>`) on the site
+  host. The renderer verifies the site, page and version, and responds with
   `no-store`, `noindex` and `no-referrer`. It never enters the public path or
-  cache. The decision is in [ADR 0008](adr/0008-draft-preview.md).
+  cache. The decision is in [ADR 0008](adr/0008-draft-preview.md); the
+  version-only target is in
+  [ADR 0010](adr/0010-mutable-versions-and-page-status.md).
 - Rendered-page caching is not implemented yet; the renderer reads Postgres on
   each request.
 
@@ -212,8 +213,8 @@ sequences and functions, so tables created later by migrations are reachable by
 the app role without another grant.
 
 RLS belongs to the backend's migrations: `ENABLE` and `FORCE ROW LEVEL
-SECURITY` on every site-scoped table (`pages`, `page_drafts` and
-`page_versions` included),
+SECURITY` on every site-scoped table (`pages` and `page_versions`
+included),
 policies comparing `site_id` with `current_setting('app.site_id', true)`; with no
 setting the policies match nothing. `site_domains` and `memberships` also compare
 `app.host`, `app.user_id` and `app.workspace`, which the backend sets per

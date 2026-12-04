@@ -18,9 +18,9 @@ func newTestSigner(now time.Time) *Signer {
 func TestSignAndVerify(t *testing.T) {
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
 	signer := newTestSigner(now)
-	siteID, pageID, draftID := uuid.New(), uuid.New(), uuid.New()
+	siteID, pageID, versionID := uuid.New(), uuid.New(), uuid.New()
 
-	token, expiresAt := signer.Sign(siteID, pageID, draftID, uuid.Nil)
+	token, expiresAt := signer.Sign(siteID, pageID, versionID)
 	if !expiresAt.Equal(now.Add(15 * time.Minute)) {
 		t.Errorf("expiresAt = %s, want %s", expiresAt, now.Add(15*time.Minute))
 	}
@@ -29,11 +29,8 @@ func TestSignAndVerify(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Verify() error = %v", err)
 	}
-	if claims.SiteID != siteID || claims.PageID != pageID || claims.DraftID != draftID {
+	if claims.SiteID != siteID || claims.PageID != pageID || claims.VersionID != versionID {
 		t.Errorf("claims = %+v", claims)
-	}
-	if claims.VersionID != uuid.Nil {
-		t.Errorf("version = %s, want nil", claims.VersionID)
 	}
 	if !claims.ExpiresAt.Equal(expiresAt) {
 		t.Errorf("claims expiry = %s, want %s", claims.ExpiresAt, expiresAt)
@@ -43,7 +40,7 @@ func TestSignAndVerify(t *testing.T) {
 func TestVerifyRejectsExpiredToken(t *testing.T) {
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
 	signer := newTestSigner(now)
-	token, expiresAt := signer.Sign(uuid.New(), uuid.New(), uuid.New(), uuid.Nil)
+	token, expiresAt := signer.Sign(uuid.New(), uuid.New(), uuid.New())
 
 	later := expiresAt // exactly at expiry counts as expired
 	signer.now = func() time.Time { return later }
@@ -56,7 +53,7 @@ func TestVerifyRejectsExpiredToken(t *testing.T) {
 func TestVerifyRejectsTampering(t *testing.T) {
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
 	signer := newTestSigner(now)
-	token, _ := signer.Sign(uuid.New(), uuid.New(), uuid.New(), uuid.Nil)
+	token, _ := signer.Sign(uuid.New(), uuid.New(), uuid.New())
 
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
@@ -86,7 +83,7 @@ func flipFirst(value string) string {
 func TestVerifyRejectsWrongSecret(t *testing.T) {
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
 	signer := newTestSigner(now)
-	token, _ := signer.Sign(uuid.New(), uuid.New(), uuid.New(), uuid.Nil)
+	token, _ := signer.Sign(uuid.New(), uuid.New(), uuid.New())
 
 	other := newTestSigner(now)
 	other.secret = []byte("another-secret-another-secret-1234")

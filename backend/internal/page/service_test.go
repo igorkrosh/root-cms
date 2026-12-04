@@ -32,32 +32,27 @@ func (f *fakeValidator) Validate(blocks []Block) ([]Block, []Problem) {
 type fakeStore struct {
 	detail  PageDetail
 	page    Page
-	draft   Draft
 	ver     Version
 	vers    []Version
 	total   int64
 	err     error
 	content Content
 
-	createdPage   Page
-	createdDraft  Draft
-	savedDraft    Draft
-	savedVersion  int64
-	conflict      Draft
-	conflictMsg   string
-	startVersion  uuid.UUID
-	startExpect   int64
-	publishByID   *uuid.UUID
-	deleted       bool
-	deleteConfirm bool
+	createdPage    Page
+	createdVersion Version
+	savedVersion   Version
+	savedRevision  int64
+	savedID        uuid.UUID
+	publishID      uuid.UUID
+	deleted        bool
 }
 
 func (f *fakeStore) List(context.Context, Viewer, uuid.UUID, int32, int32) ([]Page, int64, error) {
 	return []Page{f.page}, f.total, f.err
 }
 
-func (f *fakeStore) Create(_ context.Context, _ Viewer, page Page, draft Draft) (PageDetail, error) {
-	f.createdPage, f.createdDraft = page, draft
+func (f *fakeStore) Create(_ context.Context, _ Viewer, page Page, version Version) (PageDetail, error) {
+	f.createdPage, f.createdVersion = page, version
 	return f.detail, f.err
 }
 
@@ -74,39 +69,12 @@ func (f *fakeStore) Delete(context.Context, Viewer, uuid.UUID, uuid.UUID) error 
 	return f.err
 }
 
-func (f *fakeStore) SaveDraft(_ context.Context, _ Actor, _, _ uuid.UUID, draft Draft, expected int64) (Draft, error) {
-	f.savedDraft, f.savedVersion = draft, expected
-	return f.draft, f.err
-}
-
-func (f *fakeStore) DeleteDraft(context.Context, Actor, uuid.UUID, uuid.UUID) error {
-	f.deleted = true
-	return f.err
-}
-
-func (f *fakeStore) GetDraft(context.Context, Viewer, uuid.UUID, uuid.UUID) (Draft, error) {
-	if f.err != nil {
-		return Draft{}, f.err
-	}
-	return f.draft, nil
-}
-
-func (f *fakeStore) DraftFromVersion(_ context.Context, _ Actor, _, _, versionID uuid.UUID, expected int64) (Draft, error) {
-	f.startVersion, f.startExpect = versionID, expected
-	return f.draft, f.err
-}
-
-func (f *fakeStore) ResolveConflict(_ context.Context, _ Actor, _, _ uuid.UUID, content Draft, message string) (Draft, Version, Version, error) {
-	f.conflict, f.conflictMsg = content, message
-	return f.draft, f.ver, f.ver, f.err
-}
-
 func (f *fakeStore) ListVersions(context.Context, Viewer, uuid.UUID, uuid.UUID, int32, int32) ([]Version, int64, error) {
 	return f.vers, f.total, f.err
 }
 
 func (f *fakeStore) CreateVersion(_ context.Context, _ Actor, _, _ uuid.UUID, version Version) (Version, error) {
-	f.ver = version
+	f.createdVersion = version
 	return version, f.err
 }
 
@@ -114,26 +82,32 @@ func (f *fakeStore) GetVersion(context.Context, Viewer, uuid.UUID, uuid.UUID, uu
 	return f.ver, f.err
 }
 
-func (f *fakeStore) DeleteVersion(_ context.Context, _ Actor, _, _, _ uuid.UUID, confirm bool) error {
-	f.deleteConfirm = confirm
+func (f *fakeStore) SaveVersion(_ context.Context, _ Actor, _, _, versionID uuid.UUID, version Version, expected int64) (Version, error) {
+	f.savedVersion, f.savedRevision, f.savedID = version, expected, versionID
+	if f.err != nil {
+		return Version{}, f.err
+	}
+	saved := version
+	saved.ID = versionID
+	saved.Revision = expected + 1
+	return saved, nil
+}
+
+func (f *fakeStore) DeleteVersion(context.Context, Actor, uuid.UUID, uuid.UUID, uuid.UUID) error {
 	f.deleted = true
 	return f.err
 }
 
-func (f *fakeStore) PublishDraft(context.Context, Actor, uuid.UUID, uuid.UUID) (Page, error) {
+func (f *fakeStore) Publish(_ context.Context, _ Actor, _, _, versionID uuid.UUID) (Page, error) {
+	f.publishID = versionID
 	return f.page, f.err
 }
 
-func (f *fakeStore) PublishVersion(_ context.Context, _ Actor, _, _, versionID uuid.UUID) (Page, error) {
-	f.publishByID = &versionID
+func (f *fakeStore) Hide(context.Context, Actor, uuid.UUID, uuid.UUID) (Page, error) {
 	return f.page, f.err
 }
 
-func (f *fakeStore) Unpublish(context.Context, Actor, uuid.UUID, uuid.UUID) (Page, error) {
-	return f.page, f.err
-}
-
-func (f *fakeStore) PreviewContent(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID) (Content, error) {
+func (f *fakeStore) PreviewContent(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (Content, error) {
 	return f.content, f.err
 }
 
@@ -195,9 +169,9 @@ func TestCreateRequiresAccess(t *testing.T) {
 	}
 }
 
-func TestCreateNormalizesAndValidates(t *testing.T) {
+func TestCreateNormalizesAndStartsDraft(t *testing.T) {
 	owner := uuid.New()
-	store := &fakeStore{detail: PageDetail{Page: Page{ID: uuid.New()}}}
+	store := &fakeStore{detail: PageDetail{Page: Page{ID: uuid.New(), Status: StatusDraft}}}
 	svc := newService(store, &fakeAccess{allowed: true}, &fakeValidator{})
 
 	_, err := svc.Create(
@@ -215,11 +189,14 @@ func TestCreateNormalizesAndValidates(t *testing.T) {
 	if store.createdPage.Path != "/about" || store.createdPage.CreatedBy != owner {
 		t.Errorf("page = %+v", store.createdPage)
 	}
-	if store.createdDraft.Title != "About us" || store.createdDraft.SEO.Title != "About" {
-		t.Errorf("draft = %+v", store.createdDraft)
+	if store.createdPage.Status != StatusDraft {
+		t.Errorf("status = %q, want draft", store.createdPage.Status)
 	}
-	if store.createdDraft.AuthorID != owner {
-		t.Errorf("draft author = %s, want %s", store.createdDraft.AuthorID, owner)
+	if store.createdVersion.Title != "About us" || store.createdVersion.SEO.Title != "About" {
+		t.Errorf("version = %+v", store.createdVersion)
+	}
+	if store.createdVersion.AuthorID != owner || store.createdVersion.PageID != store.createdPage.ID {
+		t.Errorf("version author/page = %s/%s", store.createdVersion.AuthorID, store.createdVersion.PageID)
 	}
 }
 
@@ -239,103 +216,127 @@ func TestCreateRejectsInvalidBlocks(t *testing.T) {
 	}
 }
 
-func TestSaveDraftPassesExpectedVersion(t *testing.T) {
-	store := &fakeStore{draft: Draft{ID: uuid.New(), Version: 8}}
-	svc := newService(store, &fakeAccess{allowed: true}, &fakeValidator{})
-
-	draft, err := svc.SaveDraft(context.Background(), Actor{UserID: uuid.New(), Kind: ActorHuman}, uuid.New(), uuid.New(), "Title", SEO{}, nil, 7)
-	if err != nil {
-		t.Fatalf("SaveDraft() error = %v", err)
-	}
-	if store.savedVersion != 7 || draft.Version != 8 {
-		t.Errorf("expected/saved = %d/%d", store.savedVersion, draft.Version)
-	}
-}
-
-func TestResolveConflictNormalizes(t *testing.T) {
-	store := &fakeStore{draft: Draft{ID: uuid.New()}, ver: Version{ID: uuid.New()}}
-	svc := newService(store, &fakeAccess{allowed: true}, &fakeValidator{})
-
-	_, err := svc.ResolveConflict(
-		context.Background(),
-		Actor{UserID: uuid.New(), Kind: ActorHuman},
-		uuid.New(), uuid.New(),
-		"  Mine  ", SEO{}, []Block{{ID: "1", Type: "hero", Props: map[string]any{"heading": "Mine"}}},
-		"  note  ",
-	)
-	if err != nil {
-		t.Fatalf("ResolveConflict() error = %v", err)
-	}
-	if store.conflict.Title != "Mine" || store.conflictMsg != "note" {
-		t.Errorf("conflict = %q, message = %q", store.conflict.Title, store.conflictMsg)
-	}
-}
-
-func TestPublishDelegatesDraftAndVersion(t *testing.T) {
+func TestSaveVersionPassesExpectedRevision(t *testing.T) {
+	versionID := uuid.New()
 	store := &fakeStore{}
 	svc := newService(store, &fakeAccess{allowed: true}, &fakeValidator{})
 
-	if _, err := svc.Publish(context.Background(), Actor{UserID: uuid.New(), Kind: ActorHuman}, uuid.New(), uuid.New(), nil); err != nil {
-		t.Fatalf("Publish(draft) error = %v", err)
+	note := "  note  "
+	saved, err := svc.SaveVersion(
+		context.Background(),
+		Actor{UserID: uuid.New(), Kind: ActorHuman},
+		uuid.New(), uuid.New(), versionID,
+		"  Title  ", SEO{}, nil, &note, 7,
+	)
+	if err != nil {
+		t.Fatalf("SaveVersion() error = %v", err)
 	}
-	versionID := uuid.New()
-	if _, err := svc.Publish(context.Background(), Actor{UserID: uuid.New(), Kind: ActorHuman}, uuid.New(), uuid.New(), &versionID); err != nil {
-		t.Fatalf("Publish(version) error = %v", err)
+	if store.savedRevision != 7 || store.savedID != versionID || saved.Revision != 8 {
+		t.Errorf("expected/saved = %d/%d", store.savedRevision, saved.Revision)
 	}
-	if store.publishByID == nil || *store.publishByID != versionID {
-		t.Errorf("published version = %v, want %s", store.publishByID, versionID)
+	if store.savedVersion.Title != "Title" || store.savedVersion.Name != "note" {
+		t.Errorf("version = %+v", store.savedVersion)
 	}
 }
 
-func TestStartFromVersionPassesDraftVersion(t *testing.T) {
-	store := &fakeStore{draft: Draft{ID: uuid.New()}}
+func TestSaveVersionRejectsStaleRevision(t *testing.T) {
+	store := &fakeStore{}
+	svc := newService(store, &fakeAccess{allowed: true}, &fakeValidator{})
+
+	_, err := svc.SaveVersion(
+		context.Background(),
+		Actor{UserID: uuid.New(), Kind: ActorHuman},
+		uuid.New(), uuid.New(), uuid.New(),
+		"Title", SEO{}, nil, nil, 0,
+	)
+	if !errors.Is(err, ErrVersionConflict) {
+		t.Fatalf("SaveVersion() error = %v, want ErrVersionConflict", err)
+	}
+	if store.savedID != uuid.Nil {
+		t.Error("store must not be called with a stale revision")
+	}
+}
+
+func TestCreateVersionForksContent(t *testing.T) {
+	source := Version{
+		ID:     uuid.New(),
+		Title:  "Source",
+		SEO:    SEO{Title: "SEO"},
+		Blocks: []Block{{ID: "1", Type: "hero", Props: map[string]any{"heading": "One"}}},
+	}
+	store := &fakeStore{ver: source}
+	svc := newService(store, &fakeAccess{allowed: true}, &fakeValidator{})
+
+	created, err := svc.CreateVersion(
+		context.Background(),
+		Actor{UserID: uuid.New(), Kind: ActorHuman},
+		uuid.New(), uuid.New(),
+		&source.ID, "", SEO{}, nil, "fork",
+	)
+	if err != nil {
+		t.Fatalf("CreateVersion() error = %v", err)
+	}
+	if created.Title != "Source" || created.ForkedFromVersionID != source.ID || created.Name != "fork" {
+		t.Errorf("created = %+v", created)
+	}
+}
+
+func TestCreateVersionNewRequiresTitle(t *testing.T) {
+	store := &fakeStore{}
+	svc := newService(store, &fakeAccess{allowed: true}, &fakeValidator{})
+
+	_, err := svc.CreateVersion(
+		context.Background(),
+		Actor{UserID: uuid.New(), Kind: ActorHuman},
+		uuid.New(), uuid.New(), nil, "  ", SEO{}, nil, "",
+	)
+	if !errors.Is(err, ErrInvalidTitle) {
+		t.Fatalf("CreateVersion() error = %v, want ErrInvalidTitle", err)
+	}
+	if store.createdVersion.ID != uuid.Nil {
+		t.Error("store must not be called for an empty title")
+	}
+}
+
+func TestPublishDelegatesVersion(t *testing.T) {
+	store := &fakeStore{}
 	svc := newService(store, &fakeAccess{allowed: true}, &fakeValidator{})
 	versionID := uuid.New()
 
-	if _, err := svc.StartFromVersion(context.Background(), Actor{UserID: uuid.New(), Kind: ActorHuman}, uuid.New(), uuid.New(), versionID, 3); err != nil {
-		t.Fatalf("StartFromVersion() error = %v", err)
+	if _, err := svc.Publish(context.Background(), Actor{UserID: uuid.New(), Kind: ActorHuman}, uuid.New(), uuid.New(), versionID); err != nil {
+		t.Fatalf("Publish() error = %v", err)
 	}
-	if store.startVersion != versionID || store.startExpect != 3 {
-		t.Errorf("version/expected = %s/%d", store.startVersion, store.startExpect)
+	if store.publishID != versionID {
+		t.Errorf("published version = %s, want %s", store.publishID, versionID)
 	}
 }
 
-func TestPreviewTargetsDraftOrVersion(t *testing.T) {
-	draftID := uuid.New()
-	store := &fakeStore{draft: Draft{ID: draftID}}
+func TestPreviewTargetsVersion(t *testing.T) {
+	versionID := uuid.New()
+	store := &fakeStore{ver: Version{ID: versionID}}
 	svc := newService(store, &fakeAccess{allowed: true, host: "site-a.localhost"}, &fakeValidator{})
 
-	target, host, err := svc.Preview(context.Background(), Actor{UserID: uuid.New(), Kind: ActorHuman}, uuid.New(), uuid.New(), nil)
+	host, err := svc.Preview(context.Background(), Actor{UserID: uuid.New(), Kind: ActorHuman}, uuid.New(), uuid.New(), versionID)
 	if err != nil {
-		t.Fatalf("Preview(draft) error = %v", err)
+		t.Fatalf("Preview() error = %v", err)
 	}
-	if target.DraftID != draftID || target.VersionID != uuid.Nil || host != "site-a.localhost" {
-		t.Errorf("target = %+v host = %q", target, host)
-	}
-
-	versionID := uuid.New()
-	store.ver = Version{ID: versionID}
-	target, _, err = svc.Preview(context.Background(), Actor{UserID: uuid.New(), Kind: ActorHuman}, uuid.New(), uuid.New(), &versionID)
-	if err != nil {
-		t.Fatalf("Preview(version) error = %v", err)
-	}
-	if target.VersionID != versionID || target.DraftID != uuid.Nil {
-		t.Errorf("target = %+v", target)
+	if host != "site-a.localhost" {
+		t.Errorf("host = %q", host)
 	}
 }
 
-func TestResolveConflictRejectsLongMessage(t *testing.T) {
+func TestSaveVersionRejectsLongName(t *testing.T) {
 	store := &fakeStore{}
 	svc := newService(store, &fakeAccess{allowed: true}, &fakeValidator{})
 
-	_, err := svc.ResolveConflict(
+	_, err := svc.SaveVersion(
 		context.Background(),
 		Actor{UserID: uuid.New(), Kind: ActorHuman},
-		uuid.New(), uuid.New(),
-		"Title", SEO{}, nil, strings.Repeat("x", maxMessageLength+1),
+		uuid.New(), uuid.New(), uuid.New(),
+		"Title", SEO{}, nil, ptr(strings.Repeat("x", maxNameLength+1)), 1,
 	)
-	if !errors.Is(err, ErrInvalidMessage) {
-		t.Fatalf("ResolveConflict() error = %v, want ErrInvalidMessage", err)
+	if !errors.Is(err, ErrInvalidName) {
+		t.Fatalf("SaveVersion() error = %v, want ErrInvalidName", err)
 	}
 }
 
@@ -347,4 +348,8 @@ func TestAccessFailureIsWrapped(t *testing.T) {
 	if err == nil || errors.Is(err, ErrNotFound) {
 		t.Fatalf("Get() error = %v, want a wrapped access failure", err)
 	}
+}
+
+func ptr(value string) *string {
+	return &value
 }
