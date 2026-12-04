@@ -125,6 +125,9 @@ func TestRepositoryMutableVersions(t *testing.T) {
 		t.Fatalf("versions = %d/%d, want 1", len(versions), total)
 	}
 	initial := versions[0]
+	if initial.AuthorEmail == "" {
+		t.Error("version author email is missing")
+	}
 
 	saved, err := repo.SaveVersion(ctx, Actor{UserID: f.owner, Kind: ActorHuman}, f.siteID, pageID, initial.ID, Version{
 		Title:  "About v2",

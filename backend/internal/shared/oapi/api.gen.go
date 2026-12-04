@@ -202,7 +202,7 @@ type PageSEO struct {
 // PageVersion defines model for PageVersion.
 type PageVersion struct {
 	ActorKind PageVersionActorKind `json:"actor_kind"`
-	AuthorId  *openapi_types.UUID  `json:"author_id"`
+	Author    *User                `json:"author,omitempty"`
 	Blocks    []Block              `json:"blocks"`
 	CreatedAt time.Time            `json:"created_at"`
 

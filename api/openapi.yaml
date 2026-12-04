@@ -1319,10 +1319,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Block"
-        author_id:
-          type: string
-          format: uuid
-          nullable: true
+        author:
+          $ref: "#/components/schemas/User"
         actor_kind:
           type: string
           enum: [human, agent, mcp]

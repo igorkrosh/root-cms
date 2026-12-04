@@ -97,6 +97,7 @@ type Version struct {
 	SEO                 SEO
 	Blocks              []Block
 	AuthorID            uuid.UUID
+	AuthorEmail         string
 	ActorKind           string
 	Name                string
 	ForkedFromVersionID uuid.UUID

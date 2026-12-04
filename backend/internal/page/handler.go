@@ -661,9 +661,8 @@ func toOAPIVersion(version Version) oapi.PageVersion {
 		UpdatedAt: version.UpdatedAt,
 	}
 
-	if version.AuthorID != uuid.Nil {
-		author := version.AuthorID
-		result.AuthorId = &author
+	if version.AuthorID != uuid.Nil && version.AuthorEmail != "" {
+		result.Author = &oapi.User{Id: version.AuthorID, Email: version.AuthorEmail}
 	}
 	if version.ForkedFromVersionID != uuid.Nil {
 		source := version.ForkedFromVersionID

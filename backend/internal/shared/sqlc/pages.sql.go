@@ -200,10 +200,12 @@ func (q *Queries) GetPublishedPage(ctx context.Context, arg GetPublishedPagePara
 }
 
 const getVersion = `-- name: GetVersion :one
-SELECT id, site_id, page_id, title, seo, blocks, author_id, actor_kind,
-	name, forked_from_version_id, revision, created_at, updated_at
-FROM page_versions
-WHERE id = $1 AND page_id = $2 AND site_id = $3
+SELECT v.id, v.site_id, v.page_id, v.title, v.seo, v.blocks, v.author_id,
+	COALESCE(u.email, '') AS author_email, v.actor_kind, v.name,
+	v.forked_from_version_id, v.revision, v.created_at, v.updated_at
+FROM page_versions v
+LEFT JOIN users u ON u.id = v.author_id
+WHERE v.id = $1 AND v.page_id = $2 AND v.site_id = $3
 `
 
 type GetVersionParams struct {
@@ -212,9 +214,26 @@ type GetVersionParams struct {
 	SiteID uuid.UUID `json:"site_id"`
 }
 
-func (q *Queries) GetVersion(ctx context.Context, arg GetVersionParams) (PageVersion, error) {
+type GetVersionRow struct {
+	ID                  uuid.UUID   `json:"id"`
+	SiteID              uuid.UUID   `json:"site_id"`
+	PageID              uuid.UUID   `json:"page_id"`
+	Title               string      `json:"title"`
+	Seo                 []byte      `json:"seo"`
+	Blocks              []byte      `json:"blocks"`
+	AuthorID            pgtype.UUID `json:"author_id"`
+	AuthorEmail         string      `json:"author_email"`
+	ActorKind           string      `json:"actor_kind"`
+	Name                string      `json:"name"`
+	ForkedFromVersionID pgtype.UUID `json:"forked_from_version_id"`
+	Revision            int64       `json:"revision"`
+	CreatedAt           time.Time   `json:"created_at"`
+	UpdatedAt           time.Time   `json:"updated_at"`
+}
+
+func (q *Queries) GetVersion(ctx context.Context, arg GetVersionParams) (GetVersionRow, error) {
 	row := q.db.QueryRow(ctx, getVersion, arg.ID, arg.PageID, arg.SiteID)
-	var i PageVersion
+	var i GetVersionRow
 	err := row.Scan(
 		&i.ID,
 		&i.SiteID,
@@ -223,6 +242,7 @@ func (q *Queries) GetVersion(ctx context.Context, arg GetVersionParams) (PageVer
 		&i.Seo,
 		&i.Blocks,
 		&i.AuthorID,
+		&i.AuthorEmail,
 		&i.ActorKind,
 		&i.Name,
 		&i.ForkedFromVersionID,
@@ -385,11 +405,13 @@ func (q *Queries) ListPages(ctx context.Context, arg ListPagesParams) ([]ListPag
 }
 
 const listVersions = `-- name: ListVersions :many
-SELECT id, site_id, page_id, title, seo, blocks, author_id, actor_kind,
-	name, forked_from_version_id, revision, created_at, updated_at
-FROM page_versions
-WHERE page_id = $1 AND site_id = $2
-ORDER BY updated_at DESC, id
+SELECT v.id, v.site_id, v.page_id, v.title, v.seo, v.blocks, v.author_id,
+	COALESCE(u.email, '') AS author_email, v.actor_kind, v.name,
+	v.forked_from_version_id, v.revision, v.created_at, v.updated_at
+FROM page_versions v
+LEFT JOIN users u ON u.id = v.author_id
+WHERE v.page_id = $1 AND v.site_id = $2
+ORDER BY v.updated_at DESC, v.id
 LIMIT $3 OFFSET $4
 `
 
@@ -400,7 +422,24 @@ type ListVersionsParams struct {
 	Offset int32     `json:"offset"`
 }
 
-func (q *Queries) ListVersions(ctx context.Context, arg ListVersionsParams) ([]PageVersion, error) {
+type ListVersionsRow struct {
+	ID                  uuid.UUID   `json:"id"`
+	SiteID              uuid.UUID   `json:"site_id"`
+	PageID              uuid.UUID   `json:"page_id"`
+	Title               string      `json:"title"`
+	Seo                 []byte      `json:"seo"`
+	Blocks              []byte      `json:"blocks"`
+	AuthorID            pgtype.UUID `json:"author_id"`
+	AuthorEmail         string      `json:"author_email"`
+	ActorKind           string      `json:"actor_kind"`
+	Name                string      `json:"name"`
+	ForkedFromVersionID pgtype.UUID `json:"forked_from_version_id"`
+	Revision            int64       `json:"revision"`
+	CreatedAt           time.Time   `json:"created_at"`
+	UpdatedAt           time.Time   `json:"updated_at"`
+}
+
+func (q *Queries) ListVersions(ctx context.Context, arg ListVersionsParams) ([]ListVersionsRow, error) {
 	rows, err := q.db.Query(ctx, listVersions,
 		arg.PageID,
 		arg.SiteID,
@@ -411,9 +450,9 @@ func (q *Queries) ListVersions(ctx context.Context, arg ListVersionsParams) ([]P
 		return nil, err
 	}
 	defer rows.Close()
-	items := []PageVersion{}
+	items := []ListVersionsRow{}
 	for rows.Next() {
-		var i PageVersion
+		var i ListVersionsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.SiteID,
@@ -422,6 +461,7 @@ func (q *Queries) ListVersions(ctx context.Context, arg ListVersionsParams) ([]P
 			&i.Seo,
 			&i.Blocks,
 			&i.AuthorID,
+			&i.AuthorEmail,
 			&i.ActorKind,
 			&i.Name,
 			&i.ForkedFromVersionID,

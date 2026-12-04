@@ -138,7 +138,7 @@ func (r *Repository) Get(
 			if err != nil {
 				return fmt.Errorf("getting published version: %w", err)
 			}
-			value := versionFromRow(version)
+			value := versionFromGetRow(version)
 			published = &value
 		}
 
@@ -248,7 +248,7 @@ func (r *Repository) ListVersions(
 			return fmt.Errorf("listing versions: %w", err)
 		}
 		for _, row := range rows {
-			versions = append(versions, versionFromRow(row))
+			versions = append(versions, versionFromListRow(row))
 		}
 
 		total, err = q.CountVersions(ctx, sqlc.CountVersionsParams{
@@ -327,7 +327,7 @@ func (r *Repository) GetVersion(
 			return fmt.Errorf("getting version: %w", err)
 		}
 
-		version = versionFromRow(row)
+		version = versionFromGetRow(row)
 		return nil
 	})
 	if err != nil {
@@ -375,7 +375,7 @@ func (r *Repository) SaveVersion(
 			return err
 		}
 
-		row, err := q.UpdateVersion(ctx, sqlc.UpdateVersionParams{
+		if _, err := q.UpdateVersion(ctx, sqlc.UpdateVersionParams{
 			ID:       versionID,
 			PageID:   pageID,
 			SiteID:   siteID,
@@ -384,15 +384,23 @@ func (r *Repository) SaveVersion(
 			Blocks:   blocks,
 			Name:     version.Name,
 			Revision: expectedRevision,
-		})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrVersionConflict
-		}
-		if err != nil {
+		}); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrVersionConflict
+			}
 			return fmt.Errorf("updating version: %w", err)
 		}
 
-		saved = versionFromRow(row)
+		row, err := q.GetVersion(ctx, sqlc.GetVersionParams{
+			ID:     versionID,
+			PageID: pageID,
+			SiteID: siteID,
+		})
+		if err != nil {
+			return fmt.Errorf("getting saved version: %w", err)
+		}
+
+		saved = versionFromGetRow(row)
 		return nil
 	})
 	if err != nil {
@@ -619,7 +627,7 @@ func insertVersion(ctx context.Context, q *sqlc.Queries, version Version) (Versi
 		return Version{}, err
 	}
 
-	row, err := q.InsertVersion(ctx, sqlc.InsertVersionParams{
+	if _, err := q.InsertVersion(ctx, sqlc.InsertVersionParams{
 		ID:                  version.ID,
 		SiteID:              version.SiteID,
 		PageID:              version.PageID,
@@ -630,12 +638,20 @@ func insertVersion(ctx context.Context, q *sqlc.Queries, version Version) (Versi
 		ActorKind:           version.ActorKind,
 		Name:                version.Name,
 		ForkedFromVersionID: pgUUID(version.ForkedFromVersionID),
-	})
-	if err != nil {
+	}); err != nil {
 		return Version{}, fmt.Errorf("inserting version: %w", err)
 	}
 
-	return versionFromRow(row), nil
+	row, err := q.GetVersion(ctx, sqlc.GetVersionParams{
+		ID:     version.ID,
+		PageID: version.PageID,
+		SiteID: version.SiteID,
+	})
+	if err != nil {
+		return Version{}, fmt.Errorf("getting inserted version: %w", err)
+	}
+
+	return versionFromGetRow(row), nil
 }
 
 func pageFromGetRow(row sqlc.GetPageRow) Page {
@@ -668,7 +684,7 @@ func pageFromListRow(row sqlc.ListPagesRow) Page {
 	}
 }
 
-func versionFromRow(row sqlc.PageVersion) Version {
+func versionFromGetRow(row sqlc.GetVersionRow) Version {
 	return Version{
 		ID:                  row.ID,
 		SiteID:              row.SiteID,
@@ -677,6 +693,26 @@ func versionFromRow(row sqlc.PageVersion) Version {
 		SEO:                 decodeSEO(row.Seo),
 		Blocks:              decodeBlocks(row.Blocks),
 		AuthorID:            uuidFromPg(row.AuthorID),
+		AuthorEmail:         row.AuthorEmail,
+		ActorKind:           row.ActorKind,
+		Name:                row.Name,
+		ForkedFromVersionID: uuidFromPg(row.ForkedFromVersionID),
+		Revision:            row.Revision,
+		CreatedAt:           row.CreatedAt,
+		UpdatedAt:           row.UpdatedAt,
+	}
+}
+
+func versionFromListRow(row sqlc.ListVersionsRow) Version {
+	return Version{
+		ID:                  row.ID,
+		SiteID:              row.SiteID,
+		PageID:              row.PageID,
+		Title:               row.Title,
+		SEO:                 decodeSEO(row.Seo),
+		Blocks:              decodeBlocks(row.Blocks),
+		AuthorID:            uuidFromPg(row.AuthorID),
+		AuthorEmail:         row.AuthorEmail,
 		ActorKind:           row.ActorKind,
 		Name:                row.Name,
 		ForkedFromVersionID: uuidFromPg(row.ForkedFromVersionID),
