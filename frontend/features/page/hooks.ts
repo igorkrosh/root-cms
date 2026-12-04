@@ -9,6 +9,7 @@ import {
 
 import {
   PAGE_SIZE,
+  VERSIONS_PAGE_SIZE,
   createPage,
   createPagePreview,
   createVersion,
@@ -16,6 +17,7 @@ import {
   deleteVersion,
   fetchPage,
   fetchPages,
+  fetchVersion,
   fetchVersions,
   hidePage,
   pageKeys,
@@ -26,7 +28,6 @@ import {
 import type {
   CreatePageRequest,
   CreateVersionRequest,
-  PageVersionList,
   SaveVersionRequest,
   UpdatePageRequest,
 } from "./model";
@@ -51,11 +52,31 @@ export function usePage(siteID: string, pageID: string | null) {
   });
 }
 
-/** The versions of a page, most recently updated first. */
-export function usePageVersions(siteID: string, pageID: string) {
+/** One page of versions, most recently updated first. */
+export function usePageVersions(
+  siteID: string,
+  pageID: string,
+  page: number,
+  pageSize: number = VERSIONS_PAGE_SIZE,
+) {
   return useQuery({
-    queryKey: pageKeys.versions(siteID, pageID),
-    queryFn: () => fetchVersions(siteID, pageID),
+    queryKey: pageKeys.versionsPage(siteID, pageID, page, pageSize),
+    queryFn: () => fetchVersions(siteID, pageID, page, pageSize),
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+  });
+}
+
+/** One explicit version, independent of the table's current page. */
+export function useVersion(
+  siteID: string,
+  pageID: string,
+  versionID: string | null,
+) {
+  return useQuery({
+    queryKey: pageKeys.version(siteID, pageID, versionID ?? ""),
+    queryFn: () => fetchVersion(siteID, pageID, versionID as string),
+    enabled: versionID !== null,
     staleTime: 0,
   });
 }
@@ -95,16 +116,7 @@ export function useCreateVersion(siteID: string, pageID: string) {
 
   return useMutation({
     mutationFn: (input: CreateVersionRequest) => createVersion(siteID, pageID, input),
-    onSuccess: (version) => {
-      // Insert immediately so navigating to the new version does not fall back
-      // to the previous one while the list refetches.
-      queryClient.setQueryData<PageVersionList>(
-        pageKeys.versions(siteID, pageID),
-        (current) =>
-          current
-            ? { items: [version, ...current.items], total: current.total + 1 }
-            : current,
-      );
+    onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: pageKeys.versions(siteID, pageID),
       });

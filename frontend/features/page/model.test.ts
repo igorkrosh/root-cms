@@ -15,7 +15,7 @@ const version: PageVersion = {
   title: "About",
   seo: { title: "About us", description: "What we do" },
   blocks: [{ id: "b1", type: "hero", props: { heading: "Hi" } }],
-  author_id: "user-1",
+  author: { id: "user-1", email: "editor@example.test" },
   actor_kind: "human",
   name: "first",
   forked_from_version_id: null,

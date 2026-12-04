@@ -14,6 +14,7 @@ import type {
 } from "./model";
 
 export const PAGE_SIZE = 10;
+export const VERSIONS_PAGE_SIZE = 10;
 
 export const pageKeys = {
   all: (siteID: string) => ["sites", siteID, "pages"] as const,
@@ -24,6 +25,10 @@ export const pageKeys = {
     [...pageKeys.all(siteID), "detail", pageID] as const,
   versions: (siteID: string, pageID: string) =>
     [...pageKeys.all(siteID), "versions", pageID] as const,
+  versionsPage: (siteID: string, pageID: string, page: number, pageSize: number) =>
+    [...pageKeys.versions(siteID, pageID), page, pageSize] as const,
+  version: (siteID: string, pageID: string, versionID: string) =>
+    [...pageKeys.versions(siteID, pageID), "one", versionID] as const,
 };
 
 const pagePath = (siteID: string, pageID: string) =>
@@ -75,12 +80,29 @@ export function deletePage(siteID: string, pageID: string): Promise<void> {
   return apiRequest<void>(pagePath(siteID, pageID), { method: "DELETE" });
 }
 
-/** GET /api/v1/sites/{siteID}/pages/{pageID}/versions */
+/** GET /api/v1/sites/{siteID}/pages/{pageID}/versions?limit=&offset= */
 export function fetchVersions(
   siteID: string,
   pageID: string,
+  page: number,
+  pageSize: number = VERSIONS_PAGE_SIZE,
 ): Promise<PageVersionList> {
-  return apiRequest<PageVersionList>(`${pagePath(siteID, pageID)}/versions?limit=100`);
+  const offset = (page - 1) * pageSize;
+
+  return apiRequest<PageVersionList>(
+    `${pagePath(siteID, pageID)}/versions?limit=${pageSize}&offset=${offset}`,
+  );
+}
+
+/** GET /api/v1/sites/{siteID}/pages/{pageID}/versions/{versionID} */
+export function fetchVersion(
+  siteID: string,
+  pageID: string,
+  versionID: string,
+): Promise<PageVersion> {
+  return apiRequest<PageVersion>(
+    `${pagePath(siteID, pageID)}/versions/${encodeURIComponent(versionID)}`,
+  );
 }
 
 /** POST /api/v1/sites/{siteID}/pages/{pageID}/versions */

@@ -1,11 +1,20 @@
 "use client";
 
-import { Button, Card, Modal, useOverlayState } from "@heroui/react";
+import {
+  Button,
+  Modal,
+  Pagination,
+  Table,
+  Tooltip,
+  useOverlayState,
+} from "@heroui/react";
 import { Eye, GitBranch, History, Pencil, Trash2, Upload } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { FormError } from "@/shared/ui/FormError";
+import { initial } from "@/shared/ui/initial";
 
+import { VERSIONS_PAGE_SIZE } from "../api";
 import {
   useCreatePreview,
   useCreateVersion,
@@ -13,7 +22,13 @@ import {
   usePageVersions,
   usePublishPage,
 } from "../hooks";
-import { pageErrorMessage, previewURL, type PageStatus, type PageVersion } from "../model";
+import {
+  pageErrorMessage,
+  pageNumbers,
+  previewURL,
+  type PageStatus,
+  type PageVersion,
+} from "../model";
 import { CreateVersionButton } from "./CreateVersionButton";
 
 /** Versions of a page: edit, fork, preview, publish and delete. */
@@ -38,168 +53,32 @@ export function VersionList({
   publicHost?: string;
   onSelect: (version: PageVersion) => void;
 }) {
-  const { data, error, isPending } = usePageVersions(siteID, pageID);
+  const [page, setPage] = useState(1);
+  const { data, error, isPending } = usePageVersions(siteID, pageID, page);
   const publish = usePublishPage(siteID, pageID);
   const fork = useCreateVersion(siteID, pageID);
-  const [actionError, setActionError] = useState<string | null>(null);
-
-  function publishVersion(versionID: string) {
-    setActionError(null);
-    publish.mutate(versionID, {
-      onError: (cause) =>
-        setActionError(pageErrorMessage(cause, "Could not publish this version.")),
-    });
-  }
-
-  function forkVersion(version: PageVersion) {
-    setActionError(null);
-    fork.mutate(
-      {
-        from_version_id: version.id,
-        name: `Fork of ${version.name || version.title}`,
-      },
-      {
-        onSuccess: onSelect,
-        onError: (cause) =>
-          setActionError(pageErrorMessage(cause, "Could not fork this version.")),
-      },
-    );
-  }
-
-  return (
-    <Card>
-      <Card.Header>
-        <Card.Title className="flex items-center gap-2">
-          <History aria-hidden className="size-4" />
-          Versions
-        </Card.Title>
-        <Card.Description>
-          Every version is editable and shared with the site team. The page
-          rolls out one of them; forking copies content into a new version.
-        </Card.Description>
-      </Card.Header>
-
-      <Card.Content className="flex flex-col gap-3">
-        {canWrite ? (
-          <div>
-            <CreateVersionButton pageID={pageID} siteID={siteID} onCreated={onSelect} />
-          </div>
-        ) : null}
-
-        {isPending ? (
-          <p className="text-sm text-muted" role="status">
-            Loading…
-          </p>
-        ) : null}
-        {error ? (
-          <FormError>Could not load the versions. Try again.</FormError>
-        ) : null}
-
-        <ul className="flex flex-col divide-y divide-border">
-          {data?.items.map((version) => {
-            const live = version.id === publishedVersionID;
-            const active = version.id === activeVersionID;
-
-            return (
-              <li key={version.id} className="flex flex-col gap-2 py-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium text-foreground">
-                    {version.name || "Untitled version"}
-                  </span>
-                  {active ? (
-                    <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-soft-foreground">
-                      Editing
-                    </span>
-                  ) : null}
-                  {live ? (
-                    <span className="rounded-full bg-success-soft px-2 py-0.5 text-xs font-medium text-success-soft-foreground">
-                      {pageStatus === "hidden" ? "Last live" : "Live"}
-                    </span>
-                  ) : null}
-                  <span className="text-xs text-muted">
-                    {version.title} · {version.actor_kind} ·{" "}
-                    {formatDate(version.updated_at)}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {active ? null : (
-                    <Button size="sm" variant="secondary" onPress={() => onSelect(version)}>
-                      <Pencil aria-hidden className="size-4" />
-                      Edit this version
-                    </Button>
-                  )}
-                  <PreviewVersionButton
-                    pageID={pageID}
-                    publicHost={publicHost}
-                    siteID={siteID}
-                    versionID={version.id}
-                  />
-                  {canWrite ? (
-                    <Button
-                      isDisabled={fork.isPending}
-                      size="sm"
-                      variant="ghost"
-                      onPress={() => forkVersion(version)}
-                    >
-                      <GitBranch aria-hidden className="size-4" />
-                      Fork
-                    </Button>
-                  ) : null}
-                  {canPublish && !live ? (
-                    <Button
-                      isDisabled={publish.isPending}
-                      size="sm"
-                      variant="ghost"
-                      onPress={() => publishVersion(version.id)}
-                    >
-                      <Upload aria-hidden className="size-4" />
-                      Roll out
-                    </Button>
-                  ) : null}
-                  {canPublish && !live ? (
-                    <DeleteVersionButton
-                      pageID={pageID}
-                      siteID={siteID}
-                      version={version}
-                    />
-                  ) : null}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-
-        <FormError>{actionError}</FormError>
-        {data && data.items.length === 0 ? (
-          <p className="text-sm text-muted">
-            No versions yet. Create one to start editing.
-          </p>
-        ) : null}
-      </Card.Content>
-    </Card>
-  );
-}
-
-function PreviewVersionButton({
-  siteID,
-  pageID,
-  versionID,
-  publicHost,
-}: {
-  siteID: string;
-  pageID: string;
-  versionID: string;
-  publicHost?: string;
-}) {
+  const remove = useDeleteVersion(siteID, pageID);
   const preview = useCreatePreview(siteID, pageID);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<PageVersion | null>(null);
+  const deleteState = useOverlayState();
 
-  function open() {
-    setError(null);
+  const versions = data?.items ?? [];
+  const total = data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / VERSIONS_PAGE_SIZE));
+  const first = total === 0 ? 0 : (page - 1) * VERSIONS_PAGE_SIZE + 1;
+  const last = Math.min(page * VERSIONS_PAGE_SIZE, total);
+
+  function selectCreated(version: PageVersion) {
+    setPage(1);
+    onSelect(version);
+  }
+
+  function previewVersion(version: PageVersion) {
+    setActionError(null);
     const tab = window.open("", "_blank");
 
-    preview.mutate(versionID, {
+    preview.mutate(version.id, {
       onSuccess: (link) => {
         const url = previewURL(link, publicHost, window.location.port);
         if (tab) {
@@ -211,74 +90,295 @@ function PreviewVersionButton({
       },
       onError: (cause) => {
         tab?.close();
-        setError(pageErrorMessage(cause, "Could not create a preview link."));
+        setActionError(pageErrorMessage(cause, "Could not create a preview link."));
       },
     });
   }
 
-  return (
-    <span className="inline-flex flex-wrap items-center gap-2">
-      <Button isDisabled={preview.isPending} size="sm" variant="ghost" onPress={open}>
-        <Eye aria-hidden className="size-4" />
-        Preview
-      </Button>
-      {error ? (
-        <span className="text-xs text-danger" role="alert">
-          {error}
-        </span>
-      ) : null}
-    </span>
-  );
-}
+  function forkVersion(version: PageVersion) {
+    setActionError(null);
+    fork.mutate(
+      {
+        from_version_id: version.id,
+        name: `Fork of ${version.name || version.title}`,
+      },
+      {
+        onSuccess: selectCreated,
+        onError: (cause) =>
+          setActionError(pageErrorMessage(cause, "Could not fork this version.")),
+      },
+    );
+  }
 
-function DeleteVersionButton({
-  siteID,
-  pageID,
-  version,
-}: {
-  siteID: string;
-  pageID: string;
-  version: PageVersion;
-}) {
-  const state = useOverlayState();
-  const remove = useDeleteVersion(siteID, pageID);
-  const [error, setError] = useState<string | null>(null);
-
-  function handleDelete() {
-    setError(null);
-    remove.mutate(version.id, {
-      onSuccess: () => state.close(),
+  function rolloutVersion(version: PageVersion) {
+    setActionError(null);
+    publish.mutate(version.id, {
       onError: (cause) =>
-        setError(pageErrorMessage(cause, "Could not delete the version.")),
+        setActionError(pageErrorMessage(cause, "Could not publish this version.")),
+    });
+  }
+
+  function askDelete(version: PageVersion) {
+    setDeleteTarget(version);
+    deleteState.open();
+  }
+
+  function confirmDelete() {
+    if (!deleteTarget) {
+      return;
+    }
+    const moveToPreviousPage = versions.length === 1 && page > 1;
+    setActionError(null);
+    remove.mutate(deleteTarget.id, {
+      onSuccess: () => {
+        deleteState.close();
+        setDeleteTarget(null);
+        if (moveToPreviousPage) {
+          setPage((current) => Math.max(1, current - 1));
+        }
+      },
+      onError: (cause) =>
+        setActionError(pageErrorMessage(cause, "Could not delete the version.")),
     });
   }
 
   return (
-    <>
-      <Button
-        isIconOnly
-        aria-label={`Delete version ${version.title}`}
-        className="text-danger"
-        size="sm"
-        variant="ghost"
-        onPress={state.open}
-      >
-        <Trash2 aria-hidden className="size-4" />
-      </Button>
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+            <History aria-hidden className="size-4" />
+            Versions
+          </h2>
+          <p className="text-sm text-muted">
+            Every version is editable and shared with the site team. The page
+            rolls out one of them; forking copies content into a new version.
+          </p>
+        </div>
+        {canWrite ? (
+          <CreateVersionButton pageID={pageID} siteID={siteID} onCreated={selectCreated} />
+        ) : null}
+      </div>
 
-      <Modal.Backdrop isOpen={state.isOpen} onOpenChange={state.setOpen}>
+      {isPending ? (
+        <p className="text-sm text-muted" role="status">
+          Loading…
+        </p>
+      ) : null}
+      {error ? (
+        <FormError>Could not load the versions. Try again.</FormError>
+      ) : null}
+
+      {versions.length > 0 ? (
+        <Table>
+          <Table.ScrollContainer>
+            <Table.Content aria-label="Versions" className="min-w-[860px]">
+              <Table.Header>
+                <Table.Column className="w-[34%] min-w-[240px]" isRowHeader>
+                  Version
+                </Table.Column>
+                <Table.Column className="w-[180px]">Author</Table.Column>
+                <Table.Column className="w-[170px]">Status</Table.Column>
+                <Table.Column className="w-[160px]">Updated</Table.Column>
+                <Table.Column className="w-[200px]">
+                  <span className="sr-only">Actions</span>
+                </Table.Column>
+              </Table.Header>
+              <Table.Body>
+                {versions.map((version) => {
+                  const live = version.id === publishedVersionID;
+                  const active = version.id === activeVersionID;
+                  const source = version.forked_from_version_id
+                    ? versions.find((item) => item.id === version.forked_from_version_id)
+                    : undefined;
+                  const sourceLabel = source
+                    ? `Fork of ${source.name || source.title}`
+                    : "Forked version";
+
+                  return (
+                    <Table.Row key={version.id}>
+                      <Table.Cell>
+                        <div className="flex min-w-0 flex-col">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="truncate font-medium text-foreground">
+                              {version.name || "Untitled version"}
+                            </span>
+                            {version.forked_from_version_id ? (
+                              <Tooltip delay={0}>
+                                <Tooltip.Trigger
+                                  aria-label={sourceLabel}
+                                  className="inline-flex shrink-0 text-muted"
+                                >
+                                  <GitBranch aria-hidden className="size-3.5" />
+                                </Tooltip.Trigger>
+                                <Tooltip.Content>{sourceLabel}</Tooltip.Content>
+                              </Tooltip>
+                            ) : null}
+                          </div>
+                          <span className="truncate text-xs text-muted">{version.title}</span>
+                        </div>
+                      </Table.Cell>
+                      <Table.Cell>
+                        {version.author ? (
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span
+                              aria-hidden
+                              className="flex size-7 shrink-0 items-center justify-center rounded-full bg-default text-xs font-semibold text-foreground"
+                            >
+                              {initial(version.author.email)}
+                            </span>
+                            <div className="min-w-0">
+                              <div
+                                className="truncate text-sm text-muted"
+                                title={version.author.email}
+                              >
+                                {version.author.email}
+                              </div>
+                              <div className="text-xs text-muted">{version.actor_kind}</div>
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-sm text-muted">—</span>
+                        )}
+                      </Table.Cell>
+                      <Table.Cell>
+                        <div className="flex flex-wrap gap-1">
+                          {live ? (
+                            <span className="rounded-full bg-success-soft px-2 py-0.5 text-xs font-medium text-success-soft-foreground">
+                              {pageStatus === "hidden" ? "Last live" : "Live"}
+                            </span>
+                          ) : null}
+                          {active ? (
+                            <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-soft-foreground">
+                              Editing
+                            </span>
+                          ) : null}
+                          {!live && !active ? (
+                            <span className="text-xs text-muted">—</span>
+                          ) : null}
+                        </div>
+                      </Table.Cell>
+                      <Table.Cell>
+                        <span className="whitespace-nowrap text-sm text-muted">
+                          {formatDate(version.updated_at)}
+                        </span>
+                      </Table.Cell>
+                      <Table.Cell>
+                        <div className="flex items-center justify-end gap-1">
+                          {!active ? (
+                            <VersionAction
+                              label="Edit this version"
+                              onPress={() => onSelect(version)}
+                            >
+                              <Pencil aria-hidden className="size-4" />
+                            </VersionAction>
+                          ) : null}
+                          <VersionAction
+                            isDisabled={preview.isPending}
+                            label="Preview"
+                            onPress={() => previewVersion(version)}
+                          >
+                            <Eye aria-hidden className="size-4" />
+                          </VersionAction>
+                          {canWrite ? (
+                            <VersionAction
+                              isDisabled={fork.isPending}
+                              label="Fork"
+                              onPress={() => forkVersion(version)}
+                            >
+                              <GitBranch aria-hidden className="size-4" />
+                            </VersionAction>
+                          ) : null}
+                          {canPublish && !live ? (
+                            <VersionAction
+                              isDisabled={publish.isPending}
+                              label="Roll out"
+                              onPress={() => rolloutVersion(version)}
+                            >
+                              <Upload aria-hidden className="size-4" />
+                            </VersionAction>
+                          ) : null}
+                          {canPublish && !live ? (
+                            <VersionAction
+                              danger
+                              label="Delete"
+                              onPress={() => askDelete(version)}
+                            >
+                              <Trash2 aria-hidden className="size-4" />
+                            </VersionAction>
+                          ) : null}
+                        </div>
+                      </Table.Cell>
+                    </Table.Row>
+                  );
+                })}
+              </Table.Body>
+            </Table.Content>
+          </Table.ScrollContainer>
+        </Table>
+      ) : null}
+
+      {totalPages > 1 ? (
+        <Pagination>
+          <Pagination.Summary>
+            Showing {first}–{last} of {total} versions
+          </Pagination.Summary>
+          <Pagination.Content>
+            <Pagination.Item>
+              <Pagination.Previous
+                isDisabled={page === 1}
+                onPress={() => setPage((current) => Math.max(1, current - 1))}
+              >
+                <Pagination.PreviousIcon />
+                <span>Previous</span>
+              </Pagination.Previous>
+            </Pagination.Item>
+
+            {pageNumbers(page, totalPages).map((value, index) =>
+              value === "ellipsis" ? (
+                <Pagination.Item key={`ellipsis-${index}`}>
+                  <Pagination.Ellipsis />
+                </Pagination.Item>
+              ) : (
+                <Pagination.Item key={value}>
+                  <Pagination.Link isActive={value === page} onPress={() => setPage(value)}>
+                    {value}
+                  </Pagination.Link>
+                </Pagination.Item>
+              ),
+            )}
+
+            <Pagination.Item>
+              <Pagination.Next
+                isDisabled={page === totalPages}
+                onPress={() => setPage((current) => Math.min(totalPages, current + 1))}
+              >
+                <span>Next</span>
+                <Pagination.NextIcon />
+              </Pagination.Next>
+            </Pagination.Item>
+          </Pagination.Content>
+        </Pagination>
+      ) : null}
+
+      <FormError>{actionError}</FormError>
+      {!isPending && !error && versions.length === 0 ? (
+        <p className="text-sm text-muted">No versions yet. Create one to start editing.</p>
+      ) : null}
+
+      <Modal.Backdrop isOpen={deleteState.isOpen} onOpenChange={deleteState.setOpen}>
         <Modal.Container>
           <Modal.Dialog className="sm:max-w-md">
             <Modal.CloseTrigger />
             <Modal.Header>
               <Modal.Heading>Delete this version?</Modal.Heading>
               <p className="mt-1.5 text-sm text-muted">
-                The version and its content are removed permanently. Preview
-                links to it stop working. The page stays on the live version.
+                {deleteTarget?.name ? `“${deleteTarget.name}” and its content` : "The version and its content"}{" "}
+                are removed permanently. Preview links to it stop working. The page
+                stays on the live version.
               </p>
             </Modal.Header>
             <Modal.Body>
-              <FormError>{error}</FormError>
               <div className="flex justify-end gap-2">
                 <Button slot="close" variant="secondary">
                   Cancel
@@ -286,7 +386,7 @@ function DeleteVersionButton({
                 <Button
                   isDisabled={remove.isPending}
                   variant="danger"
-                  onPress={handleDelete}
+                  onPress={confirmDelete}
                 >
                   {remove.isPending ? "Deleting…" : "Delete version"}
                 </Button>
@@ -295,7 +395,38 @@ function DeleteVersionButton({
           </Modal.Dialog>
         </Modal.Container>
       </Modal.Backdrop>
-    </>
+    </div>
+  );
+}
+
+function VersionAction({
+  label,
+  danger = false,
+  isDisabled = false,
+  onPress,
+  children,
+}: {
+  label: string;
+  danger?: boolean;
+  isDisabled?: boolean;
+  onPress: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip delay={0}>
+      <Button
+        isIconOnly
+        aria-label={label}
+        className={danger ? "text-danger" : undefined}
+        isDisabled={isDisabled}
+        size="sm"
+        variant="ghost"
+        onPress={onPress}
+      >
+        {children}
+      </Button>
+      <Tooltip.Content>{label}</Tooltip.Content>
+    </Tooltip>
   );
 }
 

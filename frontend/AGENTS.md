@@ -151,7 +151,8 @@ repository pins TypeScript 6.0.3.
   "<name>"`); the name identifies the version, is editable in General and is
   autosaved with the content. The `revision` optimistic-lock counter is internal
   and is never displayed: the live badge belongs to the version line, not the
-  page title.
+  page title. The selected version is loaded by id, so it may sit on any page of
+  the versions table.
 - Autosave and Save write the selected version in place. `revision` drives
   optimistic locking; a `409 version_conflict` stops autosave and shows the
   Reload / Save my copy as a new version actions. The second creates a new
@@ -163,10 +164,13 @@ repository pins TypeScript 6.0.3.
   what the server already has. A live version has no roll-out action: the button
   is hidden. Page visibility (Hide/Show) lives in the Page status card, not in
   the header, which only rolls out the selected version.
-- `VersionList` shows every version, the live one and which is being edited. It
-  can edit, fork, preview, roll out and delete. The selected version cannot be
-  deleted; that is the only protection. Creating a blank version and forking use
-  the same `CreateVersionButton`.
+- `VersionList` is a borderless table under a `Versions` heading with the New
+  version button on the same row. Columns: name/title, author (email and actor
+  kind), status (`Live`, `Last live`, `Editing`), updated time and icon actions
+  with tooltips. It is paginated server-side (10 per page) and can edit, fork,
+  preview, roll out and delete. The selected version cannot be deleted; that is
+  the only protection. Creating a blank version and forking use the same
+  `CreateVersionButton`.
 - Preview asks the API for a short-lived signed link for the selected version and
   opens it in a new tab. The editor opens the tab synchronously before the
   request so a popup blocker does not eat it. The link is a bearer token and

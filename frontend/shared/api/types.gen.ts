@@ -471,8 +471,7 @@ export interface components {
             title: string;
             seo: components["schemas"]["PageSEO"];
             blocks: components["schemas"]["Block"][];
-            /** Format: uuid */
-            author_id?: string | null;
+            author?: components["schemas"]["User"];
             /** @enum {string} */
             actor_kind: "human" | "agent" | "mcp";
             /** @description The name of the version; it identifies the version and can be edited. */

@@ -31,6 +31,7 @@ import {
   usePageVersions,
   usePublishPage,
   useUpdatePagePath,
+  useVersion,
   useVersionAutosave,
   type PageDetail,
   type PageStatus,
@@ -82,11 +83,13 @@ function PageEditorVersions({
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { data, error, isPending, refetch } = usePageVersions(siteID, pageID);
+  const firstPage = usePageVersions(siteID, pageID, 1);
 
   const requested = searchParams.get("version");
-  const versions = data?.items ?? [];
-  const selected = versions.find((version) => version.id === requested) ?? versions[0];
+  const defaultVersion = firstPage.data?.items[0];
+  const versionID = requested ?? defaultVersion?.id ?? null;
+  const versionQuery = useVersion(siteID, pageID, versionID);
+  const selected = versionQuery.data ?? (requested === null ? defaultVersion : undefined);
 
   useEffect(() => {
     if (selected && requested !== selected.id) {
@@ -96,7 +99,7 @@ function PageEditorVersions({
     }
   }, [selected, requested, router, siteID, pageID]);
 
-  if (isPending) {
+  if (firstPage.isPending || (versionID !== null && !selected && versionQuery.isPending)) {
     return (
       <p className="text-sm text-muted" role="status">
         Loading versions…
@@ -104,7 +107,7 @@ function PageEditorVersions({
     );
   }
 
-  if (error) {
+  if (firstPage.error) {
     return (
       <Card className="mx-auto w-full max-w-3xl">
         <Card.Header>
@@ -115,7 +118,7 @@ function PageEditorVersions({
     );
   }
 
-  if (!selected) {
+  if (!versionID) {
     return (
       <Card className="mx-auto w-full max-w-3xl">
         <Card.Header>
@@ -135,6 +138,29 @@ function PageEditorVersions({
     );
   }
 
+  if (!selected) {
+    return (
+      <Card className="mx-auto w-full max-w-3xl">
+        <Card.Header>
+          <Card.Title>Version unavailable</Card.Title>
+          <Card.Description>
+            This version does not exist or was deleted.
+          </Card.Description>
+        </Card.Header>
+        {defaultVersion ? (
+          <Card.Content>
+            <Button
+              variant="secondary"
+              onPress={() => selectVersion(router, siteID, pageID, defaultVersion.id)}
+            >
+              Open latest version
+            </Button>
+          </Card.Content>
+        ) : null}
+      </Card>
+    );
+  }
+
   return (
     <VersionEditor
       key={selected.id}
@@ -142,11 +168,10 @@ function PageEditorVersions({
       pageID={pageID}
       siteID={siteID}
       version={selected}
-      versions={versions}
       onSelect={(version) => selectVersion(router, siteID, pageID, version.id)}
       onRefreshVersion={async () => {
-        const result = await refetch();
-        return result.data?.items.find((item) => item.id === selected.id);
+        const result = await versionQuery.refetch();
+        return result.data;
       }}
     />
   );
@@ -157,7 +182,6 @@ function VersionEditor({
   pageID,
   detail,
   version,
-  versions,
   onSelect,
   onRefreshVersion,
 }: {
@@ -165,7 +189,6 @@ function VersionEditor({
   pageID: string;
   detail: PageDetail;
   version: PageVersion;
-  versions: PageVersion[];
   onSelect: (version: PageVersion) => void;
   onRefreshVersion: () => Promise<PageVersion | undefined>;
 }) {
@@ -661,9 +684,6 @@ function VersionEditor({
             siteID={siteID}
             onSelect={onSelect}
           />
-          <p className="text-xs text-muted">
-            {versions.length} version{versions.length === 1 ? "" : "s"} in total.
-          </p>
         </Tabs.Panel>
       </Tabs>
     </div>

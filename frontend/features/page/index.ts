@@ -1,5 +1,6 @@
 export {
   PAGE_SIZE,
+  VERSIONS_PAGE_SIZE,
   createPage,
   createPagePreview,
   createVersion,
@@ -7,6 +8,7 @@ export {
   deleteVersion,
   fetchPage,
   fetchPages,
+  fetchVersion,
   fetchVersions,
   hidePage,
   pageKeys,
@@ -32,6 +34,7 @@ export {
   usePublishPage,
   useSaveVersion,
   useUpdatePagePath,
+  useVersion,
 } from "./hooks";
 export {
   PERMISSION_CONTENT_PUBLISH,
