@@ -141,6 +141,36 @@ services:
       retries: 5
       start_period: 5s
 
+  worker:
+    build:
+      context: ./backend
+    container_name: ${APP_NAME:-root-cms}-worker
+    restart: unless-stopped
+    entrypoint: ["/usr/local/bin/worker"]
+    environment:
+      BUILD_ENV: ${BUILD_ENV:-dev}
+      # Pattern rollouts are heavy; keep the concurrency low.
+      WORKER_MAX_WORKERS: ${WORKER_MAX_WORKERS:-2}
+      DATABASE_HOST: db
+      DATABASE_PORT: 5432
+      DATABASE_NAME: ${DATABASE_NAME:-root_cms}
+      # The runtime connects as the application role, never as the owner.
+      DATABASE_APP_USER: ${DATABASE_APP_USER:-root_cms_app}
+      DATABASE_APP_PASSWORD: ${DATABASE_APP_PASSWORD:?set DATABASE_APP_PASSWORD in .env}
+      # The owner runs migrations at startup and is never used for queries.
+      DATABASE_USER: ${DATABASE_USER:-root_cms}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?set DATABASE_PASSWORD in .env}
+      # Shared config loader; the worker needs no admin bootstrap or previews.
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?set ADMIN_EMAIL in .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:?set INTERNAL_API_SECRET in .env}
+      PREVIEW_SECRET: ${PREVIEW_SECRET:?set PREVIEW_SECRET in .env}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - internal
+
 networks:
   internal:
 

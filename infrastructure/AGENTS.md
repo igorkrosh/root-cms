@@ -7,9 +7,9 @@ Environment for Root CMS: Caddy, Postgres, Redis, helper scripts.
 
 Status: Caddy, Postgres, Redis and their scripts are implemented, and the
 compose skeleton runs: Caddy, Postgres, Redis, a backend with admin
-authentication, sites and host resolution, and the admin panel with its site
-list. The worker and the remaining scripts are planned. The rest of this file
-describes the target state.
+authentication, sites and host resolution, the worker that runs River jobs, and
+the admin panel with its site list. The remaining scripts are planned. The rest
+of this file describes the target state.
 
 ## Target structure
 
@@ -123,11 +123,16 @@ describes the target state.
 ## Compose
 
 - Services: `caddy`, `frontend`, `backend`, `worker`, `db`, `redis`.
-  `backend` and `worker` share one image and differ only by command.
+  `backend` and `worker` share one image and differ only by command: the worker
+  overrides the entrypoint to `/usr/local/bin/worker` and publishes no port.
+- The worker applies the goose and River migrations at startup too, so it can
+  start before the backend. `WORKER_MAX_WORKERS` (default 2) bounds its
+  concurrency; pattern roll-outs are batched writes and stay low.
 - Only `caddy` publishes ports. Everything else is on `internal`.
 - Shared env: `APP_NAME`, `APP_DOMAIN`, `BUILD_ENV`, `API_PORT`,
-  `FRONTEND_PORT`, `HTTP_PORT`, `HTTPS_PORT`, `DATABASE_*`, `REDIS_*`,
-  `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `INTERNAL_API_SECRET`.
+  `FRONTEND_PORT`, `WORKER_MAX_WORKERS`, `HTTP_PORT`, `HTTPS_PORT`,
+  `DATABASE_*`, `REDIS_*`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`,
+  `INTERNAL_API_SECRET`.
 - The backend receives `DATABASE_USER`/`DATABASE_PASSWORD` for migrations and
   `ADMIN_EMAIL`/`ADMIN_PASSWORD` for the first admin; all four are required.
 - `ADMIN_*` bootstraps the first admin only while no active admin exists;

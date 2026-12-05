@@ -1,7 +1,7 @@
 # Local development
 
 Runs the compose environment on a development machine: `caddy`, `db`, `redis`,
-the backend and the admin panel. The panel asks for a login; the first admin
+the backend, the worker and the admin panel. The panel asks for a login; the first admin
 comes from `.env`. Sites are created at `/sites`, pages at `/sites/<id>/pages`;
 a public host renders its published pages, and a host that belongs to no site is
 `404` and gets no certificate.
@@ -25,6 +25,7 @@ cp .env.example .env
 openssl rand -hex 32
 docker compose up -d
 docker compose logs -f caddy
+docker compose logs -f worker   # River jobs, including pattern roll-outs
 ```
 
 These values are required by design: `docker compose config` and
