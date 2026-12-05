@@ -15,6 +15,7 @@ import (
 type Config struct {
 	BuildEnv          string
 	APIPort           int
+	WorkerMaxWorkers  int
 	Database          Database
 	RedisAddr         string
 	InternalAPISecret string
@@ -73,10 +74,15 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	workerMaxWorkers, err := envInt("WORKER_MAX_WORKERS", 2)
+	if err != nil {
+		return Config{}, err
+	}
 
 	cfg := Config{
 		BuildEnv:          env("BUILD_ENV", "dev"),
 		APIPort:           apiPort,
+		WorkerMaxWorkers:  workerMaxWorkers,
 		RedisAddr:         env("REDIS_ADDR", "redis:6379"),
 		InternalAPISecret: os.Getenv("INTERNAL_API_SECRET"),
 		PreviewSecret:     os.Getenv("PREVIEW_SECRET"),
@@ -128,6 +134,9 @@ func Load() (Config, error) {
 	}
 	if cfg.PreviewTTL <= 0 || cfg.PreviewTTL > 24*time.Hour {
 		return Config{}, fmt.Errorf("PREVIEW_TTL: want a positive duration up to 24h")
+	}
+	if cfg.WorkerMaxWorkers < 1 || cfg.WorkerMaxWorkers > 100 {
+		return Config{}, fmt.Errorf("WORKER_MAX_WORKERS: want between 1 and 100")
 	}
 
 	return cfg, nil

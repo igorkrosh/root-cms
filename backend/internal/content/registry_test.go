@@ -1,8 +1,11 @@
 package content
 
 import (
+	"context"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
 
 	"root-cms/internal/page"
 )
@@ -34,10 +37,13 @@ func TestComponentsExposeSchemasAndExamples(t *testing.T) {
 func TestValidateFillsMissingBlockID(t *testing.T) {
 	registry := NewRegistry()
 
-	blocks, problems := registry.Validate([]page.Block{{
+	blocks, problems, err := registry.Validate(context.Background(), uuid.New(), []page.Block{{
 		Type:  "hero",
 		Props: map[string]any{"heading": "Hi"},
 	}})
+	if err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
 	if len(problems) != 0 {
 		t.Fatalf("problems = %+v, want none", problems)
 	}
@@ -49,11 +55,14 @@ func TestValidateFillsMissingBlockID(t *testing.T) {
 func TestValidateReportsEveryProblem(t *testing.T) {
 	registry := NewRegistry()
 
-	_, problems := registry.Validate([]page.Block{
+	_, problems, err := registry.Validate(context.Background(), uuid.New(), []page.Block{
 		{ID: "same", Type: "hero", Props: map[string]any{"heading": ""}},
 		{ID: "same", Type: "nope", Props: map[string]any{}},
 		{ID: "third", Type: "hero", Props: map[string]any{"heading": "Ok", "typo": true}},
 	})
+	if err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
 
 	if len(problems) != 4 {
 		t.Fatalf("problems = %d (%+v), want 4", len(problems), problems)
@@ -75,13 +84,16 @@ func TestValidateReportsEveryProblem(t *testing.T) {
 func TestValidateSanitizesRichText(t *testing.T) {
 	registry := NewRegistry()
 
-	blocks, problems := registry.Validate([]page.Block{{
+	blocks, problems, err := registry.Validate(context.Background(), uuid.New(), []page.Block{{
 		ID:   "text",
 		Type: "rich_text",
 		Props: map[string]any{
 			"html": `<p onclick="alert(1)">ok</p><script>alert(1)</script>`,
 		},
 	}})
+	if err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
 	if len(problems) != 0 {
 		t.Fatalf("problems = %+v, want none", problems)
 	}
@@ -98,12 +110,15 @@ func TestValidateSanitizesRichText(t *testing.T) {
 func TestValidateNormalizesBlockLabel(t *testing.T) {
 	registry := NewRegistry()
 
-	blocks, problems := registry.Validate([]page.Block{{
+	blocks, problems, err := registry.Validate(context.Background(), uuid.New(), []page.Block{{
 		ID:    "hero",
 		Type:  "hero",
 		Label: "  Intro  ",
 		Props: map[string]any{"heading": "Hi"},
 	}})
+	if err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
 	if len(problems) != 0 {
 		t.Fatalf("problems = %+v, want none", problems)
 	}
@@ -115,13 +130,90 @@ func TestValidateNormalizesBlockLabel(t *testing.T) {
 func TestValidateRejectsLongBlockLabel(t *testing.T) {
 	registry := NewRegistry()
 
-	_, problems := registry.Validate([]page.Block{{
+	_, problems, err := registry.Validate(context.Background(), uuid.New(), []page.Block{{
 		ID:    "hero",
 		Type:  "hero",
 		Label: strings.Repeat("x", maxBlockLabelLength+1),
 		Props: map[string]any{"heading": "Hi"},
 	}})
+	if err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
 	if len(problems) != 1 || problems[0].Pointer != "/blocks/0/label" {
 		t.Fatalf("problems = %+v, want one on /blocks/0/label", problems)
+	}
+}
+
+type fakePatterns struct {
+	versionID uuid.UUID
+	err       error
+}
+
+func (f fakePatterns) PatternVersionExists(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (bool, error) {
+	return f.versionID != uuid.Nil, f.err
+}
+
+func TestValidateAcceptsPinnedPattern(t *testing.T) {
+	registry := NewRegistry()
+	patternID := uuid.New()
+	versionID := uuid.New()
+	registry.UsePatterns(fakePatterns{versionID: versionID})
+
+	blocks, problems, err := registry.Validate(context.Background(), uuid.New(), []page.Block{{
+		ID:   "p1",
+		Type: PatternType,
+		Props: map[string]any{
+			"pattern_id":         patternID.String(),
+			"pattern_version_id": versionID.String(),
+		},
+	}})
+	if err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
+	if len(problems) != 0 {
+		t.Fatalf("problems = %+v, want none", problems)
+	}
+	if blocks[0].Props["pattern_id"] != patternID.String() {
+		t.Errorf("pattern_id = %v, want %s", blocks[0].Props["pattern_id"], patternID)
+	}
+}
+
+func TestValidateRejectsMissingPatternVersion(t *testing.T) {
+	registry := NewRegistry()
+	registry.UsePatterns(fakePatterns{})
+
+	_, problems, err := registry.Validate(context.Background(), uuid.New(), []page.Block{{
+		ID:   "p1",
+		Type: PatternType,
+		Props: map[string]any{
+			"pattern_id":         uuid.NewString(),
+			"pattern_version_id": uuid.NewString(),
+		},
+	}})
+	if err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
+	if len(problems) != 1 || problems[0].Pointer != "/blocks/0/props/pattern_version_id" {
+		t.Fatalf("problems = %+v, want one on the pattern version", problems)
+	}
+}
+
+func TestValidateForPatternRejectsNesting(t *testing.T) {
+	registry := NewRegistry()
+	registry.UsePatterns(fakePatterns{versionID: uuid.New()})
+
+	_, problems, err := registry.ValidateForPattern(context.Background(), uuid.New(), []page.Block{{
+		ID:   "p1",
+		Type: PatternType,
+		Props: map[string]any{
+			"pattern_id":         uuid.NewString(),
+			"pattern_version_id": uuid.NewString(),
+		},
+	}})
+	if err != nil {
+		t.Fatalf("ValidateForPattern() error = %v", err)
+	}
+	if len(problems) != 1 || problems[0].Pointer != "/blocks/0/type" {
+		t.Fatalf("problems = %+v, want one on the block type", problems)
 	}
 }

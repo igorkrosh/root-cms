@@ -170,7 +170,8 @@ type Access interface {
 }
 
 // Validator validates and normalizes blocks. It is implemented by the content
-// overlay and injected in cmd.
+// overlay and injected in cmd. An error is an infrastructure failure, a problem
+// is invalid content.
 type Validator interface {
-	Validate(blocks []Block) ([]Block, []Problem)
+	Validate(ctx context.Context, siteID uuid.UUID, blocks []Block) ([]Block, []Problem, error)
 }

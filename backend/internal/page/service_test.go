@@ -25,8 +25,8 @@ type fakeValidator struct {
 	problems []Problem
 }
 
-func (f *fakeValidator) Validate(blocks []Block) ([]Block, []Problem) {
-	return blocks, f.problems
+func (f *fakeValidator) Validate(_ context.Context, _ uuid.UUID, blocks []Block) ([]Block, []Problem, error) {
+	return blocks, f.problems, nil
 }
 
 type fakeStore struct {

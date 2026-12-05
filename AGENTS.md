@@ -20,7 +20,8 @@ Status: the compose environment runs; the backend implements admin
 authentication, sites with primary and extra domains, site deletion, public host
 resolution, pages with mutable versions, an explicit draft/hidden/published
 status and explicit publishing, signed short-lived preview links for versions,
-and the public renderer for published pages. The admin panel has its login, the site list, site settings and
+the public renderer for published pages, and patterns: immutable versions pinned
+by pages, rolled out by a River job in `cmd/worker`. The admin panel has its login, the site list, site settings and
 the pages list with the block editor. This file and the
 per-container `AGENTS.md` files record the decisions the implementation must
 follow. Each container file keeps its own `Status` section up to date once
@@ -57,9 +58,9 @@ and ask.
 
 - One entry point: Caddy terminates TLS and routes by host. `admin.<domain>` →
   admin frontend; every other host → backend (public rendering and API).
-- The backend is a single Go binary with three roles: `cmd/api` (HTTP),
+- The backend is one Go image with three commands: `cmd/api` (HTTP),
   `cmd/worker` (background jobs, river on Postgres) and `cmd/mcp` (MCP adapter
-  over the same REST API).
+  over the same REST API; planned).
 - Postgres is the source of truth, including jobs. Redis holds rendered pages,
   rate limits and cache invalidation only.
 - Public pages are rendered server-side from the version a published page rolls

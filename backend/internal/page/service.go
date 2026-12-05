@@ -86,7 +86,7 @@ func (s *Service) Create(
 	if err != nil {
 		return PageDetail{}, err
 	}
-	blocks, err = s.validateBlocks(blocks)
+	blocks, err = s.validateBlocks(ctx, siteID, blocks)
 	if err != nil {
 		return PageDetail{}, err
 	}
@@ -235,7 +235,7 @@ func (s *Service) CreateVersion(
 		if err != nil {
 			return Version{}, err
 		}
-		blocks, err = s.validateBlocks(blocks)
+		blocks, err = s.validateBlocks(ctx, siteID, blocks)
 		if err != nil {
 			return Version{}, err
 		}
@@ -266,7 +266,7 @@ func (s *Service) SaveVersion(
 	if err != nil {
 		return Version{}, err
 	}
-	blocks, err = s.validateBlocks(blocks)
+	blocks, err = s.validateBlocks(ctx, siteID, blocks)
 	if err != nil {
 		return Version{}, err
 	}
@@ -456,12 +456,15 @@ func normalizeSEO(seo SEO) SEO {
 	}
 }
 
-func (s *Service) validateBlocks(blocks []Block) ([]Block, error) {
+func (s *Service) validateBlocks(ctx context.Context, siteID uuid.UUID, blocks []Block) ([]Block, error) {
 	if blocks == nil {
 		blocks = []Block{}
 	}
 
-	normalized, problems := s.validator.Validate(blocks)
+	normalized, problems, err := s.validator.Validate(ctx, siteID, blocks)
+	if err != nil {
+		return nil, fmt.Errorf("validating blocks: %w", err)
+	}
 	if len(problems) > 0 {
 		return nil, &ValidationError{Problems: problems}
 	}

@@ -103,6 +103,31 @@ A page is an ordered list of blocks:
 - `props` is component data. It is validated against the component's JSON
   Schema; every problem is returned in `problems`, not only the first one.
 
+## Patterns
+
+A pattern is a named, reusable composition of blocks. It belongs to one site
+and owns immutable versions; a page pins a version instead of copying the
+blocks:
+
+```json
+{"id": "b3", "type": "pattern", "props": {"pattern_id": "…", "pattern_version_id": "…"}}
+```
+
+- A pattern version is immutable. Saving a pattern appends a version and moves
+  `current_version_id`; pages that already pin an older version are unchanged.
+- A pattern cannot contain another pattern. The renderer expands exactly one
+  level and a missing version is skipped like an unknown component.
+- Roll-out is explicit and background: `POST
+  /api/v1/sites/{siteID}/patterns/{patternID}/rollouts` with a `version_id`
+  queues a River job that repins every page version referencing the pattern and
+  bumps its `revision`. Progress is read from the same path with
+  `/rollouts/{rolloutID}`. Only one roll-out per pattern may be active, and a
+  retry skips references already on the target version.
+- A pattern referenced by any page version cannot be deleted; the API answers
+  `409 pattern_in_use`.
+- `pattern` is a reserved block type and is not listed by component discovery.
+  The pattern and version ids come from `GET /api/v1/sites/{siteID}/patterns`.
+
 ## Components
 
 Components are Go packages under `backend/theme/components/`. Each has:

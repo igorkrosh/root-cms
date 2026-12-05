@@ -44,6 +44,42 @@ type PageVersion struct {
 	UpdatedAt           time.Time   `json:"updated_at"`
 }
 
+type Pattern struct {
+	ID               uuid.UUID   `json:"id"`
+	SiteID           uuid.UUID   `json:"site_id"`
+	Name             string      `json:"name"`
+	CurrentVersionID pgtype.UUID `json:"current_version_id"`
+	CreatedBy        pgtype.UUID `json:"created_by"`
+	CreatedAt        time.Time   `json:"created_at"`
+	UpdatedAt        time.Time   `json:"updated_at"`
+}
+
+type PatternRollout struct {
+	ID        uuid.UUID   `json:"id"`
+	SiteID    uuid.UUID   `json:"site_id"`
+	PatternID uuid.UUID   `json:"pattern_id"`
+	VersionID uuid.UUID   `json:"version_id"`
+	Status    string      `json:"status"`
+	Total     int32       `json:"total"`
+	Processed int32       `json:"processed"`
+	Skipped   int32       `json:"skipped"`
+	Failed    int32       `json:"failed"`
+	Error     string      `json:"error"`
+	CreatedBy pgtype.UUID `json:"created_by"`
+	CreatedAt time.Time   `json:"created_at"`
+	UpdatedAt time.Time   `json:"updated_at"`
+}
+
+type PatternVersion struct {
+	ID        uuid.UUID   `json:"id"`
+	SiteID    uuid.UUID   `json:"site_id"`
+	PatternID uuid.UUID   `json:"pattern_id"`
+	Blocks    []byte      `json:"blocks"`
+	CreatedBy pgtype.UUID `json:"created_by"`
+	ActorKind string      `json:"actor_kind"`
+	CreatedAt time.Time   `json:"created_at"`
+}
+
 type Permission struct {
 	ID   uuid.UUID `json:"id"`
 	Name string    `json:"name"`

@@ -113,7 +113,7 @@ func TestListPagesIncludesAuthorAndStatus(t *testing.T) {
 	if body.Items[0].Author.Id != authorID || body.Items[0].Author.Email != "author@example.test" {
 		t.Errorf("author = %+v", body.Items[0].Author)
 	}
-	if body.Items[0].Status != oapi.Hidden {
+	if body.Items[0].Status != oapi.PageStatusHidden {
 		t.Errorf("status = %q", body.Items[0].Status)
 	}
 }

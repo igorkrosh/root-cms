@@ -18,6 +18,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	"root-cms/internal/auth"
 	"root-cms/internal/content"
@@ -58,6 +60,9 @@ func run(logger *slog.Logger) error {
 	if err := migrate.Run(startCtx, cfg.Database.MigrationDSN()); err != nil {
 		return err
 	}
+	if err := migrate.RunRiver(startCtx, cfg.Database.MigrationDSN()); err != nil {
+		return err
+	}
 
 	pool, err := database.Open(startCtx, cfg.Database.DSN())
 	if err != nil {
@@ -89,8 +94,20 @@ func run(logger *slog.Logger) error {
 		logger.Info("bootstrapped the first admin", "email", cfg.AdminEmail)
 	}
 
+	riverClient, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
+	if err != nil {
+		return fmt.Errorf("wiring jobs: %w", err)
+	}
+
 	siteService := site.NewService(site.NewRepository(pool))
 	contentRegistry := content.NewRegistry()
+	patternStore := content.NewPatternStore(pool, content.NewRiverInserter(riverClient))
+	contentRegistry.UsePatterns(patternStore)
+	patternService := content.NewPatternService(
+		patternStore,
+		siteAccess{sites: siteService},
+		contentRegistry,
+	)
 	pageService := page.NewService(
 		page.NewRepository(pool),
 		siteAccess{sites: siteService},
@@ -99,11 +116,13 @@ func run(logger *slog.Logger) error {
 	previewSigner := preview.NewSigner(cfg.PreviewSecret, cfg.PreviewTTL)
 
 	router := newRouter(cfg, logger, dependencies{
-		auth:    authService,
-		sites:   siteService,
-		pages:   pageService,
-		content: contentRegistry,
-		preview: previewSigner,
+		auth:           authService,
+		sites:          siteService,
+		pages:          pageService,
+		content:        contentRegistry,
+		patterns:       patternStore,
+		patternService: patternService,
+		preview:        previewSigner,
 	})
 
 	srv := &http.Server{
@@ -137,11 +156,13 @@ func run(logger *slog.Logger) error {
 
 // dependencies are the wired features, passed to the router from run.
 type dependencies struct {
-	auth    *auth.Service
-	sites   *site.Service
-	pages   *page.Service
-	content *content.Registry
-	preview *preview.Signer
+	auth           *auth.Service
+	sites          *site.Service
+	pages          *page.Service
+	content        *content.Registry
+	patterns       *content.PatternStore
+	patternService *content.PatternService
+	preview        *preview.Signer
 }
 
 // siteAccess adapts the site service to the page feature's access port. The
@@ -227,7 +248,7 @@ func newRouter(cfg config.Config, logger *slog.Logger, deps dependencies) *gin.E
 			authAPI:    authAPI{Handler: auth.NewHandler(deps.auth)},
 			siteAPI:    siteAPI{Handler: site.NewHandler(deps.sites)},
 			pageAPI:    pageAPI{Handler: page.NewHandler(deps.pages, deps.preview)},
-			contentAPI: contentAPI{Handler: content.NewHandler(deps.content)},
+			contentAPI: contentAPI{Handler: content.NewHandler(deps.content, deps.patternService)},
 		},
 		nil,
 		oapi.StrictGinServerOptions{
@@ -258,7 +279,12 @@ func newRouter(cfg config.Config, logger *slog.Logger, deps dependencies) *gin.E
 	// missing session or permission means.
 	oapi.RegisterHandlers(router.Group("", deps.auth.Middleware()), strict)
 
-	public := render.Handler{Sites: deps.sites, Pages: deps.pages, Preview: deps.preview}
+	public := render.Handler{
+		Sites:    deps.sites,
+		Pages:    deps.pages,
+		Patterns: deps.patterns,
+		Preview:  deps.preview,
+	}
 	router.NoRoute(func(c *gin.Context) {
 		if strings.HasPrefix(c.Request.URL.Path, "/api/") {
 			c.JSON(http.StatusNotFound, gin.H{"code": "not_found", "message": "no such endpoint"})

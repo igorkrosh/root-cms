@@ -1,7 +1,7 @@
 # Architecture
 
-How Root CMS is put together: one entry point, one Go binary with three roles,
-Postgres as the source of truth. The content model is in
+How Root CMS is put together: one entry point, one Go image with three
+commands, Postgres as the source of truth. The content model is in
 [content-model.md](content-model.md), the agent guide (`agents.md`) is planned;
 decisions and their reasoning live in [adr/](adr/).
 
@@ -9,8 +9,9 @@ Status: Caddy, Postgres, Redis, admin authentication, sites and public host
 resolution run. Pages work end to end: versions are mutable and shared, a page
 has a `draft`/`published`/`hidden` status, publishing rolls out one explicit
 version and the public renderer serves it at the page path. Any version previews
-through short-lived signed links without publishing. The agent API, media,
-patterns and the worker are still planned and marked as such.
+through short-lived signed links without publishing. Patterns work: immutable
+pattern versions are pinned by pages and a background roll-out repins every
+reference. The agent API and media are still planned and marked as such.
 
 ## Containers
 
@@ -18,7 +19,7 @@ patterns and the worker are still planned and marked as such.
 |---|---|---|
 | `caddy` | The only exposed entry point: TLS and host routing | implemented |
 | `backend` | `cmd/api` — REST API, host resolution, pages and public renderer; `cmd/mcp` is built from the same image | auth, sites, pages, renderer |
-| `worker` | `cmd/worker` — background jobs (river, Postgres) | planned |
+| `worker` | `cmd/worker` — background jobs (river, Postgres) | pattern roll-outs |
 | `frontend` | Admin panel (Next.js) | auth, sites, pages |
 | `db` | Postgres 18, the source of truth | implemented |
 | `redis` | Rate limits now; rendered pages and invalidation planned | implemented |

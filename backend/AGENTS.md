@@ -19,9 +19,10 @@ page status, explicit roll-out and rollback, block validation against the
 built-in `hero` and `rich_text` components, component discovery with JSON
 Schema, and a public renderer that serves the rolled-out version at the page
 path. Any version can be previewed through a short-lived signed link without
-publishing. `/healthz` is
-there too. Media, patterns, locales, the agent API, river and
-`cmd/worker`/`cmd/mcp` are planned; this file describes their target state.
+publishing. `/healthz` is there too. Patterns work: named immutable versions,
+a page block that pins one, and a background roll-out that repins every
+reference through River; `cmd/worker` runs the jobs. Media, locales, the agent
+API and `cmd/mcp` are planned; this file describes their target state.
 
 ## Target structure
 
@@ -138,8 +139,15 @@ Rules:
   version cannot be deleted, whether the page is published or hidden. The
   render cache, when it lands, is keyed by version id **and revision**, because
   a version can change after it is published.
-- Patterns are saved reusable block compositions (`site_id`, `name`, `blocks`,
-  defaults). They are data; instantiating a pattern writes blocks into the page.
+- `patterns` are named block compositions; `pattern_versions` are immutable
+  snapshots. A page inserts `{"type":"pattern","props":{"pattern_id":...,
+  "pattern_version_id":...}}`; the renderer expands the pinned version on one
+  level, and a pattern cannot contain another pattern. Editing a pattern
+  appends a version and moves `current_version_id`; existing pages keep the old
+  pin. `POST .../rollouts` queues a River job that repins every referencing
+  version and bumps its `revision`; only one roll-out per pattern is active at a
+  time. A pattern referenced by any page version cannot be deleted. There is no
+  `defaults` field.
 - Rich text is sanitized on write with a bluemonday allowlist: no `<script>`,
   no `on*` attributes, no `javascript:` URLs, no inline styles. It is sanitized
   again before rendering; `templ.Raw` exists only in
@@ -162,6 +170,10 @@ Rules:
 - Rendered HTML is not cached yet; the renderer reads Postgres on each request.
   When caching lands it is keyed by site, path, version id and revision
   (`site:{id}:page:{path}:{version}:{revision}`), because a version is mutable.
+- Pattern blocks are expanded before components render: the renderer collects
+  the pinned `pattern_version_id`s, reads `pattern_versions` in one scoped
+  query and splices the blocks in. A missing version is skipped like an unknown
+  component; nesting is rejected when the pattern is written.
 - Version preview uses a short-lived HMAC token (`PREVIEW_SECRET`, `PREVIEW_TTL`)
   at `/_preview/<token>` on the site host. The token carries site, page and
   version, plus expiry; a foreign site, expired or tampered token is `404`. The
@@ -195,8 +207,8 @@ Rules:
 - `sites` is workspace metadata and has no `site_id`: it is not site-scoped, and
   access is filtered in the query by membership or `site:manage`.
 - RLS is enabled on every site-scoped table (`pages`, `page_versions`,
-  `patterns`, `media`, `site_domains`, `memberships`,
-  `api_tokens`, `audit_log`). Policies compare `site_id` with
+  `patterns`, `pattern_versions`, `pattern_rollouts`, `media`, `site_domains`,
+  `memberships`, `api_tokens`, `audit_log`). Policies compare `site_id` with
   `current_setting('app.site_id', true)::uuid`; when the setting is missing the
   policy matches nothing. `site_domains` also allows the requested `app.host`
   (public resolution and TLS) and `app.workspace=on` (site managers);
@@ -219,6 +231,10 @@ Rules:
 - `GET /api/v1/components` is component discovery: type, title, JSON Schema and
   an example. An agent must be able to build a valid page from this endpoint
   alone.
+- `pattern` is a reserved block type, not a theme component: its props are
+  `pattern_id` and `pattern_version_id`, both required UUIDs. It is not listed
+  by component discovery; the ids come from
+  `GET /api/v1/sites/{siteID}/patterns`.
 - Errors are machine-readable: `{"code": "...", "message": "...",
   "pointer": "/blocks/2/props/heading"}`. Validation returns every problem, not
   the first one.
@@ -279,6 +295,7 @@ Rules:
 | Generate OpenAPI stubs | `go generate ./...` |
 | Generate from SQL | `docker run --rm -v "$PWD":/src -w /src sqlc/sqlc:1.31.1 generate` |
 | Generate templates | `templ generate` |
+| Run the worker | `docker compose up --build worker` (from the repository root) |
 | Migrations up/down | `goose up` / `goose down` (the app applies them at startup) |
 
 When Go is not installed on the host, run these in the build image:
@@ -295,7 +312,9 @@ Docker tag and the `go:generate` directive.
   `/api/healthz`.
 - Application routes are mounted under `/api`; Caddy preserves that prefix.
 - `cmd/api` and `cmd/worker` come from one image; the worker runs river jobs on
-  Postgres.
+  Postgres. Compose starts it as the `worker` service with
+  `WORKER_MAX_WORKERS` (default 2). River keeps its own migration table, applied
+  by `migrate.RunRiver` under the schema owner.
 - Build and run: `docker compose up --build backend` (from the repository root).
 
 ## Conventions
@@ -334,6 +353,9 @@ Docker tag and the `go:generate` directive.
     page is 404 publicly, the selected version cannot be deleted;
   - preview — a valid token renders a version with no-store and
     noindex, while an expired, tampered or foreign-site token is `404`;
+  - patterns — a pinned version is validated, editing appends a version without
+    changing pages, delete is refused while referenced, and a roll-out repins
+    every reference and bumps its revision;
   - props struct ↔ JSON Schema stay in sync;
   - every component renders a golden snapshot.
 - Tests live next to the code, package name with `_test`.

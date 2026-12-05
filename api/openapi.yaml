@@ -979,6 +979,404 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
 
+  /api/v1/sites/{siteID}/patterns:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listPatterns
+      tags: [patterns]
+      summary: Patterns of a site
+      description: >
+        Requires membership in the site. The list carries the identity and the
+        current version of each pattern; `getPattern` returns the blocks.
+      parameters:
+        - name: limit
+          in: query
+          description: Page size, 1–100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: The patterns of the site, by name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatternList"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or the session is not a member of it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: createPattern
+      tags: [patterns]
+      summary: Create a pattern and its first version
+      description: >
+        Requires `content:write`. The blocks are validated like page blocks and
+        must not contain another `pattern` block.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePatternRequest"
+      responses:
+        "201":
+          description: The created pattern.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Pattern"
+        "400":
+          description: Missing or malformed name or blocks.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `content:write`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or the session is not a member of it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: A pattern with this name already exists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Invalid blocks; see `problems`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/patterns/{patternID}:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: patternID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getPattern
+      tags: [patterns]
+      summary: One pattern with its current version
+      description: Requires membership in the site.
+      responses:
+        "200":
+          description: The pattern and the blocks of its current version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Pattern"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or pattern, or the session is not a member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      operationId: updatePattern
+      tags: [patterns]
+      summary: Save a new version of a pattern
+      description: >
+        Requires `content:write`. Versions are immutable: the save appends a
+        new version and moves the current pointer. Versions already referenced
+        by pages are not changed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePatternRequest"
+      responses:
+        "200":
+          description: The pattern with its new current version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Pattern"
+        "400":
+          description: Missing or malformed name or blocks.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `content:write`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or pattern.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: A pattern with this name already exists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Invalid blocks; see `problems`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: deletePattern
+      tags: [patterns]
+      summary: Delete a pattern
+      description: >
+        Requires `content:write`. A pattern referenced by any page version
+        cannot be deleted.
+      responses:
+        "204":
+          description: The pattern and its versions are gone.
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `content:write`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or pattern.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The pattern is referenced by a page version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/patterns/{patternID}/usages:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: patternID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listPatternUsages
+      tags: [patterns]
+      summary: Page versions that reference a pattern
+      description: >
+        Requires membership in the site. Used to preview a roll-out and to
+        explain why a pattern cannot be deleted.
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: The referencing page versions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatternUsageList"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or pattern.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/patterns/{patternID}/rollouts:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: patternID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: createPatternRollout
+      tags: [patterns]
+      summary: Roll a pattern version out to every reference
+      description: >
+        Requires `content:write`. Queues a background job that repins every page
+        version referencing the pattern to the requested pattern version and
+        bumps its revision. Returns immediately; poll `getPatternRollout` for
+        progress. Only one roll-out per pattern may be queued or running.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePatternRolloutRequest"
+      responses:
+        "202":
+          description: The queued roll-out.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatternRollout"
+        "400":
+          description: Missing or malformed version id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `content:write`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site, pattern or pattern version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Another roll-out for this pattern is queued or running.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/patterns/{patternID}/rollouts/{rolloutID}:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: patternID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: rolloutID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getPatternRollout
+      tags: [patterns]
+      summary: Progress of a pattern roll-out
+      description: Requires membership in the site.
+      responses:
+        "200":
+          description: The roll-out status and counters.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatternRollout"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site, pattern or roll-out.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/v1/components:
     get:
       operationId: listComponents
@@ -1478,6 +1876,181 @@ components:
           type: string
           format: date-time
 
+    Pattern:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - current_version_id
+        - blocks
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        current_version_id:
+          type: string
+          format: uuid
+          description: The version a page pins when it inserts the pattern.
+        blocks:
+          type: array
+          description: The blocks of the current version.
+          items:
+            $ref: "#/components/schemas/Block"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    PatternSummary:
+      type: object
+      additionalProperties: false
+      required: [id, name, current_version_id, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        current_version_id:
+          type: string
+          format: uuid
+        updated_at:
+          type: string
+          format: date-time
+    PatternList:
+      type: object
+      additionalProperties: false
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PatternSummary"
+        total:
+          type: integer
+    CreatePatternRequest:
+      type: object
+      additionalProperties: false
+      required: [name, blocks]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        blocks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Block"
+    UpdatePatternRequest:
+      type: object
+      additionalProperties: false
+      required: [name, blocks]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        blocks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Block"
+    PatternUsage:
+      type: object
+      additionalProperties: false
+      required:
+        - page_id
+        - path
+        - page_status
+        - version_id
+        - version_name
+        - revision
+      properties:
+        page_id:
+          type: string
+          format: uuid
+        path:
+          type: string
+        page_status:
+          type: string
+          enum: [draft, published, hidden]
+        version_id:
+          type: string
+          format: uuid
+        version_name:
+          type: string
+        revision:
+          type: integer
+          format: int64
+    PatternUsageList:
+      type: object
+      additionalProperties: false
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PatternUsage"
+        total:
+          type: integer
+    CreatePatternRolloutRequest:
+      type: object
+      additionalProperties: false
+      required: [version_id]
+      properties:
+        version_id:
+          type: string
+          format: uuid
+          description: The immutable pattern version to pin every reference to.
+    PatternRollout:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - pattern_id
+        - version_id
+        - status
+        - total
+        - processed
+        - skipped
+        - failed
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        pattern_id:
+          type: string
+          format: uuid
+        version_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [queued, running, completed, failed]
+        total:
+          type: integer
+        processed:
+          type: integer
+        skipped:
+          type: integer
+        failed:
+          type: integer
+        error:
+          type: string
+          description: The first error, when the roll-out failed.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
     Component:
       type: object
       additionalProperties: false

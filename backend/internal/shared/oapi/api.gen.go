@@ -18,19 +18,19 @@ import (
 
 // Defines values for PageStatus.
 const (
-	Draft     PageStatus = "draft"
-	Hidden    PageStatus = "hidden"
-	Published PageStatus = "published"
+	PageStatusDraft     PageStatus = "draft"
+	PageStatusHidden    PageStatus = "hidden"
+	PageStatusPublished PageStatus = "published"
 )
 
 // Valid indicates whether the value is a known member of the PageStatus enum.
 func (e PageStatus) Valid() bool {
 	switch e {
-	case Draft:
+	case PageStatusDraft:
 		return true
-	case Hidden:
+	case PageStatusHidden:
 		return true
-	case Published:
+	case PageStatusPublished:
 		return true
 	default:
 		return false
@@ -52,6 +52,51 @@ func (e PageVersionActorKind) Valid() bool {
 	case Human:
 		return true
 	case Mcp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PatternRolloutStatus.
+const (
+	Completed PatternRolloutStatus = "completed"
+	Failed    PatternRolloutStatus = "failed"
+	Queued    PatternRolloutStatus = "queued"
+	Running   PatternRolloutStatus = "running"
+)
+
+// Valid indicates whether the value is a known member of the PatternRolloutStatus enum.
+func (e PatternRolloutStatus) Valid() bool {
+	switch e {
+	case Completed:
+		return true
+	case Failed:
+		return true
+	case Queued:
+		return true
+	case Running:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PatternUsagePageStatus.
+const (
+	PatternUsagePageStatusDraft     PatternUsagePageStatus = "draft"
+	PatternUsagePageStatusHidden    PatternUsagePageStatus = "hidden"
+	PatternUsagePageStatusPublished PatternUsagePageStatus = "published"
+)
+
+// Valid indicates whether the value is a known member of the PatternUsagePageStatus enum.
+func (e PatternUsagePageStatus) Valid() bool {
+	switch e {
+	case PatternUsagePageStatusDraft:
+		return true
+	case PatternUsagePageStatusHidden:
+		return true
+	case PatternUsagePageStatusPublished:
 		return true
 	default:
 		return false
@@ -105,6 +150,18 @@ type CreatePageRequest struct {
 	Path  string   `json:"path"`
 	Seo   *PageSEO `json:"seo,omitempty"`
 	Title string   `json:"title"`
+}
+
+// CreatePatternRequest defines model for CreatePatternRequest.
+type CreatePatternRequest struct {
+	Blocks []Block `json:"blocks"`
+	Name   string  `json:"name"`
+}
+
+// CreatePatternRolloutRequest defines model for CreatePatternRolloutRequest.
+type CreatePatternRolloutRequest struct {
+	// VersionId The immutable pattern version to pin every reference to.
+	VersionId openapi_types.UUID `json:"version_id"`
 }
 
 // CreatePreviewRequest defines model for CreatePreviewRequest.
@@ -233,6 +290,72 @@ type PageVersionList struct {
 	Total int           `json:"total"`
 }
 
+// Pattern defines model for Pattern.
+type Pattern struct {
+	// Blocks The blocks of the current version.
+	Blocks    []Block   `json:"blocks"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// CurrentVersionId The version a page pins when it inserts the pattern.
+	CurrentVersionId openapi_types.UUID `json:"current_version_id"`
+	Id               openapi_types.UUID `json:"id"`
+	Name             string             `json:"name"`
+	UpdatedAt        time.Time          `json:"updated_at"`
+}
+
+// PatternList defines model for PatternList.
+type PatternList struct {
+	Items []PatternSummary `json:"items"`
+	Total int              `json:"total"`
+}
+
+// PatternRollout defines model for PatternRollout.
+type PatternRollout struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Error The first error, when the roll-out failed.
+	Error     *string              `json:"error,omitempty"`
+	Failed    int                  `json:"failed"`
+	Id        openapi_types.UUID   `json:"id"`
+	PatternId openapi_types.UUID   `json:"pattern_id"`
+	Processed int                  `json:"processed"`
+	Skipped   int                  `json:"skipped"`
+	Status    PatternRolloutStatus `json:"status"`
+	Total     int                  `json:"total"`
+	UpdatedAt time.Time            `json:"updated_at"`
+	VersionId openapi_types.UUID   `json:"version_id"`
+}
+
+// PatternRolloutStatus defines model for PatternRollout.Status.
+type PatternRolloutStatus string
+
+// PatternSummary defines model for PatternSummary.
+type PatternSummary struct {
+	CurrentVersionId openapi_types.UUID `json:"current_version_id"`
+	Id               openapi_types.UUID `json:"id"`
+	Name             string             `json:"name"`
+	UpdatedAt        time.Time          `json:"updated_at"`
+}
+
+// PatternUsage defines model for PatternUsage.
+type PatternUsage struct {
+	PageId      openapi_types.UUID     `json:"page_id"`
+	PageStatus  PatternUsagePageStatus `json:"page_status"`
+	Path        string                 `json:"path"`
+	Revision    int64                  `json:"revision"`
+	VersionId   openapi_types.UUID     `json:"version_id"`
+	VersionName string                 `json:"version_name"`
+}
+
+// PatternUsagePageStatus defines model for PatternUsage.PageStatus.
+type PatternUsagePageStatus string
+
+// PatternUsageList defines model for PatternUsageList.
+type PatternUsageList struct {
+	Items []PatternUsage `json:"items"`
+	Total int            `json:"total"`
+}
+
 // PreviewLink defines model for PreviewLink.
 type PreviewLink struct {
 	ExpiresAt time.Time `json:"expires_at"`
@@ -286,6 +409,12 @@ type UpdatePageRequest struct {
 	Path string `json:"path"`
 }
 
+// UpdatePatternRequest defines model for UpdatePatternRequest.
+type UpdatePatternRequest struct {
+	Blocks []Block `json:"blocks"`
+	Name   string  `json:"name"`
+}
+
 // UpdateSiteRequest defines model for UpdateSiteRequest.
 type UpdateSiteRequest struct {
 	Name string `json:"name"`
@@ -333,6 +462,19 @@ type ListPageVersionsParams struct {
 	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// ListPatternsParams defines parameters for ListPatterns.
+type ListPatternsParams struct {
+	// Limit Page size, 1–100.
+	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// ListPatternUsagesParams defines parameters for ListPatternUsages.
+type ListPatternUsagesParams struct {
+	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // LoginAdminJSONRequestBody defines body for LoginAdmin for application/json ContentType.
 type LoginAdminJSONRequestBody = LoginRequest
 
@@ -362,6 +504,15 @@ type CreatePageVersionJSONRequestBody = CreateVersionRequest
 
 // SavePageVersionJSONRequestBody defines body for SavePageVersion for application/json ContentType.
 type SavePageVersionJSONRequestBody = SaveVersionRequest
+
+// CreatePatternJSONRequestBody defines body for CreatePattern for application/json ContentType.
+type CreatePatternJSONRequestBody = CreatePatternRequest
+
+// UpdatePatternJSONRequestBody defines body for UpdatePattern for application/json ContentType.
+type UpdatePatternJSONRequestBody = UpdatePatternRequest
+
+// CreatePatternRolloutJSONRequestBody defines body for CreatePatternRollout for application/json ContentType.
+type CreatePatternRolloutJSONRequestBody = CreatePatternRolloutRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -440,6 +591,30 @@ type ServerInterface interface {
 	// SavePageVersion Save a version in place
 	// (PUT /api/v1/sites/{siteID}/pages/{pageID}/versions/{versionID})
 	SavePageVersion(c *gin.Context, siteID openapi_types.UUID, pageID openapi_types.UUID, versionID openapi_types.UUID)
+	// ListPatterns Patterns of a site
+	// (GET /api/v1/sites/{siteID}/patterns)
+	ListPatterns(c *gin.Context, siteID openapi_types.UUID, params ListPatternsParams)
+	// CreatePattern Create a pattern and its first version
+	// (POST /api/v1/sites/{siteID}/patterns)
+	CreatePattern(c *gin.Context, siteID openapi_types.UUID)
+	// DeletePattern Delete a pattern
+	// (DELETE /api/v1/sites/{siteID}/patterns/{patternID})
+	DeletePattern(c *gin.Context, siteID openapi_types.UUID, patternID openapi_types.UUID)
+	// GetPattern One pattern with its current version
+	// (GET /api/v1/sites/{siteID}/patterns/{patternID})
+	GetPattern(c *gin.Context, siteID openapi_types.UUID, patternID openapi_types.UUID)
+	// UpdatePattern Save a new version of a pattern
+	// (PUT /api/v1/sites/{siteID}/patterns/{patternID})
+	UpdatePattern(c *gin.Context, siteID openapi_types.UUID, patternID openapi_types.UUID)
+	// CreatePatternRollout Roll a pattern version out to every reference
+	// (POST /api/v1/sites/{siteID}/patterns/{patternID}/rollouts)
+	CreatePatternRollout(c *gin.Context, siteID openapi_types.UUID, patternID openapi_types.UUID)
+	// GetPatternRollout Progress of a pattern roll-out
+	// (GET /api/v1/sites/{siteID}/patterns/{patternID}/rollouts/{rolloutID})
+	GetPatternRollout(c *gin.Context, siteID openapi_types.UUID, patternID openapi_types.UUID, rolloutID openapi_types.UUID)
+	// ListPatternUsages Page versions that reference a pattern
+	// (GET /api/v1/sites/{siteID}/patterns/{patternID}/usages)
+	ListPatternUsages(c *gin.Context, siteID openapi_types.UUID, patternID openapi_types.UUID, params ListPatternUsagesParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1218,6 +1393,307 @@ func (siw *ServerInterfaceWrapper) SavePageVersion(c *gin.Context) {
 	siw.Handler.SavePageVersion(c, siteID, pageID, versionID)
 }
 
+// ListPatterns operation middleware
+func (siw *ServerInterfaceWrapper) ListPatterns(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "siteID" -------------
+	var siteID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "siteID", c.Param("siteID"), &siteID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter siteID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListPatternsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", c.Request.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter offset: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListPatterns(c, siteID, params)
+}
+
+// CreatePattern operation middleware
+func (siw *ServerInterfaceWrapper) CreatePattern(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "siteID" -------------
+	var siteID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "siteID", c.Param("siteID"), &siteID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter siteID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreatePattern(c, siteID)
+}
+
+// DeletePattern operation middleware
+func (siw *ServerInterfaceWrapper) DeletePattern(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "siteID" -------------
+	var siteID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "siteID", c.Param("siteID"), &siteID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter siteID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "patternID" -------------
+	var patternID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "patternID", c.Param("patternID"), &patternID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter patternID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.DeletePattern(c, siteID, patternID)
+}
+
+// GetPattern operation middleware
+func (siw *ServerInterfaceWrapper) GetPattern(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "siteID" -------------
+	var siteID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "siteID", c.Param("siteID"), &siteID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter siteID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "patternID" -------------
+	var patternID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "patternID", c.Param("patternID"), &patternID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter patternID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetPattern(c, siteID, patternID)
+}
+
+// UpdatePattern operation middleware
+func (siw *ServerInterfaceWrapper) UpdatePattern(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "siteID" -------------
+	var siteID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "siteID", c.Param("siteID"), &siteID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter siteID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "patternID" -------------
+	var patternID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "patternID", c.Param("patternID"), &patternID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter patternID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.UpdatePattern(c, siteID, patternID)
+}
+
+// CreatePatternRollout operation middleware
+func (siw *ServerInterfaceWrapper) CreatePatternRollout(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "siteID" -------------
+	var siteID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "siteID", c.Param("siteID"), &siteID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter siteID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "patternID" -------------
+	var patternID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "patternID", c.Param("patternID"), &patternID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter patternID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreatePatternRollout(c, siteID, patternID)
+}
+
+// GetPatternRollout operation middleware
+func (siw *ServerInterfaceWrapper) GetPatternRollout(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "siteID" -------------
+	var siteID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "siteID", c.Param("siteID"), &siteID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter siteID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "patternID" -------------
+	var patternID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "patternID", c.Param("patternID"), &patternID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter patternID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "rolloutID" -------------
+	var rolloutID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rolloutID", c.Param("rolloutID"), &rolloutID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter rolloutID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetPatternRollout(c, siteID, patternID, rolloutID)
+}
+
+// ListPatternUsages operation middleware
+func (siw *ServerInterfaceWrapper) ListPatternUsages(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "siteID" -------------
+	var siteID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "siteID", c.Param("siteID"), &siteID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter siteID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "patternID" -------------
+	var patternID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "patternID", c.Param("patternID"), &patternID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter patternID: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListPatternUsagesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", c.Request.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter offset: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListPatternUsages(c, siteID, patternID, params)
+}
+
 // GinServerOptions provides options for the Gin server.
 type GinServerOptions struct {
 	BaseURL      string
@@ -1266,6 +1742,14 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID/publish", wrapper.PublishPage)
 	router.POST(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID/hide", wrapper.HidePage)
 	router.POST(options.BaseURL+"/api/v1/sites/:siteID/pages/:pageID/preview", wrapper.CreatePagePreview)
+	router.GET(options.BaseURL+"/api/v1/sites/:siteID/patterns", wrapper.ListPatterns)
+	router.POST(options.BaseURL+"/api/v1/sites/:siteID/patterns", wrapper.CreatePattern)
+	router.DELETE(options.BaseURL+"/api/v1/sites/:siteID/patterns/:patternID", wrapper.DeletePattern)
+	router.GET(options.BaseURL+"/api/v1/sites/:siteID/patterns/:patternID", wrapper.GetPattern)
+	router.PUT(options.BaseURL+"/api/v1/sites/:siteID/patterns/:patternID", wrapper.UpdatePattern)
+	router.GET(options.BaseURL+"/api/v1/sites/:siteID/patterns/:patternID/usages", wrapper.ListPatternUsages)
+	router.POST(options.BaseURL+"/api/v1/sites/:siteID/patterns/:patternID/rollouts", wrapper.CreatePatternRollout)
+	router.GET(options.BaseURL+"/api/v1/sites/:siteID/patterns/:patternID/rollouts/:rolloutID", wrapper.GetPatternRollout)
 	router.GET(options.BaseURL+"/api/v1/components", wrapper.ListComponents)
 	router.POST(options.BaseURL+"/api/auth/login", wrapper.LoginAdmin)
 	router.POST(options.BaseURL+"/api/auth/logout", wrapper.LogoutAdmin)
@@ -3007,6 +3491,594 @@ func (response SavePageVersion422JSONResponse) VisitSavePageVersionResponse(w ht
 	return err
 }
 
+type ListPatternsRequestObject struct {
+	SiteID openapi_types.UUID `json:"siteID"`
+	Params ListPatternsParams
+}
+
+type ListPatternsResponseObject interface {
+	VisitListPatternsResponse(w http.ResponseWriter) error
+}
+
+type ListPatterns200JSONResponse PatternList
+
+func (response ListPatterns200JSONResponse) VisitListPatternsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPatterns401JSONResponse Error
+
+func (response ListPatterns401JSONResponse) VisitListPatternsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPatterns404JSONResponse Error
+
+func (response ListPatterns404JSONResponse) VisitListPatternsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePatternRequestObject struct {
+	SiteID openapi_types.UUID `json:"siteID"`
+	Body   *CreatePatternJSONRequestBody
+}
+
+type CreatePatternResponseObject interface {
+	VisitCreatePatternResponse(w http.ResponseWriter) error
+}
+
+type CreatePattern201JSONResponse Pattern
+
+func (response CreatePattern201JSONResponse) VisitCreatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePattern400JSONResponse Error
+
+func (response CreatePattern400JSONResponse) VisitCreatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePattern401JSONResponse Error
+
+func (response CreatePattern401JSONResponse) VisitCreatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePattern403JSONResponse Error
+
+func (response CreatePattern403JSONResponse) VisitCreatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePattern404JSONResponse Error
+
+func (response CreatePattern404JSONResponse) VisitCreatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePattern409JSONResponse Error
+
+func (response CreatePattern409JSONResponse) VisitCreatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePattern422JSONResponse Error
+
+func (response CreatePattern422JSONResponse) VisitCreatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePatternRequestObject struct {
+	SiteID    openapi_types.UUID `json:"siteID"`
+	PatternID openapi_types.UUID `json:"patternID"`
+}
+
+type DeletePatternResponseObject interface {
+	VisitDeletePatternResponse(w http.ResponseWriter) error
+}
+
+type DeletePattern204Response struct {
+}
+
+func (response DeletePattern204Response) VisitDeletePatternResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeletePattern401JSONResponse Error
+
+func (response DeletePattern401JSONResponse) VisitDeletePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePattern403JSONResponse Error
+
+func (response DeletePattern403JSONResponse) VisitDeletePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePattern404JSONResponse Error
+
+func (response DeletePattern404JSONResponse) VisitDeletePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePattern409JSONResponse Error
+
+func (response DeletePattern409JSONResponse) VisitDeletePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPatternRequestObject struct {
+	SiteID    openapi_types.UUID `json:"siteID"`
+	PatternID openapi_types.UUID `json:"patternID"`
+}
+
+type GetPatternResponseObject interface {
+	VisitGetPatternResponse(w http.ResponseWriter) error
+}
+
+type GetPattern200JSONResponse Pattern
+
+func (response GetPattern200JSONResponse) VisitGetPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPattern401JSONResponse Error
+
+func (response GetPattern401JSONResponse) VisitGetPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPattern404JSONResponse Error
+
+func (response GetPattern404JSONResponse) VisitGetPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePatternRequestObject struct {
+	SiteID    openapi_types.UUID `json:"siteID"`
+	PatternID openapi_types.UUID `json:"patternID"`
+	Body      *UpdatePatternJSONRequestBody
+}
+
+type UpdatePatternResponseObject interface {
+	VisitUpdatePatternResponse(w http.ResponseWriter) error
+}
+
+type UpdatePattern200JSONResponse Pattern
+
+func (response UpdatePattern200JSONResponse) VisitUpdatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePattern400JSONResponse Error
+
+func (response UpdatePattern400JSONResponse) VisitUpdatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePattern401JSONResponse Error
+
+func (response UpdatePattern401JSONResponse) VisitUpdatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePattern403JSONResponse Error
+
+func (response UpdatePattern403JSONResponse) VisitUpdatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePattern404JSONResponse Error
+
+func (response UpdatePattern404JSONResponse) VisitUpdatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePattern409JSONResponse Error
+
+func (response UpdatePattern409JSONResponse) VisitUpdatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePattern422JSONResponse Error
+
+func (response UpdatePattern422JSONResponse) VisitUpdatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePatternRolloutRequestObject struct {
+	SiteID    openapi_types.UUID `json:"siteID"`
+	PatternID openapi_types.UUID `json:"patternID"`
+	Body      *CreatePatternRolloutJSONRequestBody
+}
+
+type CreatePatternRolloutResponseObject interface {
+	VisitCreatePatternRolloutResponse(w http.ResponseWriter) error
+}
+
+type CreatePatternRollout202JSONResponse PatternRollout
+
+func (response CreatePatternRollout202JSONResponse) VisitCreatePatternRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePatternRollout400JSONResponse Error
+
+func (response CreatePatternRollout400JSONResponse) VisitCreatePatternRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePatternRollout401JSONResponse Error
+
+func (response CreatePatternRollout401JSONResponse) VisitCreatePatternRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePatternRollout403JSONResponse Error
+
+func (response CreatePatternRollout403JSONResponse) VisitCreatePatternRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePatternRollout404JSONResponse Error
+
+func (response CreatePatternRollout404JSONResponse) VisitCreatePatternRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePatternRollout409JSONResponse Error
+
+func (response CreatePatternRollout409JSONResponse) VisitCreatePatternRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPatternRolloutRequestObject struct {
+	SiteID    openapi_types.UUID `json:"siteID"`
+	PatternID openapi_types.UUID `json:"patternID"`
+	RolloutID openapi_types.UUID `json:"rolloutID"`
+}
+
+type GetPatternRolloutResponseObject interface {
+	VisitGetPatternRolloutResponse(w http.ResponseWriter) error
+}
+
+type GetPatternRollout200JSONResponse PatternRollout
+
+func (response GetPatternRollout200JSONResponse) VisitGetPatternRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPatternRollout401JSONResponse Error
+
+func (response GetPatternRollout401JSONResponse) VisitGetPatternRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPatternRollout404JSONResponse Error
+
+func (response GetPatternRollout404JSONResponse) VisitGetPatternRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPatternUsagesRequestObject struct {
+	SiteID    openapi_types.UUID `json:"siteID"`
+	PatternID openapi_types.UUID `json:"patternID"`
+	Params    ListPatternUsagesParams
+}
+
+type ListPatternUsagesResponseObject interface {
+	VisitListPatternUsagesResponse(w http.ResponseWriter) error
+}
+
+type ListPatternUsages200JSONResponse PatternUsageList
+
+func (response ListPatternUsages200JSONResponse) VisitListPatternUsagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPatternUsages401JSONResponse Error
+
+func (response ListPatternUsages401JSONResponse) VisitListPatternUsagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPatternUsages404JSONResponse Error
+
+func (response ListPatternUsages404JSONResponse) VisitListPatternUsagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// LoginAdmin Start an admin session
@@ -3084,6 +4156,30 @@ type StrictServerInterface interface {
 	// SavePageVersion Save a version in place
 	// (PUT /api/v1/sites/{siteID}/pages/{pageID}/versions/{versionID})
 	SavePageVersion(ctx context.Context, request SavePageVersionRequestObject) (SavePageVersionResponseObject, error)
+	// ListPatterns Patterns of a site
+	// (GET /api/v1/sites/{siteID}/patterns)
+	ListPatterns(ctx context.Context, request ListPatternsRequestObject) (ListPatternsResponseObject, error)
+	// CreatePattern Create a pattern and its first version
+	// (POST /api/v1/sites/{siteID}/patterns)
+	CreatePattern(ctx context.Context, request CreatePatternRequestObject) (CreatePatternResponseObject, error)
+	// DeletePattern Delete a pattern
+	// (DELETE /api/v1/sites/{siteID}/patterns/{patternID})
+	DeletePattern(ctx context.Context, request DeletePatternRequestObject) (DeletePatternResponseObject, error)
+	// GetPattern One pattern with its current version
+	// (GET /api/v1/sites/{siteID}/patterns/{patternID})
+	GetPattern(ctx context.Context, request GetPatternRequestObject) (GetPatternResponseObject, error)
+	// UpdatePattern Save a new version of a pattern
+	// (PUT /api/v1/sites/{siteID}/patterns/{patternID})
+	UpdatePattern(ctx context.Context, request UpdatePatternRequestObject) (UpdatePatternResponseObject, error)
+	// CreatePatternRollout Roll a pattern version out to every reference
+	// (POST /api/v1/sites/{siteID}/patterns/{patternID}/rollouts)
+	CreatePatternRollout(ctx context.Context, request CreatePatternRolloutRequestObject) (CreatePatternRolloutResponseObject, error)
+	// GetPatternRollout Progress of a pattern roll-out
+	// (GET /api/v1/sites/{siteID}/patterns/{patternID}/rollouts/{rolloutID})
+	GetPatternRollout(ctx context.Context, request GetPatternRolloutRequestObject) (GetPatternRolloutResponseObject, error)
+	// ListPatternUsages Page versions that reference a pattern
+	// (GET /api/v1/sites/{siteID}/patterns/{patternID}/usages)
+	ListPatternUsages(ctx context.Context, request ListPatternUsagesRequestObject) (ListPatternUsagesResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -3977,6 +5073,277 @@ func (sh *strictHandler) SavePageVersion(ctx *gin.Context, siteID openapi_types.
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(SavePageVersionResponseObject); ok {
 		if err := validResponse.VisitSavePageVersionResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPatterns operation middleware
+func (sh *strictHandler) ListPatterns(ctx *gin.Context, siteID openapi_types.UUID, params ListPatternsParams) {
+	var request ListPatternsRequestObject
+
+	request.SiteID = siteID
+	request.Params = params
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ListPatterns(ctx, request.(ListPatternsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPatterns")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListPatternsResponseObject); ok {
+		if err := validResponse.VisitListPatternsResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreatePattern operation middleware
+func (sh *strictHandler) CreatePattern(ctx *gin.Context, siteID openapi_types.UUID) {
+	var request CreatePatternRequestObject
+
+	request.SiteID = siteID
+
+	var body CreatePatternJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.CreatePattern(ctx, request.(CreatePatternRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreatePattern")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CreatePatternResponseObject); ok {
+		if err := validResponse.VisitCreatePatternResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeletePattern operation middleware
+func (sh *strictHandler) DeletePattern(ctx *gin.Context, siteID openapi_types.UUID, patternID openapi_types.UUID) {
+	var request DeletePatternRequestObject
+
+	request.SiteID = siteID
+	request.PatternID = patternID
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.DeletePattern(ctx, request.(DeletePatternRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeletePattern")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(DeletePatternResponseObject); ok {
+		if err := validResponse.VisitDeletePatternResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPattern operation middleware
+func (sh *strictHandler) GetPattern(ctx *gin.Context, siteID openapi_types.UUID, patternID openapi_types.UUID) {
+	var request GetPatternRequestObject
+
+	request.SiteID = siteID
+	request.PatternID = patternID
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.GetPattern(ctx, request.(GetPatternRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPattern")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetPatternResponseObject); ok {
+		if err := validResponse.VisitGetPatternResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdatePattern operation middleware
+func (sh *strictHandler) UpdatePattern(ctx *gin.Context, siteID openapi_types.UUID, patternID openapi_types.UUID) {
+	var request UpdatePatternRequestObject
+
+	request.SiteID = siteID
+	request.PatternID = patternID
+
+	var body UpdatePatternJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.UpdatePattern(ctx, request.(UpdatePatternRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdatePattern")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(UpdatePatternResponseObject); ok {
+		if err := validResponse.VisitUpdatePatternResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreatePatternRollout operation middleware
+func (sh *strictHandler) CreatePatternRollout(ctx *gin.Context, siteID openapi_types.UUID, patternID openapi_types.UUID) {
+	var request CreatePatternRolloutRequestObject
+
+	request.SiteID = siteID
+	request.PatternID = patternID
+
+	var body CreatePatternRolloutJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.CreatePatternRollout(ctx, request.(CreatePatternRolloutRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreatePatternRollout")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CreatePatternRolloutResponseObject); ok {
+		if err := validResponse.VisitCreatePatternRolloutResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPatternRollout operation middleware
+func (sh *strictHandler) GetPatternRollout(ctx *gin.Context, siteID openapi_types.UUID, patternID openapi_types.UUID, rolloutID openapi_types.UUID) {
+	var request GetPatternRolloutRequestObject
+
+	request.SiteID = siteID
+	request.PatternID = patternID
+	request.RolloutID = rolloutID
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.GetPatternRollout(ctx, request.(GetPatternRolloutRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPatternRollout")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetPatternRolloutResponseObject); ok {
+		if err := validResponse.VisitGetPatternRolloutResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPatternUsages operation middleware
+func (sh *strictHandler) ListPatternUsages(ctx *gin.Context, siteID openapi_types.UUID, patternID openapi_types.UUID, params ListPatternUsagesParams) {
+	var request ListPatternUsagesRequestObject
+
+	request.SiteID = siteID
+	request.PatternID = patternID
+	request.Params = params
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ListPatternUsages(ctx, request.(ListPatternUsagesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPatternUsages")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListPatternUsagesResponseObject); ok {
+		if err := validResponse.VisitListPatternUsagesResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {
