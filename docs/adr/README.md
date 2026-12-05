@@ -18,6 +18,7 @@ rules, an ADR explains the reasoning behind them.
 | [0008](0008-draft-preview.md) | Draft preview: signed short-lived bearer links, no-store and noindex | accepted |
 | [0009](0009-personal-drafts-and-versions.md) | Personal drafts, explicit versions and publish anchors | superseded by 0010 |
 | [0010](0010-mutable-versions-and-page-status.md) | Mutable versions, page status and explicit roll-out | accepted |
+| [0011](0011-explicit-save.md) | Explicit save in the page editor, no autosave | accepted |
 
 Planned, written together with the implementation: agent API.
 The number is assigned when the ADR is written, so it has none yet.

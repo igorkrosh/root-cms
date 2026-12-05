@@ -21,8 +21,8 @@ switcher reads the same list. Pages work: the HeroUI table at
 (`limit`/`offset`, `total`) and row actions (edit, open publicly in a new tab,
 hide/show, delete), and the editor at
 `/sites/<id>/pages/<pageID>?version=<versionID>` with schema-generated block
-forms, autosave into the selected version, fork, roll-out, hide/show, preview and
-conflict handling. `/profile` is a placeholder, and media, patterns,
+forms, explicit save into the selected version, fork, roll-out, hide/show,
+preview and conflict handling. `/profile` is a placeholder, and media, patterns,
 tokens and users are still the target state. Versions can be previewed
 through short-lived signed links without publishing. The admin is a pure API
 client: it holds no business logic that the API does not expose (see the
@@ -156,14 +156,17 @@ repository pins TypeScript 6.0.3.
   There is no implicit draft: every save, publish, preview and delete names the
   version. The header shows the page title and the version name (`Editing
   "<name>"`); the name identifies the version, is editable in General and is
-  autosaved with the content. The `revision` optimistic-lock counter is internal
+  saved with the content. The `revision` optimistic-lock counter is internal
   and is never displayed: the live badge belongs to the version line, not the
   page title. The selected version is loaded by id, so it may sit on any page of
   the versions table.
-- Autosave and Save write the selected version in place. `revision` drives
-  optimistic locking; a `409 version_conflict` stops autosave and shows the
-  Reload / Save my copy as a new version actions. The second creates a new
-  version from the local content and selects it.
+- Save is explicit. Typing changes only local state; nothing is written until
+  the Save button or Ctrl/Cmd+S. The header shows Saved / Unsaved changes /
+  Saving / Conflict. `revision` drives optimistic locking; a `409
+  version_conflict` stops saving and shows the Reload / Save my copy as a new
+  version actions. The second creates a new version from the local content and
+  selects it. Reloading or closing the browser with unsaved changes asks for
+  confirmation, and switching to another version warns before losing them.
 - Editing the version the page rolls out changes the public site immediately.
   The editor shows a "Live version" badge and warning; forking is the way to
   prepare changes off the live site. Rolling out and the header Fork are disabled

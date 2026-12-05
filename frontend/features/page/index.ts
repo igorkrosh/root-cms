@@ -46,8 +46,8 @@ export {
   previewURL,
   sameContent,
 } from "./model";
-export { useVersionAutosave } from "./useVersionAutosave";
-export type { AutosaveStatus } from "./useVersionAutosave";
+export { useVersionEditor } from "./useVersionEditor";
+export type { SaveStatus } from "./useVersionEditor";
 export type {
   Block,
   CreatePageRequest,

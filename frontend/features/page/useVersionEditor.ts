@@ -12,13 +12,14 @@ import {
   type PageVersion,
 } from "./model";
 
-export type AutosaveStatus = "saved" | "dirty" | "saving" | "conflict";
+export type SaveStatus = "saved" | "dirty" | "saving" | "conflict";
 
 /**
- * Autosaves the editor into one version. A stale revision is a conflict and
- * never overwrites a newer save.
+ * Explicit-save editor for one version. Nothing is written while typing: save()
+ * is the only write. A stale revision is a conflict and never overwrites a
+ * newer save.
  */
-export function useVersionAutosave({
+export function useVersionEditor({
   siteID,
   pageID,
   version,
@@ -29,11 +30,7 @@ export function useVersionAutosave({
   version: PageVersion;
   enabled: boolean;
 }) {
-  const mutation = useSaveVersion(siteID, pageID, version.id);
-  const mutateRef = useRef(mutation.mutate);
-  useEffect(() => {
-    mutateRef.current = mutation.mutate;
-  }, [mutation.mutate]);
+  const { mutate, isPending } = useSaveVersion(siteID, pageID, version.id);
 
   const initial = editorStateFromVersion(version);
   const [editor, setEditorState] = useState(initial);
@@ -46,16 +43,22 @@ export function useVersionAutosave({
   const savedRef = useRef(saved);
   const revisionRef = useRef(revision);
   const conflictRef = useRef(false);
-  const stoppedRef = useRef(false);
   const pendingRef = useRef(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dirtyRef = useRef(false);
+
+  const isDirty = !sameContent(editor, saved);
 
   useEffect(() => {
     editorRef.current = editor;
   }, [editor]);
+
   useEffect(() => {
     savedRef.current = saved;
   }, [saved]);
+
+  useEffect(() => {
+    dirtyRef.current = isDirty;
+  }, [isDirty]);
 
   const applyVersion = useCallback((savedVersion: PageVersion, content: EditorState) => {
     const normalized = editorStateFromVersion(savedVersion);
@@ -70,8 +73,8 @@ export function useVersionAutosave({
     }
   }, []);
 
-  const persist = useCallback(() => {
-    if (!enabled || conflictRef.current || stoppedRef.current || pendingRef.current) {
+  const save = useCallback(() => {
+    if (!enabled || conflictRef.current || pendingRef.current) {
       return;
     }
 
@@ -81,7 +84,7 @@ export function useVersionAutosave({
     }
 
     pendingRef.current = true;
-    mutateRef.current(
+    mutate(
       {
         name: content.name,
         title: content.title,
@@ -92,11 +95,9 @@ export function useVersionAutosave({
       {
         onSuccess: (savedVersion) => {
           applyVersion(savedVersion, content);
-          stoppedRef.current = false;
           setError(null);
         },
         onError: (cause) => {
-          stoppedRef.current = true;
           if (cause instanceof ApiError && cause.code === "version_conflict") {
             conflictRef.current = true;
             setConflictState(true);
@@ -110,44 +111,12 @@ export function useVersionAutosave({
         },
       },
     );
-  }, [enabled, applyVersion]);
-
-  useEffect(() => {
-    if (
-      !enabled ||
-      conflict ||
-      stoppedRef.current ||
-      mutation.isPending ||
-      sameContent(editor, saved)
-    ) {
-      return;
-    }
-
-    const timer = setTimeout(persist, 1200);
-    timerRef.current = timer;
-
-    return () => {
-      clearTimeout(timer);
-      if (timerRef.current === timer) {
-        timerRef.current = null;
-      }
-    };
-  }, [editor, saved, enabled, conflict, mutation.isPending, persist]);
+  }, [enabled, mutate, applyVersion]);
 
   const setEditor = useCallback((next: EditorState) => {
-    stoppedRef.current = false;
     editorRef.current = next;
     setEditorState(next);
   }, []);
-
-  const saveNow = useCallback(() => {
-    stoppedRef.current = false;
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    persist();
-  }, [persist]);
 
   const reload = useCallback((next: PageVersion) => {
     const content = editorStateFromVersion(next);
@@ -162,13 +131,46 @@ export function useVersionAutosave({
     setError(null);
   }, []);
 
-  const status: AutosaveStatus = conflict
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+
+    function onKeyDown(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        save();
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [enabled, save]);
+
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      if (!dirtyRef.current) {
+        return;
+      }
+      event.preventDefault();
+      event.returnValue = "";
+    }
+
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [enabled]);
+
+  const status: SaveStatus = conflict
     ? "conflict"
-    : mutation.isPending
+    : isPending
       ? "saving"
-      : sameContent(editor, saved)
-        ? "saved"
-        : "dirty";
+      : isDirty
+        ? "dirty"
+        : "saved";
 
   return {
     editor,
@@ -177,9 +179,9 @@ export function useVersionAutosave({
     status,
     conflict,
     error,
-    saveNow,
+    save,
     reload,
-    isSaving: mutation.isPending,
-    isDirty: !sameContent(editor, saved),
+    isSaving: isPending,
+    isDirty,
   };
 }

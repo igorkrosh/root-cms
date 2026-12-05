@@ -32,8 +32,9 @@ import {
   usePublishPage,
   useUpdatePagePath,
   useVersion,
-  useVersionAutosave,
+  useVersionEditor,
   type PageDetail,
+  type SaveStatus,
   type PageStatus,
   type PageVersion,
 } from "@/features/page";
@@ -200,7 +201,18 @@ function VersionEditor({
   const canWrite = session?.permissions.includes(PERMISSION_CONTENT_WRITE) ?? false;
   const canPublish = session?.permissions.includes(PERMISSION_CONTENT_PUBLISH) ?? false;
 
-  const autosave = useVersionAutosave({
+  const {
+    editor,
+    setEditor,
+    revision,
+    status,
+    conflict,
+    error: saveError,
+    save,
+    reload,
+    isSaving,
+    isDirty,
+  } = useVersionEditor({
     siteID,
     pageID,
     version,
@@ -220,7 +232,7 @@ function VersionEditor({
   const [pathError, setPathError] = useState<string | null>(null);
 
   const currentPath = path ?? detail.page.path;
-  const busy = autosave.isSaving || autosave.isDirty;
+  const busy = isSaving || isDirty;
   const publicURL =
     detail.page.status === "published" && site
       ? `https://${site.host}${detail.page.path}`
@@ -228,9 +240,54 @@ function VersionEditor({
   const isPointer = detail.page.published_version_id === version.id;
   const isLive = detail.page.status === "published" && isPointer;
 
-  function handleSave() {
-    autosave.saveNow();
+  function handleSelect(next: PageVersion) {
+    if (
+      isDirty &&
+      !window.confirm("You have unsaved changes. Open another version and lose them?")
+    ) {
+      return;
+    }
+    onSelect(next);
   }
+
+  // shortcut: only link clicks are guarded; programmatic navigation (the site
+  // switcher, sign-out) is not.
+  useEffect(() => {
+    if (!isDirty) {
+      return;
+    }
+
+    function onDocumentClick(event: MouseEvent) {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+
+      const target = event.target;
+      const anchor = target instanceof Element ? target.closest("a[href]") : null;
+      if (
+        !(anchor instanceof HTMLAnchorElement) ||
+        anchor.target === "_blank" ||
+        anchor.origin !== window.location.origin
+      ) {
+        return;
+      }
+
+      if (!window.confirm("You have unsaved changes. Leave this page and lose them?")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }
+
+    document.addEventListener("click", onDocumentClick, true);
+    return () => document.removeEventListener("click", onDocumentClick, true);
+  }, [isDirty]);
 
   function handlePublish() {
     setPublishError(null);
@@ -285,21 +342,21 @@ function VersionEditor({
   async function reloadVersion() {
     const fresh = await onRefreshVersion();
     if (fresh) {
-      autosave.reload(fresh);
+      reload(fresh);
     }
   }
 
   function saveCopyAsVersion() {
-    if (autosave.editor.title.trim() === "") {
+    if (editor.title.trim() === "") {
       return;
     }
     setActionError(null);
     fork.mutate(
       {
-        title: autosave.editor.title,
-        seo: autosave.editor.seo,
-        blocks: autosave.editor.blocks,
-        name: autosave.editor.name || "Saved from conflict",
+        title: editor.title,
+        seo: editor.seo,
+        blocks: editor.blocks,
+        name: editor.name || "Saved from conflict",
       },
       {
         onSuccess: (created) => onSelect(created),
@@ -335,16 +392,16 @@ function VersionEditor({
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="truncate text-2xl font-semibold tracking-tight">
-              {autosave.editor.title || detail.page.title || "Untitled page"}
+              {editor.title || detail.page.title || "Untitled page"}
             </h1>
             <PageStatusBadge status={detail.page.status} />
-            <span className="text-xs text-muted">{autosaveStatus(autosave.status)}</span>
+            <span className="text-xs text-muted">{saveStatus(status)}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
             <span>
               Editing{" "}
               <span className="text-foreground">
-                {autosave.editor.name || "Untitled version"}
+                {editor.name || "Untitled version"}
               </span>
             </span>
             {isLive ? (
@@ -398,15 +455,15 @@ function VersionEditor({
           {canWrite ? (
             <Button
               isDisabled={
-                autosave.isSaving ||
-                !autosave.isDirty ||
-                autosave.conflict ||
-                autosave.editor.title.trim() === ""
+                isSaving ||
+                !isDirty ||
+                conflict ||
+                editor.title.trim() === ""
               }
-              onPress={handleSave}
+              onPress={save}
             >
               <Save aria-hidden className="size-4" />
-              Save
+              {isSaving ? "Saving…" : "Save"}
             </Button>
           ) : null}
         </div>
@@ -424,7 +481,7 @@ function VersionEditor({
         </Card>
       ) : null}
 
-      {autosave.conflict ? (
+      {conflict ? (
         <Card className="border border-warning/40 bg-warning/5">
           <Card.Header>
             <Card.Title>Version changed in another tab</Card.Title>
@@ -438,7 +495,7 @@ function VersionEditor({
               Reload
             </Button>
             <Button
-              isDisabled={fork.isPending || autosave.editor.title.trim() === ""}
+              isDisabled={fork.isPending || editor.title.trim() === ""}
               onPress={saveCopyAsVersion}
             >
               {fork.isPending ? "Saving…" : "Save my copy as a new version"}
@@ -447,7 +504,7 @@ function VersionEditor({
         </Card>
       ) : null}
 
-      <FormError>{autosave.error}</FormError>
+      <FormError>{saveError}</FormError>
       <FormError>{publishError}</FormError>
       <FormError>{previewError}</FormError>
       <FormError>{actionError}</FormError>
@@ -485,9 +542,9 @@ function VersionEditor({
                   <TextField
                     isDisabled={!canWrite}
                     isRequired
-                    value={autosave.editor.name}
+                    value={editor.name}
                     variant="secondary"
-                    onChange={(name) => autosave.setEditor({ ...autosave.editor, name })}
+                    onChange={(name) => setEditor({ ...editor, name })}
                   >
                     <Label>Version name</Label>
                     <Input placeholder="Before the redesign" />
@@ -496,9 +553,9 @@ function VersionEditor({
                   <TextField
                     isDisabled={!canWrite}
                     isRequired
-                    value={autosave.editor.title}
+                    value={editor.title}
                     variant="secondary"
-                    onChange={(title) => autosave.setEditor({ ...autosave.editor, title })}
+                    onChange={(title) => setEditor({ ...editor, title })}
                   >
                     <Label>Title</Label>
                     <Input placeholder="About us" />
@@ -553,12 +610,12 @@ function VersionEditor({
                 <Card.Content className="flex flex-col gap-4">
                   <TextField
                     isDisabled={!canWrite}
-                    value={autosave.editor.seo.title}
+                    value={editor.seo.title}
                     variant="secondary"
                     onChange={(title) =>
-                      autosave.setEditor({
-                        ...autosave.editor,
-                        seo: { ...autosave.editor.seo, title },
+                      setEditor({
+                        ...editor,
+                        seo: { ...editor.seo, title },
                       })
                     }
                   >
@@ -567,12 +624,12 @@ function VersionEditor({
                   </TextField>
                   <TextField
                     isDisabled={!canWrite}
-                    value={autosave.editor.seo.description}
+                    value={editor.seo.description}
                     variant="secondary"
                     onChange={(description) =>
-                      autosave.setEditor({
-                        ...autosave.editor,
-                        seo: { ...autosave.editor.seo, description },
+                      setEditor({
+                        ...editor,
+                        seo: { ...editor.seo, description },
                       })
                     }
                   >
@@ -653,11 +710,11 @@ function VersionEditor({
 
         <Tabs.Panel className="pt-4" id="content">
           <BlockList
-            blocks={autosave.editor.blocks}
+            blocks={editor.blocks}
             components={componentsData?.items ?? []}
-            formKey={autosave.revision}
+            formKey={revision}
             isDisabled={!canWrite}
-            onChange={(blocks) => autosave.setEditor({ ...autosave.editor, blocks })}
+            onChange={(blocks) => setEditor({ ...editor, blocks })}
           />
         </Tabs.Panel>
 
@@ -671,7 +728,7 @@ function VersionEditor({
             publicHost={site?.host}
             publishedVersionID={detail.page.published_version_id}
             siteID={siteID}
-            onSelect={onSelect}
+            onSelect={handleSelect}
           />
         </Tabs.Panel>
       </Tabs>
@@ -724,7 +781,7 @@ function selectVersion(
   });
 }
 
-function autosaveStatus(status: string): string {
+function saveStatus(status: SaveStatus): string {
   switch (status) {
     case "saving":
       return "Saving…";
