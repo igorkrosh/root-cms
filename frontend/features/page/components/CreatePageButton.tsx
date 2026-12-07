@@ -5,7 +5,9 @@ import {
   Form,
   Input,
   Label,
+  ListBox,
   Modal,
+  Select,
   TextField,
   useOverlayState,
 } from "@heroui/react";
@@ -18,17 +20,26 @@ import { FormError } from "@/shared/ui/FormError";
 import { useCreatePage } from "../hooks";
 import type { PageDetail } from "../model";
 
+/** The minimum a template option needs; the pages view passes the list. */
+export type TemplateOption = {
+  id: string;
+  name: string;
+};
+
 /** Creates a draft page with its first version and opens it. */
 export function CreatePageButton({
   siteID,
+  templates = [],
   onCreated,
 }: {
   siteID: string;
+  templates?: TemplateOption[];
   onCreated?: (detail: PageDetail) => void;
 }) {
   const state = useOverlayState();
   const create = useCreatePage(siteID);
   const [error, setError] = useState<string | null>(null);
+  const [templateID, setTemplateID] = useState<string | null>(null);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -40,6 +51,7 @@ export function CreatePageButton({
       {
         path: String(data.get("path") ?? ""),
         title: String(data.get("title") ?? ""),
+        template_id: templateID,
       },
       {
         onSuccess: (detail) => {
@@ -65,7 +77,8 @@ export function CreatePageButton({
             <Modal.Header>
               <Modal.Heading>New page</Modal.Heading>
               <p className="mt-1.5 text-sm text-muted">
-                The page starts as a draft. It is public only after publishing.
+                The page starts as a draft. A template fixes its block structure;
+                without one the page is free-form.
               </p>
             </Modal.Header>
             <Modal.Body>
@@ -78,6 +91,41 @@ export function CreatePageButton({
                   <Label>Title</Label>
                   <Input placeholder="About us" />
                 </TextField>
+                <Select
+                  placeholder="Free structure"
+                  selectedKey={templateID ?? "none"}
+                  variant="secondary"
+                  onSelectionChange={(key) => {
+                    if (key === null) {
+                      return;
+                    }
+                    setTemplateID(String(key) === "none" ? null : String(key));
+                  }}
+                >
+                  <Label>Template</Label>
+                  <Select.Trigger>
+                    <Select.Value />
+                    <Select.Indicator />
+                  </Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      <ListBox.Item id="none" textValue="Free structure">
+                        Free structure
+                        <ListBox.ItemIndicator />
+                      </ListBox.Item>
+                      {templates.map((template) => (
+                        <ListBox.Item
+                          key={template.id}
+                          id={template.id}
+                          textValue={template.name}
+                        >
+                          {template.name}
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
                 <FormError>{error}</FormError>
                 <div className="flex justify-end gap-2">
                   <Button slot="close" type="button" variant="secondary">
@@ -101,6 +149,8 @@ function createPageError(error: unknown): string {
     switch (error.code) {
       case "path_taken":
         return "A page with this path already exists.";
+      case "invalid_template":
+        return "The page template does not exist in this site.";
       case "invalid_request":
         return "Check the path and the title.";
       case "forbidden":

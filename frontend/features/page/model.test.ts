@@ -17,6 +17,7 @@ const version: PageVersion = {
   blocks: [{ id: "b1", type: "hero", props: { heading: "Hi" } }],
   author: { id: "user-1", email: "editor@example.test" },
   actor_kind: "human",
+  layout: "base",
   name: "first",
   forked_from_version_id: null,
   revision: 1,

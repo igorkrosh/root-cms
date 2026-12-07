@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { useSession } from "@/features/auth";
+import { usePageTemplates } from "@/features/content";
 import {
   CreatePageButton,
   PAGE_SIZE,
@@ -25,6 +26,7 @@ export default function Pages({ siteID }: { siteID: string }) {
   const { data: site } = useSite(siteID);
   const [page, setPage] = useState(1);
   const { data, error, isPending } = usePages(siteID, page);
+  const { data: templates } = usePageTemplates(siteID, 1, 100);
 
   const canWrite = session?.permissions.includes(PERMISSION_CONTENT_WRITE) ?? false;
   const total = data?.total ?? 0;
@@ -46,6 +48,7 @@ export default function Pages({ siteID }: { siteID: string }) {
         {canWrite ? (
           <CreatePageButton
             siteID={siteID}
+            templates={templates?.items ?? []}
             onCreated={(detail) =>
               router.push(`/sites/${siteID}/pages/${detail.page.id}`)
             }

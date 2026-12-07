@@ -4,7 +4,7 @@ import {
   Image,
   KeyRound,
   LayoutDashboard,
-  Layers,
+  LayoutTemplate,
   Settings,
   Users,
   type LucideIcon,
@@ -24,7 +24,7 @@ export type NavItem = {
 export const SITE_NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/", icon: LayoutDashboard, exact: true },
   { label: "Pages", href: "/pages", icon: FileText },
-  { label: "Patterns", href: "/patterns", icon: Layers, soon: true },
+  { label: "Templates", href: "/templates", icon: LayoutTemplate },
   { label: "Media", href: "/media", icon: Image, soon: true },
   { label: "Tokens", href: "/tokens", icon: KeyRound, soon: true },
 ];

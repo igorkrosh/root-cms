@@ -15,7 +15,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { useSession } from "@/features/auth";
-import { BlockList, useComponents } from "@/features/content";
+import {
+  BlockList,
+  useComponents,
+} from "@/features/content";
 import {
   CreateVersionButton,
   DeletePageButton,
@@ -239,6 +242,12 @@ function VersionEditor({
       : null;
   const isPointer = detail.page.published_version_id === version.id;
   const isLive = detail.page.status === "published" && isPointer;
+  const templateCurrentVersionID = detail.page.template_current_version_id;
+  const templateBehind =
+    detail.page.template_id != null &&
+    version.template_version_id != null &&
+    templateCurrentVersionID != null &&
+    templateCurrentVersionID !== version.template_version_id;
 
   function handleSelect(next: PageVersion) {
     if (
@@ -410,6 +419,27 @@ function VersionEditor({
               </span>
             ) : null}
             <span>· {detail.page.path}</span>
+            {detail.page.template_id ? (
+              <span>
+                · fixed by{" "}
+                <Link
+                  className="text-foreground hover:underline"
+                  href={`/sites/${siteID}/templates/${detail.page.template_id}?tab=versions`}
+                >
+                  {detail.page.template_name || "template"}
+                </Link>
+                {version.template_version_id ? (
+                  <span className="text-muted">
+                    {" "}
+                    · version {version.template_version_id.slice(0, 8)}…
+                    {detail.page.template_current_version_id ===
+                    version.template_version_id
+                      ? " (current)"
+                      : " (older than current)"}
+                  </span>
+                ) : null}
+              </span>
+            ) : null}
           </div>
         </div>
 
@@ -478,6 +508,28 @@ function VersionEditor({
               you want to prepare changes without touching the live site.
             </Card.Description>
           </Card.Header>
+        </Card>
+      ) : null}
+
+      {templateBehind ? (
+        <Card className="border border-warning/40 bg-warning/5">
+          <Card.Header>
+            <Card.Title>Template version is behind</Card.Title>
+            <Card.Description>
+              This version is pinned to template version{" "}
+              {version.template_version_id?.slice(0, 8)}…; the template now has{" "}
+              {templateCurrentVersionID?.slice(0, 8)}…. A roll-out applies to
+              every page bound to the template.
+            </Card.Description>
+          </Card.Header>
+          <Card.Content>
+            <Link
+              className="inline-flex items-center gap-2 rounded-lg bg-surface-secondary px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-surface-tertiary"
+              href={`/sites/${siteID}/templates/${detail.page.template_id}?tab=versions`}
+            >
+              Open template versions
+            </Link>
+          </Card.Content>
         </Card>
       ) : null}
 
@@ -714,6 +766,8 @@ function VersionEditor({
             components={componentsData?.items ?? []}
             formKey={revision}
             isDisabled={!canWrite}
+            isStructureLocked={version.template_version_id != null}
+            templateName={detail.page.template_name ?? undefined}
             onChange={(blocks) => setEditor({ ...editor, blocks })}
           />
         </Tabs.Panel>

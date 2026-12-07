@@ -3,7 +3,7 @@
 ## What it is
 
 Admin panel of Root CMS: sites and domains, page editor built from typed blocks,
-patterns, media, publishing, API tokens and users. Stack: React 19 + Next.js 16
+page templates, media, publishing, API tokens and users. Stack: React 19 + Next.js 16
 (App Router, SSR) + TypeScript 6.0.3, markup JSX/TSX, styles Tailwind CSS v4,
 UI kit HeroUI v3, themes next-themes, server data TanStack Query, client state
 Zustand. Feature-first structure.
@@ -22,9 +22,13 @@ switcher reads the same list. Pages work: the HeroUI table at
 hide/show, delete), and the editor at
 `/sites/<id>/pages/<pageID>?version=<versionID>` with schema-generated block
 forms, explicit save into the selected version, fork, roll-out, hide/show,
-preview and conflict handling. `/profile` is a placeholder, and media, patterns,
-tokens and users are still the target state. Versions can be previewed
-through short-lived signed links without publishing. The admin is a pure API
+preview and conflict handling. Page templates work: the list at
+`/sites/<id>/templates`, the editor at `/sites/<id>/templates/<templateID>` with
+immutable structure versions, removed-slot restoration, usage, a delete guard and
+background roll-out progress; a page is created from a template and its block
+structure is then locked. `/profile` is a placeholder,
+and media, tokens and users are still the target state. Versions can be
+previewed through short-lived signed links without publishing. The admin is a pure API
 client: it holds no business logic that the API does not expose (see the
 invariants in the root `AGENTS.md`).
 
@@ -53,7 +57,8 @@ frontend/
 │       │   ├── layout.tsx      # site context + permission gate
 │       │   ├── pages/page.tsx  # → views/pages
 │       │   ├── pages/[pageID]/page.tsx # → views/page-editor
-│       │   ├── patterns/page.tsx     # → views/patterns
+│       │   ├── templates/page.tsx     # → views/templates
+│       │   ├── templates/[templateID]/page.tsx # → views/template-editor
 │       │   ├── media/page.tsx        # → views/media
 │       │   ├── tokens/page.tsx       # → views/tokens
 │       │   └── settings/page.tsx     # → views/site/settings
@@ -144,6 +149,12 @@ repository pins TypeScript 6.0.3.
   Reordering uses the block `id`, never the index. `features/content` owns the
   block list, props forms and schema helpers; the editor view composes it with
   `features/page`.
+- When the edited version is pinned to a page template, the block list locks
+  its structure: no add, remove, reorder or duplicate, and no “Add block”
+  dropdown. The header says which template fixes the structure. Props forms and
+  the block label stay editable; the server rejects any structural change.
+- A free-form version keeps the full editor: add, remove, reorder with the
+  up/down buttons, duplicate, and the “Add block” dropdown.
 - Props forms are generated from the component JSON Schema served by
   `GET /api/v1/components`. No per-component form is hand-written; a new
   component appears in the editor automatically. The form supports strings
@@ -188,6 +199,39 @@ repository pins TypeScript 6.0.3.
 - Background image upload goes through `features/media`; the editor stores only
   media IDs in props.
 
+## Templates
+
+- The list at `/sites/<id>/templates` is server-paginated (20 per page) and opens
+  the editor at `/sites/<id>/templates/<templateID>`.
+- The editor has `Structure` and `Versions` tabs; `?tab=versions` opens the
+  Versions tab directly. Structure holds the name, the version name, the code
+  layout (a `Select` fed by the layouts in `GET /api/v1/components`) and the
+  ordered slots: component type and an optional label, no props. Save appends an
+  immutable version; pages that pin an older version are unchanged until a
+  roll-out.
+- `Removed slots` lists slots from earlier versions that the current version no
+  longer contains. Restore appends the slot with its original `slot_id`; the
+  next roll-out moves the page content back from the inactive pool.
+- Versions starts with a “Roll out the current version” card, then a
+  server-paginated table (10 per page) of immutable versions: name/short id,
+  layout, slot count, pinned page versions, author and created time. It marks the
+  `Current` version and offers `Compare`, `Set current` and `Roll out` per row.
+  `Set current` moves the pointer only; `Roll out` queues the background repin
+  for every bound page and polls `GET .../rollouts/{rolloutID}` while it is
+  queued or running. Only one roll-out per template is active; all roll-out
+  actions are disabled while the draft is dirty.
+- `Compare` renders `current → selected` by `slot_id`: layout, added, removed,
+  moved, type and label changes. It is disabled on the current row.
+- The page editor shows the pinned template version and marks it `current` or
+  `older than current`. Its template link opens `?tab=versions`; when the pin is
+  behind, a warning card explains that the roll-out applies to every bound page.
+- A template used by any page cannot be deleted; the danger zone explains it and
+  disables the button. The API's `409 template_in_use` is the guard.
+- The page list's create modal offers a template selector or “Free structure”.
+  A templated page starts in the template order with the component examples.
+- `features/content` owns page templates, the locked block list and the props
+  forms. The page editor view composes them with `features/page`.
+
 ## Markup and styles
 
 - Markup is JSX/TSX; classes are Tailwind utilities inline in `className`.
@@ -229,7 +273,7 @@ repository pins TypeScript 6.0.3.
   admin layout as `basePath`; `shared` never imports a feature to find it. The
   current site is the one in the URL or, on a workspace route, the first site
   the switcher shows — the menu works without opening a site first. Dashboard is
-  the admin root `/` and is never prefixed with the site; Pages, Patterns,
+  the admin root `/` and is never prefixed with the site; Pages, Templates,
   Media, Tokens and Settings are.
 - The current site comes from the URL (`/sites/[siteID]/...`). It is not hidden
   state: links stay shareable and the site is visible in the address bar. The
@@ -247,8 +291,8 @@ repository pins TypeScript 6.0.3.
   further requests. The page edits the name, manages the domain list and
   deletes the site; every control requires `site:manage` and is hidden without
   it. Deleting asks to type the site name and is irreversible. Pages hang off
-  this route at `/sites/[siteID]/pages`; patterns, media and tokens will follow
-  and keep `soon` until then.
+  this route at `/sites/[siteID]/pages`; templates follow at
+  `/sites/[siteID]/templates`, media and tokens keep `soon` until then.
 - Active item by `usePathname` through `isActivePath`; the dashboard entry is
   marked `exact`, so it is not active on its children. On narrow screens the
   sidebar moves into a left `Drawer`; the drawer closes on navigation.

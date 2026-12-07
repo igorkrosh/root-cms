@@ -15,6 +15,7 @@ import {
   Blocks,
   ChevronDown,
   Copy,
+  Lock,
   Plus,
   Trash2,
   TriangleAlert,
@@ -30,16 +31,21 @@ export function BlockList({
   components,
   onChange,
   isDisabled = false,
+  isStructureLocked = false,
+  templateName,
   formKey = 0,
 }: {
   blocks: ContentBlock[];
   components: Component[];
   onChange: (next: ContentBlock[]) => void;
   isDisabled?: boolean;
+  isStructureLocked?: boolean;
+  templateName?: string;
   formKey?: number;
 }) {
   const byType = new Map(components.map((component) => [component.type, component]));
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const canChangeStructure = !isDisabled && !isStructureLocked;
 
   function update(index: number, next: ContentBlock) {
     onChange(blocks.map((block, position) => (position === index ? next : block)));
@@ -104,17 +110,35 @@ export function BlockList({
             <Blocks aria-hidden className="size-4" />
             Blocks
           </h2>
-          <p className="text-sm text-muted">
-            This version is an ordered list of blocks. Forms are generated from
-            each component&apos;s schema.
-          </p>
+          {isStructureLocked ? (
+            <p className="flex items-start gap-2 text-sm text-muted">
+              <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
+              <span>
+                The structure is fixed by the page template
+                {templateName ? (
+                  <>
+                    {" "}
+                    <span className="text-foreground">{templateName}</span>
+                  </>
+                ) : null}
+                . Fill the content; blocks cannot be added, removed or reordered.
+              </span>
+            </p>
+          ) : (
+            <p className="text-sm text-muted">
+              This version is an ordered list of blocks. Forms are generated from
+              each component&apos;s schema.
+            </p>
+          )}
         </div>
 
         {blocks.map((block, index) => {
           const component = byType.get(block.type);
+          const isKnown = component !== undefined;
           const isCollapsed = collapsed[block.id] ?? false;
           const label = block.label?.trim() ?? "";
-          const hasLabel = label !== "";
+          const title = label || component?.title || block.type;
+          const subtitle = label ? component?.title : undefined;
 
           return (
             <Card
@@ -128,16 +152,12 @@ export function BlockList({
                 </span>
                 <div className="min-w-0 flex-1">
                   <Card.Title className="flex min-w-0 items-center gap-1.5 text-base">
-                    <span className="truncate">
-                      {label || component?.title || block.type}
-                    </span>
-                    {component ? null : (
+                    <span className="truncate">{title}</span>
+                    {isKnown ? null : (
                       <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-danger" />
                     )}
                   </Card.Title>
-                  {hasLabel && component ? (
-                    <Card.Description>{component.title}</Card.Description>
-                  ) : null}
+                  {subtitle ? <Card.Description>{subtitle}</Card.Description> : null}
                 </div>
 
                 <div className="ms-auto flex shrink-0 items-center gap-1">
@@ -199,30 +219,34 @@ export function BlockList({
           );
         })}
 
-        {isDisabled || components.length === 0 ? null : (
-          <Dropdown className="w-full">
-            <Button
-              className="h-12 w-full justify-center border border-dashed border-border bg-transparent text-muted"
-              variant="ghost"
-            >
-              <Plus aria-hidden className="size-4" />
-              {blocks.length === 0 ? "Add the first block" : "Add block"}
-            </Button>
-            <Dropdown.Popover>
-              <Dropdown.Menu onAction={(key) => add(String(key))}>
-                {components.map((component) => (
-                  <Dropdown.Item
-                    key={component.type}
-                    id={component.type}
-                    textValue={component.title}
-                  >
-                    <Label>{component.title}</Label>
-                  </Dropdown.Item>
-                ))}
-              </Dropdown.Menu>
-            </Dropdown.Popover>
-          </Dropdown>
-        )}
+        {canChangeStructure ? (
+          <div className="flex flex-col gap-2">
+            {components.length === 0 ? null : (
+              <Dropdown className="w-full">
+                <Button
+                  className="h-12 w-full justify-center border border-dashed border-border bg-transparent text-muted"
+                  variant="ghost"
+                >
+                  <Plus aria-hidden className="size-4" />
+                  {blocks.length === 0 ? "Add the first block" : "Add block"}
+                </Button>
+                <Dropdown.Popover>
+                  <Dropdown.Menu onAction={(key) => add(String(key))}>
+                    {components.map((component) => (
+                      <Dropdown.Item
+                        key={component.type}
+                        id={component.type}
+                        textValue={component.title}
+                      >
+                        <Label>{component.title}</Label>
+                      </Dropdown.Item>
+                    ))}
+                  </Dropdown.Menu>
+                </Dropdown.Popover>
+              </Dropdown>
+            )}
+          </div>
+        ) : null}
       </div>
 
       <aside className="flex min-w-0 flex-col gap-3">
@@ -235,8 +259,10 @@ export function BlockList({
           <ol className="flex flex-col gap-3">
             {blocks.map((block, index) => {
               const component = byType.get(block.type);
+              const isKnown = component !== undefined;
               const label = block.label?.trim() ?? "";
-              const hasLabel = label !== "";
+              const title = label || component?.title || block.type;
+              const subtitle = label ? component?.title : undefined;
 
               return (
                 <li key={block.id}>
@@ -251,25 +277,23 @@ export function BlockList({
                         onClick={() => focusBlock(block.id)}
                       >
                         <span className="flex items-center gap-1.5 truncate text-sm font-medium text-foreground">
-                          <span className="truncate">
-                            {label || component?.title || block.type}
-                          </span>
-                          {component ? null : (
+                          <span className="truncate">{title}</span>
+                          {isKnown ? null : (
                             <TriangleAlert
                               aria-hidden
                               className="size-3.5 shrink-0 text-danger"
                             />
                           )}
                         </span>
-                        {hasLabel && component ? (
+                        {subtitle ? (
                           <span className="block truncate text-xs text-muted">
-                            {component.title}
+                            {subtitle}
                           </span>
                         ) : null}
                       </button>
                     </div>
 
-                    {isDisabled ? null : (
+                    {canChangeStructure ? (
                       <div className="flex items-center justify-end gap-0.5">
                         <BlockAction
                           isDisabled={index === 0}
@@ -299,7 +323,7 @@ export function BlockList({
                           <Trash2 aria-hidden className="size-4" />
                         </BlockAction>
                       </div>
-                    )}
+                    ) : null}
                   </Card>
                 </li>
               );

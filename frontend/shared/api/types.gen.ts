@@ -292,6 +292,203 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sites/{siteID}/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Page templates of a site
+         * @description Requires membership in the site. The list carries the identity and the current version of each template; `getPageTemplate` returns the slots.
+         */
+        get: operations["listPageTemplates"];
+        put?: never;
+        /**
+         * Create a page template and its first version
+         * @description Requires `content:write`. The blocks are the ordered slots of the template: a component type and an optional editor label, never content.
+         */
+        post: operations["createPageTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{siteID}/templates/{templateID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                templateID: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One page template with its current version
+         * @description Requires membership in the site. `removed_blocks` lists slots from earlier versions that the current version no longer contains, so they can be restored with the same slot id.
+         */
+        get: operations["getPageTemplate"];
+        /**
+         * Save a new version of a page template
+         * @description Requires `content:write`. Versions are immutable: the save appends a new version and moves the current pointer. Pages keep their pinned version and change only when a roll-out is queued.
+         */
+        put: operations["updatePageTemplate"];
+        post?: never;
+        /**
+         * Delete a page template
+         * @description Requires `content:write`. A page template used by any page cannot be deleted.
+         */
+        delete: operations["deletePageTemplate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{siteID}/templates/{templateID}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                templateID: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Versions of a page template
+         * @description Requires membership in the site. Versions are immutable and returned newest first. Each summary carries the layout, the slot count, whether it is the current version, and how many page versions pin it.
+         */
+        get: operations["listPageTemplateVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{siteID}/templates/{templateID}/versions/{versionID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                templateID: string;
+                versionID: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One page template version
+         * @description Requires membership in the site.
+         */
+        get: operations["getPageTemplateVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{siteID}/templates/{templateID}/current-version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                templateID: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Make one version the current version
+         * @description Requires `content:write`. Moves `current_version_id` to the requested immutable version. New pages pin it; pages that already pin another version change only through an explicit roll-out. This is the rollback path for templates.
+         */
+        put: operations["setPageTemplateCurrentVersion"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{siteID}/templates/{templateID}/usages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                templateID: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Pages bound to a page template
+         * @description Requires membership in the site. Used to preview a roll-out and to explain why a page template cannot be deleted.
+         */
+        get: operations["listPageTemplateUsages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{siteID}/templates/{templateID}/rollouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                templateID: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Roll a page template version out to every bound page
+         * @description Requires `content:write`. Queues a background job that repins every version of every bound page to the requested template version, keeps content for slots that disappear in an inactive pool, and bumps each version's revision. Returns immediately; poll `getPageTemplateRollout` for progress. Only one roll-out per template may be queued or running.
+         */
+        post: operations["createPageTemplateRollout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{siteID}/templates/{templateID}/rollouts/{rolloutID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                templateID: string;
+                rolloutID: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Progress of a page template roll-out
+         * @description Requires membership in the site.
+         */
+        get: operations["getPageTemplateRollout"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/components": {
         parameters: {
             query?: never;
@@ -301,7 +498,7 @@ export interface paths {
         };
         /**
          * Component discovery
-         * @description The types, JSON Schemas and examples of the blocks a page can contain. The schema is derived from the component's Go props struct at startup.
+         * @description The types, JSON Schemas and examples of the blocks a page can contain, plus the code layouts a page template may name. The schema is derived from the component's Go props struct at startup.
          */
         get: operations["listComponents"];
         put?: never;
@@ -423,6 +620,8 @@ export interface components {
         Block: {
             /** @description Stable within the page; reordering uses it, never the index. */
             id: string;
+            /** @description The page template slot this block fills. Required and fixed for a page created from a template; absent on free-form pages. */
+            slot_id?: string;
             /** @description A component type from `GET /api/v1/components`. */
             type: string;
             /** @description Optional custom label shown in the editor instead of the component title. It is not rendered publicly. */
@@ -455,6 +654,18 @@ export interface components {
              * @description The version the page rolls out; kept while hidden.
              */
             published_version_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The page template that fixes the block structure. Null for a free-form page.
+             */
+            template_id?: string | null;
+            /** @description The template name, or an empty string for a free-form page. */
+            template_name?: string;
+            /**
+             * Format: uuid
+             * @description The template's current version, or null for a free-form page. A page version pinned to an older id is behind the template.
+             */
+            template_current_version_id?: string | null;
             author?: components["schemas"]["User"];
             /** Format: date-time */
             created_at: string;
@@ -470,6 +681,13 @@ export interface components {
             id: string;
             /** Format: uuid */
             page_id: string;
+            /**
+             * Format: uuid
+             * @description The immutable page template version this content is pinned to. Null for a free-form page.
+             */
+            template_version_id?: string | null;
+            /** @description The code layout this version renders through, pinned when the version was created or rolled out. */
+            layout: string;
             title: string;
             seo: components["schemas"]["PageSEO"];
             blocks: components["schemas"]["Block"][];
@@ -506,6 +724,11 @@ export interface components {
             path: string;
             title: string;
             seo?: components["schemas"]["PageSEO"];
+            /**
+             * Format: uuid
+             * @description Create the page from this template. The block structure is fixed by the template; omit `blocks` to instantiate every slot with the component example.
+             */
+            template_id?: string | null;
             blocks?: components["schemas"]["Block"][];
         };
         UpdatePageRequest: {
@@ -555,6 +778,150 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
         };
+        PageTemplateBlock: {
+            /** @description Stable slot identity. Page blocks carry it in `slot_id`; a removed slot restored with the same id brings its page content back. */
+            slot_id: string;
+            /** @description A component type from `GET /api/v1/components`. */
+            type: string;
+            /** @description Optional editor label for the slot. It is not content and is not rendered publicly. */
+            label?: string;
+        };
+        PageTemplate: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description The code layout of the theme that wraps the page, for example `base`. Layouts are code; the database stores only the name. */
+            layout: string;
+            /** @description The name of the current version. */
+            version_name: string;
+            /**
+             * Format: uuid
+             * @description The version a page pins when it is created from the template.
+             */
+            current_version_id: string;
+            /** @description The ordered slots of the current version. */
+            blocks: components["schemas"]["PageTemplateBlock"][];
+            /** @description Slots from earlier versions that the current version no longer contains. Restore one with the same `slot_id` to bring the page content back on the next roll-out. */
+            removed_blocks: components["schemas"]["PageTemplateBlock"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        PageTemplateSummary: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            layout: string;
+            /** Format: uuid */
+            current_version_id: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        PageTemplateList: {
+            items: components["schemas"]["PageTemplateSummary"][];
+            total: number;
+        };
+        PageTemplateVersionSummary: {
+            /** Format: uuid */
+            id: string;
+            /** @description The optional version name; may be empty. */
+            name: string;
+            layout: string;
+            /** @description The number of slots in this version. */
+            slot_count: number;
+            is_current: boolean;
+            /** @description How many page versions pin this template version. */
+            pinned_page_version_count: number;
+            author?: components["schemas"]["User"];
+            /** @enum {string} */
+            actor_kind: "human" | "agent" | "mcp";
+            /** Format: date-time */
+            created_at: string;
+        };
+        PageTemplateVersionList: {
+            items: components["schemas"]["PageTemplateVersionSummary"][];
+            total: number;
+        };
+        PageTemplateVersion: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            template_id: string;
+            name: string;
+            layout: string;
+            blocks: components["schemas"]["PageTemplateBlock"][];
+            author?: components["schemas"]["User"];
+            /** @enum {string} */
+            actor_kind: "human" | "agent" | "mcp";
+            /** Format: date-time */
+            created_at: string;
+        };
+        SetPageTemplateCurrentVersionRequest: {
+            /**
+             * Format: uuid
+             * @description The version to make current.
+             */
+            version_id: string;
+        };
+        CreatePageTemplateRequest: {
+            name: string;
+            /** @description Optional name for the first version. */
+            version_name?: string;
+            /** @description The code layout to use. Defaults to `base`. */
+            layout?: string;
+            blocks: components["schemas"]["PageTemplateBlock"][];
+        };
+        UpdatePageTemplateRequest: {
+            name: string;
+            /** @description Optional name for the new version. */
+            version_name?: string;
+            /** @description The code layout to use. Defaults to `base`. */
+            layout?: string;
+            blocks: components["schemas"]["PageTemplateBlock"][];
+        };
+        PageTemplateUsage: {
+            /** Format: uuid */
+            page_id: string;
+            path: string;
+            /** @enum {string} */
+            page_status: "draft" | "published" | "hidden";
+            /** @description The number of versions the roll-out will process for this page. */
+            version_count: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        PageTemplateUsageList: {
+            items: components["schemas"]["PageTemplateUsage"][];
+            total: number;
+        };
+        CreatePageTemplateRolloutRequest: {
+            /**
+             * Format: uuid
+             * @description The immutable template version to pin every bound page to.
+             */
+            version_id: string;
+        };
+        PageTemplateRollout: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            template_id: string;
+            /** Format: uuid */
+            version_id: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "completed" | "failed";
+            total: number;
+            processed: number;
+            skipped: number;
+            failed: number;
+            /** @description The first error, when the roll-out failed. */
+            error?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
         Component: {
             type: string;
             title: string;
@@ -568,8 +935,16 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        Layout: {
+            /** @description The layout name stored on a page template version. */
+            name: string;
+            /** @description The human title shown in the editor. */
+            title: string;
+        };
         ComponentList: {
             items: components["schemas"]["Component"][];
+            /** @description The code layouts a page template may name. */
+            layouts: components["schemas"]["Layout"][];
         };
         ValidationProblem: {
             code: string;
@@ -1775,6 +2150,617 @@ export interface operations {
             };
         };
     };
+    listPageTemplates: {
+        parameters: {
+            query?: {
+                /** @description Page size, 1–100. */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                siteID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page templates of the site, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageTemplateList"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site or the session is not a member of it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createPageTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePageTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description The created page template. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageTemplate"];
+                };
+            };
+            /** @description Missing or malformed name, layout or blocks. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The session lacks `content:write`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site or the session is not a member of it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A page template with this name already exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid slots; see `problems`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPageTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                templateID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page template, its slots and its removed slots. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageTemplate"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site or page template, or the session is not a member. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updatePageTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                templateID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePageTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description The page template with its new current version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageTemplate"];
+                };
+            };
+            /** @description Missing or malformed name, layout or blocks. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The session lacks `content:write`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site or page template. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A page template with this name already exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid slots; see `problems`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deletePageTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                templateID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page template and its versions are gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The session lacks `content:write`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site or page template. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The page template is used by a page. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listPageTemplateVersions: {
+        parameters: {
+            query?: {
+                /** @description Page size, 1–100. */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                siteID: string;
+                templateID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions of the template, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageTemplateVersionList"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site or page template, or the session is not a member. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPageTemplateVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                templateID: string;
+                versionID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version with its layout and slots. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageTemplateVersion"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site, page template or version. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setPageTemplateCurrentVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                templateID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPageTemplateCurrentVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description The template with its new current version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageTemplate"];
+                };
+            };
+            /** @description Missing or malformed version id. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The session lacks `content:write`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site, page template or version. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listPageTemplateUsages: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                siteID: string;
+                templateID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pages bound to the template. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageTemplateUsageList"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site or page template. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createPageTemplateRollout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                templateID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePageTemplateRolloutRequest"];
+            };
+        };
+        responses: {
+            /** @description The queued roll-out. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageTemplateRollout"];
+                };
+            };
+            /** @description Missing or malformed version id. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The session lacks `content:write`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site, template or template version. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Another roll-out for this template is queued or running. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPageTemplateRollout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                siteID: string;
+                templateID: string;
+                rolloutID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The roll-out status and counters. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageTemplateRollout"];
+                };
+            };
+            /** @description No valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such site, template or roll-out. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listComponents: {
         parameters: {
             query?: never;
@@ -1784,7 +2770,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The available components. */
+            /** @description The available components and layouts. */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -65,4 +65,22 @@ describe("BlockList", () => {
     expect(html).toContain("kept unchanged");
     expect(html).toContain("&quot;text&quot;");
   });
+
+  it("locks the structure of a templated page", () => {
+    const html = renderToStaticMarkup(
+      <BlockList
+        blocks={[{ id: "b1", type: "hero", props: { heading: "Hi" } }]}
+        components={[hero]}
+        isStructureLocked
+        templateName="News article"
+        onChange={() => {}}
+      />,
+    );
+
+    expect(html).toContain("News article");
+    expect(html).toContain("structure is fixed");
+    expect(html).not.toContain("Add block");
+    expect(html).not.toContain('aria-label="Move block up"');
+    expect(html).not.toContain('aria-label="Remove block"');
+  });
 });
