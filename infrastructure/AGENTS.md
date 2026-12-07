@@ -15,7 +15,8 @@ of this file describes the target state.
 
 - `caddy/` — `Caddyfile` (one file for dev and prod), `entrypoint.sh` that
   turns `BUILD_ENV` into Caddy variables (TLS, logs, placeholder text), and
-  `scripts/` with host-side helpers (`trust-caddy-ca.sh`, `.ps1`).
+  `scripts/` with host-side helpers (`trust-caddy-ca.sh`, `.ps1` and
+  `rotate-local-ca.sh`).
 - `db/` — Postgres: `init/` (extensions and roles on first volume
   initialization), `scripts/` (`backup.sh`, `restore.sh`), `backups/` (dumps,
   not committed).
@@ -50,6 +51,13 @@ of this file describes the target state.
   panel and `/healthz` work while the backend is down. Certificates live in the
   `caddy_data` volume: in prod it must persist, in dev `down -v` creates a new
   CA and the trust script has to run again.
+- The internal CA signs with the host clock. A certificate issued while the
+  clock runs ahead is "not yet valid" after NTP corrects it, and every new TLS
+  connection fails (`ERR_CERT_DATE_INVALID`). The intermediate lives 90 days
+  (`pki` in the Caddyfile) so renewals are rare;
+  `caddy/scripts/rotate-local-ca.sh check|rotate` diagnoses and reissues the
+  intermediate and leaves without touching the root or the host trust store.
+  The host stays on NTP.
 - External ports are `HTTP_PORT`/`HTTPS_PORT` (default `80`/`443`) so the
   environment can run next to other projects. Caddy listens on those ports and
   the HTTP→HTTPS redirect is explicit (`auto_https disable_redirects`) and
@@ -57,12 +65,15 @@ of this file describes the target state.
   would turn a POST into a GET.
 - `/healthz` is answered by the proxy itself; when the upstream is unavailable
   (502–504) it returns `503` with placeholder text. The compose healthcheck
-  requests `https://admin.$APP_DOMAIN:$HTTPS_PORT/healthz`, which does not
-  depend on upstreams.
+  requests `https://admin.$APP_DOMAIN:$HTTPS_PORT/healthz` and validates TLS:
+  in dev it first adds the local root to the container's CA bundle, in prod the
+  ACME roots are already there. An invalid or expired certificate makes Caddy
+  `unhealthy` even though the listener answers.
 - `GET /api/healthz` is rewritten to the backend's `/healthz`; everything else
   under `/api` goes to the backend as is.
-- Trusting the local CA inside the container is disabled
-  (`skip_install_trust`); the CA is installed on the host by the script.
+- `skip_install_trust` keeps Caddy from installing its CA anywhere; the host
+  gets it from the trust script. Only the healthcheck adds the root to the
+  container's own CA bundle, to validate the served chain.
 - The container is named `<APP_NAME>-caddy`; scripts address the compose service
   `caddy`, not the container name.
 

@@ -48,6 +48,28 @@ Without this a browser shows `ERR_CERT_AUTHORITY_INVALID` and `curl` needs
 `-k`. The CA lives in the `caddy_data` volume: after `docker compose down -v`
 it is new, so run the script again.
 
+## Certificates and the clock
+
+Dev certificates are signed with the host clock. If the clock moves ahead — a
+VM resumed from a snapshot, a manual change, a resumed laptop — Caddy can issue
+an intermediate or a leaf that is "not yet valid" once NTP corrects the time.
+The browser then answers `ERR_CERT_DATE_INVALID`: the admin panel stalls on
+`Loading…`, the HMR WebSocket cannot connect, and `curl` needs `-k`. The Caddy
+healthcheck validates TLS, so `docker compose ps` shows `unhealthy` instead of
+hiding it.
+
+Keep the host on NTP (`timedatectl` on Linux). To inspect and repair the local
+chain:
+
+```bash
+infrastructure/caddy/scripts/rotate-local-ca.sh check    # exit 1 on an expired or future-dated certificate
+infrastructure/caddy/scripts/rotate-local-ca.sh rotate   # reissue the intermediate and every leaf
+```
+
+`rotate` keeps the root, so the host trust store is unchanged and
+`trust-caddy-ca.sh` does not have to run again. The intermediate is valid for 90
+days; leaves keep Caddy's short lifetime. Hard-reload the browser afterwards.
+
 ## Hosts
 
 `<APP_DOMAIN>` and `admin.<APP_DOMAIN>` resolve to loopback in modern browsers.

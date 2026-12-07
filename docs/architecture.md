@@ -170,8 +170,17 @@ Two sources, one Caddyfile; `BUILD_ENV` picks the mode in
   a wiped volume means re-issuing everything and hitting ACME rate limits.
   In dev `docker compose down -v` creates a new CA, so the trust script has to
   run again.
-- `skip_install_trust` is set: the container's trust store is irrelevant, the
-  CA is installed on the host where the browser runs.
+- `skip_install_trust` is set: Caddy installs its CA nowhere. The host, where
+  the browser runs, gets it from the trust script; the compose healthcheck adds
+  it to the caddy container's own CA bundle only, to validate the served chain.
+- The internal CA signs with the host clock. A certificate issued while the
+  clock runs ahead stays "not yet valid" after NTP corrects it, and new TLS
+  connections fail. The intermediate lives 90 days (`pki` in the Caddyfile) and
+  `infrastructure/caddy/scripts/rotate-local-ca.sh check|rotate` finds and
+  reissues a broken chain while keeping the root. The host must stay on NTP.
+- The compose healthcheck validates TLS, not just the listener, so a broken
+  certificate shows as `unhealthy` instead of a healthy proxy that fails every
+  handshake.
 - Both HTTP-01 and TLS-ALPN-01 are available in prod; ports must stay 80/443.
 
 ### On-demand TLS contract

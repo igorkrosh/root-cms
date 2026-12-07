@@ -9,6 +9,12 @@
 	skip_install_trust
 	# Own redirect: the automatic one loses a non-standard HTTPS_PORT.
 	auto_https disable_redirects
+	# Issuance trusts the host clock; a short intermediate renews it often.
+	pki {
+		ca local {
+			intermediate_lifetime 90d
+		}
+	}
 
 	# Client domains: a certificate only for a host from site_domains.
 	on_demand_tls {

@@ -30,7 +30,20 @@ services:
     networks:
       - internal
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --no-check-certificate -O /dev/null https://admin.$$APP_DOMAIN:$$HTTPS_PORT/healthz"]
+      # Verify TLS, not just the listener: a certificate issued during a wrong
+      # host clock is "not yet valid". Dev trusts the local CA by appending its
+      # root once; prod uses ACME, whose roots are already in the bundle.
+      test:
+        - CMD-SHELL
+        - |
+          if [ "$$BUILD_ENV" = "dev" ] && [ -f /data/caddy/pki/authorities/local/root.crt ]; then
+            root=/data/caddy/pki/authorities/local/root.crt
+            bundle=/etc/ssl/certs/ca-certificates.crt
+            if ! grep -qF "$(sed -n '2p' "$$root")" "$$bundle"; then
+              cat "$$root" >> "$$bundle"
+            fi
+          fi
+          wget -q -O /dev/null "https://admin.$$APP_DOMAIN:$$HTTPS_PORT/healthz"
       interval: 10s
       timeout: 3s
       retries: 5
