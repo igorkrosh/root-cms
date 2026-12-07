@@ -13,7 +13,6 @@ import (
 	"github.com/a-h/templ"
 	"github.com/google/uuid"
 
-	"root-cms/internal/content"
 	"root-cms/internal/page"
 	"root-cms/internal/shared/preview"
 	"root-cms/internal/site"
@@ -34,18 +33,12 @@ type PageReader interface {
 	PreviewContent(ctx context.Context, siteID, pageID, versionID uuid.UUID) (page.Content, error)
 }
 
-// PatternReader resolves the immutable pattern versions pinned by blocks.
-type PatternReader interface {
-	BlocksByVersionIDs(ctx context.Context, siteID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID][]page.Block, error)
-}
-
 // Handler is the public page renderer. It never reads a version except through
 // the published pointer or a verified preview token.
 type Handler struct {
-	Sites    SiteResolver
-	Pages    PageReader
-	Patterns PatternReader
-	Preview  *preview.Signer
+	Sites   SiteResolver
+	Pages   PageReader
+	Preview *preview.Signer
 }
 
 // ServeHTTP resolves the host and the path, then renders the published page.
@@ -105,16 +98,11 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		SiteName:    resolved.Name,
 	}
 
-	blocks, err := h.expandPatterns(ctx, resolved.ID, content.Blocks)
-	if err != nil {
-		writeError(w, r, http.StatusServiceUnavailable, "Page unavailable", "The page could not be loaded. Try again later.")
-		return
-	}
-
+	blocks := content.Blocks
 	body := Blocks(blockComponents(blocks))
 
 	var rendered bytes.Buffer
-	if err := layouts.Base(meta, body).Render(ctx, &rendered); err != nil {
+	if err := layouts.Render(content.Layout, meta, body).Render(ctx, &rendered); err != nil {
 		writeError(w, r, http.StatusInternalServerError, "Page unavailable", "The page could not be rendered.")
 		return
 	}
@@ -144,68 +132,6 @@ func blockComponents(blocks []page.Block) []templ.Component {
 	}
 
 	return components
-}
-
-// expandPatterns replaces every pinned pattern block with the blocks of that
-// immutable pattern version. A missing version is skipped, consistent with an
-// unknown component: one broken reference must not take the page down.
-func (h Handler) expandPatterns(ctx context.Context, siteID uuid.UUID, blocks []page.Block) ([]page.Block, error) {
-	if h.Patterns == nil {
-		return blocks, nil
-	}
-
-	ids := make([]uuid.UUID, 0, len(blocks))
-	seen := make(map[uuid.UUID]bool, len(blocks))
-	for _, block := range blocks {
-		if block.Type != content.PatternType {
-			continue
-		}
-		id, ok := patternVersionID(block.Props)
-		if !ok || seen[id] {
-			continue
-		}
-		seen[id] = true
-		ids = append(ids, id)
-	}
-	if len(ids) == 0 {
-		return blocks, nil
-	}
-
-	versions, err := h.Patterns.BlocksByVersionIDs(ctx, siteID, ids)
-	if err != nil {
-		return nil, err
-	}
-
-	expanded := make([]page.Block, 0, len(blocks))
-	for _, block := range blocks {
-		if block.Type != content.PatternType {
-			expanded = append(expanded, block)
-			continue
-		}
-		id, ok := patternVersionID(block.Props)
-		if !ok {
-			continue
-		}
-		resolved, ok := versions[id]
-		if !ok {
-			continue
-		}
-		expanded = append(expanded, resolved...)
-	}
-
-	return expanded, nil
-}
-
-func patternVersionID(props map[string]any) (uuid.UUID, bool) {
-	raw, ok := props["pattern_version_id"].(string)
-	if !ok {
-		return uuid.Nil, false
-	}
-	id, err := uuid.Parse(raw)
-	if err != nil {
-		return uuid.Nil, false
-	}
-	return id, true
 }
 
 func documentTitle(siteName string, content page.Content) string {
@@ -286,16 +212,10 @@ func (h Handler) servePreview(w http.ResponseWriter, r *http.Request) {
 		SiteName:    resolved.Name,
 		NoIndex:     true,
 	}
-	blocks, err := h.expandPatterns(ctx, resolved.ID, content.Blocks)
-	if err != nil {
-		writeError(w, r, http.StatusServiceUnavailable, "Preview unavailable", "The preview could not be loaded. Try again later.")
-		return
-	}
-
-	body := Blocks(blockComponents(blocks))
+	body := Blocks(blockComponents(content.Blocks))
 
 	var rendered bytes.Buffer
-	if err := layouts.Base(meta, body).Render(ctx, &rendered); err != nil {
+	if err := layouts.Render(content.Layout, meta, body).Render(ctx, &rendered); err != nil {
 		writeError(w, r, http.StatusInternalServerError, "Preview unavailable", "The preview could not be rendered.")
 		return
 	}

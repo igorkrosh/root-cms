@@ -17,12 +17,13 @@ resolution and the on-demand TLS ask against `site_domains`. Pages work:
 mutable shared versions with an optimistic revision, a draft/hidden/published
 page status, explicit roll-out and rollback, block validation against the
 built-in `hero` and `rich_text` components, component discovery with JSON
-Schema, and a public renderer that serves the rolled-out version at the page
-path. Any version can be previewed through a short-lived signed link without
-publishing. `/healthz` is there too. Patterns work: named immutable versions,
-a page block that pins one, and a background roll-out that repins every
-reference through River; `cmd/worker` runs the jobs. Media, locales, the agent
-API and `cmd/mcp` are planned; this file describes their target state.
+Schema, page templates with immutable structure versions, and a public
+renderer that serves the rolled-out version at the page path. Any version can
+be previewed through a short-lived signed link without publishing. `/healthz` is
+there too. Page templates work: a page pins a template version, its blocks are
+fixed by the slots, and a background roll-out repins every bound page through
+River; `cmd/worker` runs the jobs. Media, locales, the agent API and `cmd/mcp`
+are planned; this file describes their target state.
 
 ## Target structure
 
@@ -39,7 +40,7 @@ backend/
 ├── internal/
 │   ├── site/           # feature: sites, domains, memberships
 │   ├── page/           # feature: pages, mutable versions, publishing
-│   ├── content/        # feature: block registry, validation, JSON Schema, patterns
+│   ├── content/        # feature: block registry, validation, JSON Schema, page templates
 │   ├── media/          # feature: uploads, image metadata, asset paths
 │   ├── render/         # feature: host resolution, page assembly, sitemap, feeds
 │   ├── user/           # feature: users, roles, permissions
@@ -111,43 +112,57 @@ Rules:
 
 ## Content model
 
-- A page is an ordered list of blocks: `{"id": "...", "type": "hero",
-  "label": "...", "props": {...}}`. `label` is an optional editor-only name,
-  trimmed and limited to 100 characters; it is never rendered. Blocks carry no
-  markup; `props` are data.
+- A page is an ordered list of blocks: `{"id": "...", "slot_id": "...", "type":
+  "hero", "label": "...", "props": {...}}`. `slot_id` is present when the
+  version is pinned to a page template and names the slot the block fills.
+  `label` is an optional editor-only name, trimmed and limited to 100
+  characters; it is never rendered. Blocks carry no markup; `props` are data.
 - Every component declares a `Props` struct with `json` tags in
   `theme/components/<type>/props.go`. `invopop/jsonschema` derives the JSON
   Schema from it at startup; the schema is served by `GET /api/v1/components`
   and used by the admin to render forms. The struct is the only source of
   truth — no hand-written schema files.
 - Unknown `type` or invalid `props` → `422` with a JSON Pointer per problem.
-- `pages`: `site_id`, `path`, `status` (`draft`|`published`|`hidden`),
-  `created_by`, `published_version_id`, timestamps. The path is normalized,
-  unique per site and must not collide with `/api`, `/assets`, `/_`,
-  `/healthz`, `/sitemap.xml` or `/robots.txt`. A new page is `draft`; a
-  `draft` has no published pointer, `hidden` keeps it and answers 404 publicly.
-  The API exposes the page creator, with the user's email, for the admin list.
-  Locale and locale-prefixed URLs are planned, not implemented.
-- `page_versions` are mutable and shared: title, SEO, blocks, author,
-  `actor_kind`, name, `forked_from_version_id` and `revision`. Nothing is
-  personal. Editing writes the row in place; a stale `revision` is
-  `409 version_conflict`. Forking inserts a copy with `forked_from_version_id`
-  and never changes the source. There is no per-save history.
+- `pages`: `site_id`, `path`, `template_id`, `status`
+  (`draft`|`published`|`hidden`), `created_by`, `published_version_id`,
+  timestamps. The path is normalized, unique per site and must not collide with
+  `/api`, `/assets`, `/_`, `/healthz`, `/sitemap.xml` or `/robots.txt`. A new
+  page is `draft`; a `draft` has no published pointer, `hidden` keeps it and
+  answers 404 publicly. `template_id` is null for a free-form page. The API
+  exposes the page creator, with the user's email, and the template name, for
+  the admin list. Locale and locale-prefixed URLs are planned, not implemented.
+- `page_versions` are mutable and shared: title, SEO, blocks, `orphan_blocks`,
+  `layout`, `template_version_id`, author, `actor_kind`, name,
+  `forked_from_version_id` and `revision`. Nothing is personal. Editing writes
+  the row in place; a stale `revision` is `409 version_conflict`. Forking
+  inserts a copy with `forked_from_version_id` and never changes the source.
+  There is no per-save history.
 - Publishing takes an explicit `version_id`, sets `status = 'published'` and
   moves `published_version_id`; rollback publishes an older version. Hiding
   keeps the pointer, so showing the page publishes it again. The selected
   version cannot be deleted, whether the page is published or hidden. The
   render cache, when it lands, is keyed by version id **and revision**, because
   a version can change after it is published.
-- `patterns` are named block compositions; `pattern_versions` are immutable
-  snapshots. A page inserts `{"type":"pattern","props":{"pattern_id":...,
-  "pattern_version_id":...}}`; the renderer expands the pinned version on one
-  level, and a pattern cannot contain another pattern. Editing a pattern
-  appends a version and moves `current_version_id`; existing pages keep the old
-  pin. `POST .../rollouts` queues a River job that repins every referencing
-  version and bumps its `revision`; only one roll-out per pattern is active at a
-  time. A pattern referenced by any page version cannot be deleted. There is no
-  `defaults` field.
+- Page templates are named structures; `page_template_versions` are immutable
+  snapshots of `layout` and the ordered slots `[{slot_id, type, label}]`.
+  Templates store no props: content belongs to the page version. A page created
+  with `template_id` pins the current template version and instantiates every
+  slot from the component example; `pages.template_id` is fixed for the life of
+  the page. Saving a bound version validates the slots against the pinned
+  template version and returns them in template order; adding, removing or
+  retyping a block is `422`. A blank version of a bound page
+  starts from the template's current version; forking copies the pin and the
+  content. Editing a template appends a version and moves `current_version_id`;
+  pages change only through `POST .../rollouts`, a River job that repins every
+  version of every bound page and bumps its `revision`. A version has an optional
+  `name`. `GET .../versions` lists the immutable versions with `is_current`,
+  `slot_count` and `pinned_page_version_count`; `PUT .../current-version` moves
+  the current pointer to an older version (the rollback path) without touching
+  pages. Removed slots move
+  their content to `page_versions.orphan_blocks`; restoring a slot with the
+  same `slot_id` moves it back. A type change keeps the old content in the pool
+  and installs a fresh example. A template bound to any page cannot be deleted
+  (`409 template_in_use`). Only one roll-out per template is active.
 - Rich text is sanitized on write with a bluemonday allowlist: no `<script>`,
   no `on*` attributes, no `javascript:` URLs, no inline styles. It is sanitized
   again before rendering; `templ.Raw` exists only in
@@ -155,9 +170,9 @@ Rules:
 - Per-site styling is `sites.theme` (built-in theme name) plus
   `sites.custom_css` (tokens and overrides). No `@import` and no external
   `url()` in custom CSS.
-- There is no template editing through the API. A new component is a code
+- There is no component editing through the API. A new component is a code
   change: `props.go`, `<name>.templ`, a test, registration, `templ generate`,
-  pull request.
+  pull request. Page templates are content data and editable through the API.
 
 ## Rendering and themes
 
@@ -170,10 +185,9 @@ Rules:
 - Rendered HTML is not cached yet; the renderer reads Postgres on each request.
   When caching lands it is keyed by site, path, version id and revision
   (`site:{id}:page:{path}:{version}:{revision}`), because a version is mutable.
-- Pattern blocks are expanded before components render: the renderer collects
-  the pinned `pattern_version_id`s, reads `pattern_versions` in one scoped
-  query and splices the blocks in. A missing version is skipped like an unknown
-  component; nesting is rejected when the pattern is written.
+- The renderer resolves the layout name stored on the version through
+  `theme/layouts`; it never reads markup from the database. An unknown layout
+  falls back to `base` so a stale name cannot take a page down.
 - Version preview uses a short-lived HMAC token (`PREVIEW_SECRET`, `PREVIEW_TTL`)
   at `/_preview/<token>` on the site host. The token carries site, page and
   version, plus expiry; a foreign site, expired or tampered token is `404`. The
@@ -207,11 +221,11 @@ Rules:
 - `sites` is workspace metadata and has no `site_id`: it is not site-scoped, and
   access is filtered in the query by membership or `site:manage`.
 - RLS is enabled on every site-scoped table (`pages`, `page_versions`,
-  `patterns`, `pattern_versions`, `pattern_rollouts`, `media`, `site_domains`,
-  `memberships`, `api_tokens`, `audit_log`). Policies compare `site_id` with
-  `current_setting('app.site_id', true)::uuid`; when the setting is missing the
-  policy matches nothing. `site_domains` also allows the requested `app.host`
-  (public resolution and TLS) and `app.workspace=on` (site managers);
+  `page_templates`, `page_template_versions`, `page_template_rollouts`, `media`,
+  `site_domains`, `memberships`, `api_tokens`, `audit_log`). Policies compare
+  `site_id` with `current_setting('app.site_id', true)::uuid`; when the setting
+  is missing the policy matches nothing. `site_domains` also allows the requested
+  `app.host` (public resolution and TLS) and `app.workspace=on` (site managers);
   `memberships` also allows `app.user_id`. `internal/shared/database` sets the
   settings per transaction and never needs to reset a connection.
 - Platform tables (`users`, `sessions`, `roles`, `permissions`) are not
@@ -229,12 +243,13 @@ Rules:
   edit the spec first, then generate. Handlers implement the generated
   interface, so the spec cannot drift from the code.
 - `GET /api/v1/components` is component discovery: type, title, JSON Schema and
-  an example. An agent must be able to build a valid page from this endpoint
-  alone.
-- `pattern` is a reserved block type, not a theme component: its props are
-  `pattern_id` and `pattern_version_id`, both required UUIDs. It is not listed
-  by component discovery; the ids come from
-  `GET /api/v1/sites/{siteID}/patterns`.
+  an example, plus the code layouts a page template may name. An agent must be
+  able to build a valid page and template from this endpoint alone.
+- A page template is content data, not a component: `GET
+  /api/v1/sites/{siteID}/templates` lists the slots and the current version. A
+  page created with `template_id` pins that version and starts with the slots
+  instantiated from the component examples. The API docs are in
+  `api/openapi.yaml`; there is no reserved block type.
 - Errors are machine-readable: `{"code": "...", "message": "...",
   "pointer": "/blocks/2/props/heading"}`. Validation returns every problem, not
   the first one.
@@ -353,9 +368,12 @@ Docker tag and the `go:generate` directive.
     page is 404 publicly, the selected version cannot be deleted;
   - preview — a valid token renders a version with no-store and
     noindex, while an expired, tampered or foreign-site token is `404`;
-  - patterns — a pinned version is validated, editing appends a version without
-    changing pages, delete is refused while referenced, and a roll-out repins
-    every reference and bumps its revision;
+  - page templates — a page created from a template instantiates every slot,
+    save rejects a changed structure, editing a template appends a version
+    without changing pages, versions list with `is_current` and pinned counts,
+    setting current moves only the pointer, version names persist, delete is
+    refused while a page is bound, and a roll-out repins every bound version,
+    keeps content for removed slots and restores it when the slot returns;
   - props struct ↔ JSON Schema stay in sync;
   - every component renders a golden snapshot.
 - Tests live next to the code, package name with `_test`.

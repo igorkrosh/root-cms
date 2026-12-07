@@ -1,6 +1,6 @@
 # 0012 — Patterns as pinned immutable versions with an explicit roll-out
 
-- Status: accepted
+- Status: superseded by 0013
 - Date: 2026-12-05
 
 ## Context

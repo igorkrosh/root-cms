@@ -70,6 +70,7 @@ func (h *Handler) CreatePage(
 		request.Body.Path,
 		request.Body.Title,
 		seoFromOAPI(request.Body.Seo),
+		request.Body.TemplateId,
 		blocksFromOAPI(request.Body.Blocks),
 	)
 	if err != nil {
@@ -250,6 +251,10 @@ func (h *Handler) CreatePageVersion(
 	case errors.Is(err, ErrNotFound):
 		return oapi.CreatePageVersion404JSONResponse(
 			apiError("not_found", "no such site, page or source version"),
+		), nil
+	case errors.Is(err, ErrTemplateNotFound):
+		return oapi.CreatePageVersion422JSONResponse(
+			apiError("invalid_template", "the pinned page template version is missing"),
 		), nil
 	case err != nil:
 		if response, ok := validationResponse(err); ok {
@@ -492,6 +497,10 @@ func (h *Handler) createPageError(err error) (oapi.CreatePageResponseObject, err
 		return oapi.CreatePage409JSONResponse(
 			apiError("path_taken", "a page with this path already exists"),
 		), nil
+	case errors.Is(err, ErrTemplateNotFound):
+		return oapi.CreatePage422JSONResponse(
+			apiError("invalid_template", "no such page template in this site"),
+		), nil
 	case errors.Is(err, ErrNotFound):
 		return oapi.CreatePage404JSONResponse(apiError("not_found", "no such site")), nil
 	case err != nil:
@@ -522,6 +531,10 @@ func (h *Handler) saveVersionError(err error) (oapi.SavePageVersionResponseObjec
 	case errors.Is(err, ErrNotFound):
 		return oapi.SavePageVersion404JSONResponse(
 			apiError("not_found", "no such site, page or version"),
+		), nil
+	case errors.Is(err, ErrTemplateNotFound):
+		return oapi.SavePageVersion422JSONResponse(
+			apiError("invalid_template", "the pinned page template version is missing"),
 		), nil
 	case err != nil:
 		return nil, fmt.Errorf("saving page version: %w", err)
@@ -586,7 +599,7 @@ func pagination(limit, offset *int) (int, int) {
 
 func blocksFromOAPI(blocks *[]oapi.Block) []Block {
 	if blocks == nil {
-		return []Block{}
+		return nil
 	}
 
 	result := make([]Block, 0, len(*blocks))
@@ -595,7 +608,17 @@ func blocksFromOAPI(blocks *[]oapi.Block) []Block {
 		if block.Label != nil {
 			label = *block.Label
 		}
-		result = append(result, Block{ID: block.Id, Type: block.Type, Label: label, Props: block.Props})
+		slotID := ""
+		if block.SlotId != nil {
+			slotID = *block.SlotId
+		}
+		result = append(result, Block{
+			ID:     block.Id,
+			SlotID: slotID,
+			Type:   block.Type,
+			Label:  label,
+			Props:  block.Props,
+		})
 	}
 
 	return result
@@ -622,6 +645,18 @@ func toOAPIPage(page Page) oapi.Page {
 	if page.PublishedVersionID != uuid.Nil {
 		published := page.PublishedVersionID
 		result.PublishedVersionId = &published
+	}
+	if page.TemplateID != uuid.Nil {
+		templateID := page.TemplateID
+		result.TemplateId = &templateID
+	}
+	if page.TemplateName != "" {
+		name := page.TemplateName
+		result.TemplateName = &name
+	}
+	if page.TemplateCurrentVersionID != uuid.Nil {
+		current := page.TemplateCurrentVersionID
+		result.TemplateCurrentVersionId = &current
 	}
 	if page.CreatedBy != uuid.Nil && page.AuthorEmail != "" {
 		result.Author = &oapi.User{Id: page.CreatedBy, Email: page.AuthorEmail}
@@ -660,11 +695,16 @@ func toOAPIVersion(version Version) oapi.PageVersion {
 		Blocks:    toOAPIBlocks(version.Blocks),
 		ActorKind: oapi.PageVersionActorKind(version.ActorKind),
 		Name:      version.Name,
+		Layout:    version.Layout,
 		Revision:  version.Revision,
 		CreatedAt: version.CreatedAt,
 		UpdatedAt: version.UpdatedAt,
 	}
 
+	if version.TemplateVersionID != uuid.Nil {
+		templateVersionID := version.TemplateVersionID
+		result.TemplateVersionId = &templateVersionID
+	}
 	if version.AuthorID != uuid.Nil && version.AuthorEmail != "" {
 		result.Author = &oapi.User{Id: version.AuthorID, Email: version.AuthorEmail}
 	}
@@ -689,6 +729,10 @@ func toOAPIBlocks(blocks []Block) []oapi.Block {
 	result := make([]oapi.Block, 0, len(blocks))
 	for _, block := range blocks {
 		item := oapi.Block{Id: block.ID, Type: block.Type, Props: block.Props}
+		if block.SlotID != "" {
+			slotID := block.SlotID
+			item.SlotId = &slotID
+		}
 		if block.Label != "" {
 			label := block.Label
 			item.Label = &label

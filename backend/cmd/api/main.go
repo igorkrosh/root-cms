@@ -101,10 +101,9 @@ func run(logger *slog.Logger) error {
 
 	siteService := site.NewService(site.NewRepository(pool))
 	contentRegistry := content.NewRegistry()
-	patternStore := content.NewPatternStore(pool, content.NewRiverInserter(riverClient))
-	contentRegistry.UsePatterns(patternStore)
-	patternService := content.NewPatternService(
-		patternStore,
+	templateStore := content.NewTemplateStore(pool, content.NewRiverInserter(riverClient))
+	templateService := content.NewTemplateService(
+		templateStore,
 		siteAccess{sites: siteService},
 		contentRegistry,
 	)
@@ -112,17 +111,17 @@ func run(logger *slog.Logger) error {
 		page.NewRepository(pool),
 		siteAccess{sites: siteService},
 		contentRegistry,
+		templateService,
 	)
 	previewSigner := preview.NewSigner(cfg.PreviewSecret, cfg.PreviewTTL)
 
 	router := newRouter(cfg, logger, dependencies{
-		auth:           authService,
-		sites:          siteService,
-		pages:          pageService,
-		content:        contentRegistry,
-		patterns:       patternStore,
-		patternService: patternService,
-		preview:        previewSigner,
+		auth:            authService,
+		sites:           siteService,
+		pages:           pageService,
+		content:         contentRegistry,
+		templateService: templateService,
+		preview:         previewSigner,
 	})
 
 	srv := &http.Server{
@@ -156,13 +155,12 @@ func run(logger *slog.Logger) error {
 
 // dependencies are the wired features, passed to the router from run.
 type dependencies struct {
-	auth           *auth.Service
-	sites          *site.Service
-	pages          *page.Service
-	content        *content.Registry
-	patterns       *content.PatternStore
-	patternService *content.PatternService
-	preview        *preview.Signer
+	auth            *auth.Service
+	sites           *site.Service
+	pages           *page.Service
+	content         *content.Registry
+	templateService *content.TemplateService
+	preview         *preview.Signer
 }
 
 // siteAccess adapts the site service to the page feature's access port. The
@@ -248,7 +246,7 @@ func newRouter(cfg config.Config, logger *slog.Logger, deps dependencies) *gin.E
 			authAPI:    authAPI{Handler: auth.NewHandler(deps.auth)},
 			siteAPI:    siteAPI{Handler: site.NewHandler(deps.sites)},
 			pageAPI:    pageAPI{Handler: page.NewHandler(deps.pages, deps.preview)},
-			contentAPI: contentAPI{Handler: content.NewHandler(deps.content, deps.patternService)},
+			contentAPI: contentAPI{Handler: content.NewHandler(deps.content, deps.templateService)},
 		},
 		nil,
 		oapi.StrictGinServerOptions{
@@ -280,10 +278,9 @@ func newRouter(cfg config.Config, logger *slog.Logger, deps dependencies) *gin.E
 	oapi.RegisterHandlers(router.Group("", deps.auth.Middleware()), strict)
 
 	public := render.Handler{
-		Sites:    deps.sites,
-		Pages:    deps.pages,
-		Patterns: deps.patterns,
-		Preview:  deps.preview,
+		Sites:   deps.sites,
+		Pages:   deps.pages,
+		Preview: deps.preview,
 	}
 	router.NoRoute(func(c *gin.Context) {
 		if strings.HasPrefix(c.Request.URL.Path, "/api/") {

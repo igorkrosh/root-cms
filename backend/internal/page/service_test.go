@@ -116,7 +116,7 @@ func (f *fakeStore) PublishedByPath(context.Context, uuid.UUID, string) (Publish
 }
 
 func newService(store *fakeStore, access *fakeAccess, validator *fakeValidator) *Service {
-	return NewService(store, access, validator)
+	return NewService(store, access, validator, nil)
 }
 
 func TestNormalizePath(t *testing.T) {
@@ -160,7 +160,7 @@ func TestCreateRequiresAccess(t *testing.T) {
 	store := &fakeStore{}
 	svc := newService(store, &fakeAccess{allowed: false}, &fakeValidator{})
 
-	_, err := svc.Create(context.Background(), Actor{UserID: uuid.New(), Kind: ActorHuman}, uuid.New(), "/about", "About", SEO{}, nil)
+	_, err := svc.Create(context.Background(), Actor{UserID: uuid.New(), Kind: ActorHuman}, uuid.New(), "/about", "About", SEO{}, nil, nil)
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("Create() error = %v, want ErrNotFound", err)
 	}
@@ -181,6 +181,7 @@ func TestCreateNormalizesAndStartsDraft(t *testing.T) {
 		" /ABOUT/ ",
 		"  About us  ",
 		SEO{Title: "  About  "},
+		nil,
 		[]Block{{ID: "1", Type: "hero", Props: map[string]any{"heading": "Hi"}}},
 	)
 	if err != nil {
@@ -206,7 +207,7 @@ func TestCreateRejectsInvalidBlocks(t *testing.T) {
 		problems: []Problem{{Code: "invalid_props", Message: "bad", Pointer: "/blocks/0/props/heading"}},
 	})
 
-	_, err := svc.Create(context.Background(), Actor{UserID: uuid.New(), Kind: ActorHuman}, uuid.New(), "/about", "About", SEO{}, nil)
+	_, err := svc.Create(context.Background(), Actor{UserID: uuid.New(), Kind: ActorHuman}, uuid.New(), "/about", "About", SEO{}, nil, nil)
 	var invalid *ValidationError
 	if !errors.As(err, &invalid) {
 		t.Fatalf("Create() error = %v, want ValidationError", err)

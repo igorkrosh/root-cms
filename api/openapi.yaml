@@ -15,8 +15,13 @@ tags:
       of content belongs to one site.
   - name: pages
     description: >
-      Pages, their immutable revisions and explicit publishing. A page's public
-      output is defined by its published revision alone.
+      Pages, their mutable versions and explicit publishing. A page's public
+      output is defined by the version it rolls out and the template version it
+      pins.
+  - name: templates
+    description: >
+      Page templates: an immutable ordered slot structure that pages pin, and
+      the explicit background roll-out that repins every bound page.
   - name: content
     description: >
       Component discovery: the typed blocks an agent or the admin composes pages
@@ -979,7 +984,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
 
-  /api/v1/sites/{siteID}/patterns:
+  /api/v1/sites/{siteID}/templates:
     parameters:
       - name: siteID
         in: path
@@ -988,12 +993,12 @@ paths:
           type: string
           format: uuid
     get:
-      operationId: listPatterns
-      tags: [patterns]
-      summary: Patterns of a site
+      operationId: listPageTemplates
+      tags: [templates]
+      summary: Page templates of a site
       description: >
         Requires membership in the site. The list carries the identity and the
-        current version of each pattern; `getPattern` returns the blocks.
+        current version of each template; `getPageTemplate` returns the slots.
       parameters:
         - name: limit
           in: query
@@ -1011,11 +1016,11 @@ paths:
             default: 0
       responses:
         "200":
-          description: The patterns of the site, by name.
+          description: The page templates of the site, by name.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PatternList"
+                $ref: "#/components/schemas/PageTemplateList"
         "401":
           description: No valid session.
           content:
@@ -1029,27 +1034,27 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
     post:
-      operationId: createPattern
-      tags: [patterns]
-      summary: Create a pattern and its first version
+      operationId: createPageTemplate
+      tags: [templates]
+      summary: Create a page template and its first version
       description: >
-        Requires `content:write`. The blocks are validated like page blocks and
-        must not contain another `pattern` block.
+        Requires `content:write`. The blocks are the ordered slots of the
+        template: a component type and an optional editor label, never content.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreatePatternRequest"
+              $ref: "#/components/schemas/CreatePageTemplateRequest"
       responses:
         "201":
-          description: The created pattern.
+          description: The created page template.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Pattern"
+                $ref: "#/components/schemas/PageTemplate"
         "400":
-          description: Missing or malformed name or blocks.
+          description: Missing or malformed name, layout or blocks.
           content:
             application/json:
               schema:
@@ -1073,18 +1078,18 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: A pattern with this name already exists.
+          description: A page template with this name already exists.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "422":
-          description: Invalid blocks; see `problems`.
+          description: Invalid slots; see `problems`.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-  /api/v1/sites/{siteID}/patterns/{patternID}:
+  /api/v1/sites/{siteID}/templates/{templateID}:
     parameters:
       - name: siteID
         in: path
@@ -1092,24 +1097,27 @@ paths:
         schema:
           type: string
           format: uuid
-      - name: patternID
+      - name: templateID
         in: path
         required: true
         schema:
           type: string
           format: uuid
     get:
-      operationId: getPattern
-      tags: [patterns]
-      summary: One pattern with its current version
-      description: Requires membership in the site.
+      operationId: getPageTemplate
+      tags: [templates]
+      summary: One page template with its current version
+      description: >
+        Requires membership in the site. `removed_blocks` lists slots from
+        earlier versions that the current version no longer contains, so they can
+        be restored with the same slot id.
       responses:
         "200":
-          description: The pattern and the blocks of its current version.
+          description: The page template, its slots and its removed slots.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Pattern"
+                $ref: "#/components/schemas/PageTemplate"
         "401":
           description: No valid session.
           content:
@@ -1117,34 +1125,34 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: No such site or pattern, or the session is not a member.
+          description: No such site or page template, or the session is not a member.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
     put:
-      operationId: updatePattern
-      tags: [patterns]
-      summary: Save a new version of a pattern
+      operationId: updatePageTemplate
+      tags: [templates]
+      summary: Save a new version of a page template
       description: >
         Requires `content:write`. Versions are immutable: the save appends a
-        new version and moves the current pointer. Versions already referenced
-        by pages are not changed.
+        new version and moves the current pointer. Pages keep their pinned
+        version and change only when a roll-out is queued.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/UpdatePatternRequest"
+              $ref: "#/components/schemas/UpdatePageTemplateRequest"
       responses:
         "200":
-          description: The pattern with its new current version.
+          description: The page template with its new current version.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Pattern"
+                $ref: "#/components/schemas/PageTemplate"
         "400":
-          description: Missing or malformed name or blocks.
+          description: Missing or malformed name, layout or blocks.
           content:
             application/json:
               schema:
@@ -1162,33 +1170,33 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: No such site or pattern.
+          description: No such site or page template.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: A pattern with this name already exists.
+          description: A page template with this name already exists.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "422":
-          description: Invalid blocks; see `problems`.
+          description: Invalid slots; see `problems`.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
     delete:
-      operationId: deletePattern
-      tags: [patterns]
-      summary: Delete a pattern
+      operationId: deletePageTemplate
+      tags: [templates]
+      summary: Delete a page template
       description: >
-        Requires `content:write`. A pattern referenced by any page version
-        cannot be deleted.
+        Requires `content:write`. A page template used by any page cannot be
+        deleted.
       responses:
         "204":
-          description: The pattern and its versions are gone.
+          description: The page template and its versions are gone.
         "401":
           description: No valid session.
           content:
@@ -1202,18 +1210,18 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: No such site or pattern.
+          description: No such site or page template.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: The pattern is referenced by a page version.
+          description: The page template is used by a page.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-  /api/v1/sites/{siteID}/patterns/{patternID}/usages:
+  /api/v1/sites/{siteID}/templates/{templateID}/versions:
     parameters:
       - name: siteID
         in: path
@@ -1221,22 +1229,24 @@ paths:
         schema:
           type: string
           format: uuid
-      - name: patternID
+      - name: templateID
         in: path
         required: true
         schema:
           type: string
           format: uuid
     get:
-      operationId: listPatternUsages
-      tags: [patterns]
-      summary: Page versions that reference a pattern
+      operationId: listPageTemplateVersions
+      tags: [templates]
+      summary: Versions of a page template
       description: >
-        Requires membership in the site. Used to preview a roll-out and to
-        explain why a pattern cannot be deleted.
+        Requires membership in the site. Versions are immutable and returned
+        newest first. Each summary carries the layout, the slot count, whether
+        it is the current version, and how many page versions pin it.
       parameters:
         - name: limit
           in: query
+          description: Page size, 1–100.
           schema:
             type: integer
             minimum: 1
@@ -1250,11 +1260,11 @@ paths:
             default: 0
       responses:
         "200":
-          description: The referencing page versions.
+          description: The versions of the template, newest first.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PatternUsageList"
+                $ref: "#/components/schemas/PageTemplateVersionList"
         "401":
           description: No valid session.
           content:
@@ -1262,12 +1272,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: No such site or pattern.
+          description: No such site or page template, or the session is not a member.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-  /api/v1/sites/{siteID}/patterns/{patternID}/rollouts:
+  /api/v1/sites/{siteID}/templates/{templateID}/versions/{versionID}:
     parameters:
       - name: siteID
         in: path
@@ -1275,34 +1285,78 @@ paths:
         schema:
           type: string
           format: uuid
-      - name: patternID
+      - name: templateID
         in: path
         required: true
         schema:
           type: string
           format: uuid
-    post:
-      operationId: createPatternRollout
-      tags: [patterns]
-      summary: Roll a pattern version out to every reference
+      - name: versionID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getPageTemplateVersion
+      tags: [templates]
+      summary: One page template version
+      description: Requires membership in the site.
+      responses:
+        "200":
+          description: The version with its layout and slots.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageTemplateVersion"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site, page template or version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/templates/{templateID}/current-version:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: templateID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: setPageTemplateCurrentVersion
+      tags: [templates]
+      summary: Make one version the current version
       description: >
-        Requires `content:write`. Queues a background job that repins every page
-        version referencing the pattern to the requested pattern version and
-        bumps its revision. Returns immediately; poll `getPatternRollout` for
-        progress. Only one roll-out per pattern may be queued or running.
+        Requires `content:write`. Moves `current_version_id` to the requested
+        immutable version. New pages pin it; pages that already pin another
+        version change only through an explicit roll-out. This is the rollback
+        path for templates.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreatePatternRolloutRequest"
+              $ref: "#/components/schemas/SetPageTemplateCurrentVersionRequest"
       responses:
-        "202":
-          description: The queued roll-out.
+        "200":
+          description: The template with its new current version.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PatternRollout"
+                $ref: "#/components/schemas/PageTemplate"
         "400":
           description: Missing or malformed version id.
           content:
@@ -1322,18 +1376,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: No such site, pattern or pattern version.
+          description: No such site, page template or version.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-        "409":
-          description: Another roll-out for this pattern is queued or running.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-  /api/v1/sites/{siteID}/patterns/{patternID}/rollouts/{rolloutID}:
+  /api/v1/sites/{siteID}/templates/{templateID}/usages:
     parameters:
       - name: siteID
         in: path
@@ -1341,7 +1389,128 @@ paths:
         schema:
           type: string
           format: uuid
-      - name: patternID
+      - name: templateID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listPageTemplateUsages
+      tags: [templates]
+      summary: Pages bound to a page template
+      description: >
+        Requires membership in the site. Used to preview a roll-out and to
+        explain why a page template cannot be deleted.
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: The pages bound to the template.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageTemplateUsageList"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or page template.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/templates/{templateID}/rollouts:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: templateID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: createPageTemplateRollout
+      tags: [templates]
+      summary: Roll a page template version out to every bound page
+      description: >
+        Requires `content:write`. Queues a background job that repins every
+        version of every bound page to the requested template version, keeps
+        content for slots that disappear in an inactive pool, and bumps each
+        version's revision. Returns immediately; poll `getPageTemplateRollout`
+        for progress. Only one roll-out per template may be queued or running.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePageTemplateRolloutRequest"
+      responses:
+        "202":
+          description: The queued roll-out.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageTemplateRollout"
+        "400":
+          description: Missing or malformed version id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `content:write`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site, template or template version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Another roll-out for this template is queued or running.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/templates/{templateID}/rollouts/{rolloutID}:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: templateID
         in: path
         required: true
         schema:
@@ -1354,9 +1523,9 @@ paths:
           type: string
           format: uuid
     get:
-      operationId: getPatternRollout
-      tags: [patterns]
-      summary: Progress of a pattern roll-out
+      operationId: getPageTemplateRollout
+      tags: [templates]
+      summary: Progress of a page template roll-out
       description: Requires membership in the site.
       responses:
         "200":
@@ -1364,7 +1533,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PatternRollout"
+                $ref: "#/components/schemas/PageTemplateRollout"
         "401":
           description: No valid session.
           content:
@@ -1372,7 +1541,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: No such site, pattern or roll-out.
+          description: No such site, template or roll-out.
           content:
             application/json:
               schema:
@@ -1383,11 +1552,12 @@ paths:
       tags: [content]
       summary: Component discovery
       description: >
-        The types, JSON Schemas and examples of the blocks a page can contain.
-        The schema is derived from the component's Go props struct at startup.
+        The types, JSON Schemas and examples of the blocks a page can contain,
+        plus the code layouts a page template may name. The schema is derived
+        from the component's Go props struct at startup.
       responses:
         "200":
-          description: The available components.
+          description: The available components and layouts.
           content:
             application/json:
               schema:
@@ -1615,6 +1785,11 @@ components:
         id:
           type: string
           description: Stable within the page; reordering uses it, never the index.
+        slot_id:
+          type: string
+          description: >
+            The page template slot this block fills. Required and fixed for a
+            page created from a template; absent on free-form pages.
         type:
           type: string
           description: A component type from `GET /api/v1/components`.
@@ -1675,6 +1850,23 @@ components:
           format: uuid
           nullable: true
           description: The version the page rolls out; kept while hidden.
+        template_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: >
+            The page template that fixes the block structure. Null for a
+            free-form page.
+        template_name:
+          type: string
+          description: The template name, or an empty string for a free-form page.
+        template_current_version_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: >
+            The template's current version, or null for a free-form page. A
+            page version pinned to an older id is behind the template.
         author:
           $ref: "#/components/schemas/User"
         created_at:
@@ -1705,6 +1897,7 @@ components:
         - blocks
         - actor_kind
         - name
+        - layout
         - revision
         - created_at
         - updated_at
@@ -1715,6 +1908,18 @@ components:
         page_id:
           type: string
           format: uuid
+        template_version_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: >
+            The immutable page template version this content is pinned to. Null
+            for a free-form page.
+        layout:
+          type: string
+          description: >
+            The code layout this version renders through, pinned when the
+            version was created or rolled out.
         title:
           type: string
         seo:
@@ -1782,6 +1987,14 @@ components:
           maxLength: 300
         seo:
           $ref: "#/components/schemas/PageSEO"
+        template_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: >
+            Create the page from this template. The block structure is fixed by
+            the template; omit `blocks` to instantiate every slot with the
+            component example.
         blocks:
           type: array
           items:
@@ -1876,14 +2089,36 @@ components:
           type: string
           format: date-time
 
-    Pattern:
+    PageTemplateBlock:
+      type: object
+      additionalProperties: false
+      required: [slot_id, type]
+      properties:
+        slot_id:
+          type: string
+          description: >
+            Stable slot identity. Page blocks carry it in `slot_id`; a removed
+            slot restored with the same id brings its page content back.
+        type:
+          type: string
+          description: A component type from `GET /api/v1/components`.
+        label:
+          type: string
+          maxLength: 100
+          description: >
+            Optional editor label for the slot. It is not content and is not
+            rendered publicly.
+    PageTemplate:
       type: object
       additionalProperties: false
       required:
         - id
         - name
+        - layout
+        - version_name
         - current_version_id
         - blocks
+        - removed_blocks
         - created_at
         - updated_at
       properties:
@@ -1892,30 +2127,48 @@ components:
           format: uuid
         name:
           type: string
+        layout:
+          type: string
+          description: >
+            The code layout of the theme that wraps the page, for example
+            `base`. Layouts are code; the database stores only the name.
+        version_name:
+          type: string
+          description: The name of the current version.
         current_version_id:
           type: string
           format: uuid
-          description: The version a page pins when it inserts the pattern.
+          description: The version a page pins when it is created from the template.
         blocks:
           type: array
-          description: The blocks of the current version.
+          description: The ordered slots of the current version.
           items:
-            $ref: "#/components/schemas/Block"
+            $ref: "#/components/schemas/PageTemplateBlock"
+        removed_blocks:
+          type: array
+          description: >
+            Slots from earlier versions that the current version no longer
+            contains. Restore one with the same `slot_id` to bring the page
+            content back on the next roll-out.
+          items:
+            $ref: "#/components/schemas/PageTemplateBlock"
         created_at:
           type: string
           format: date-time
         updated_at:
           type: string
           format: date-time
-    PatternSummary:
+    PageTemplateSummary:
       type: object
       additionalProperties: false
-      required: [id, name, current_version_id, updated_at]
+      required: [id, name, layout, current_version_id, updated_at]
       properties:
         id:
           type: string
           format: uuid
         name:
+          type: string
+        layout:
           type: string
         current_version_id:
           type: string
@@ -1923,7 +2176,7 @@ components:
         updated_at:
           type: string
           format: date-time
-    PatternList:
+    PageTemplateList:
       type: object
       additionalProperties: false
       required: [items, total]
@@ -1931,45 +2184,144 @@ components:
         items:
           type: array
           items:
-            $ref: "#/components/schemas/PatternSummary"
+            $ref: "#/components/schemas/PageTemplateSummary"
         total:
           type: integer
-    CreatePatternRequest:
-      type: object
-      additionalProperties: false
-      required: [name, blocks]
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 120
-        blocks:
-          type: array
-          items:
-            $ref: "#/components/schemas/Block"
-    UpdatePatternRequest:
-      type: object
-      additionalProperties: false
-      required: [name, blocks]
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 120
-        blocks:
-          type: array
-          items:
-            $ref: "#/components/schemas/Block"
-    PatternUsage:
+    PageTemplateVersionSummary:
       type: object
       additionalProperties: false
       required:
-        - page_id
-        - path
-        - page_status
-        - version_id
-        - version_name
-        - revision
+        - id
+        - name
+        - layout
+        - slot_count
+        - is_current
+        - pinned_page_version_count
+        - actor_kind
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: The optional version name; may be empty.
+        layout:
+          type: string
+        slot_count:
+          type: integer
+          description: The number of slots in this version.
+        is_current:
+          type: boolean
+        pinned_page_version_count:
+          type: integer
+          description: How many page versions pin this template version.
+        author:
+          $ref: "#/components/schemas/User"
+        actor_kind:
+          type: string
+          enum: [human, agent, mcp]
+        created_at:
+          type: string
+          format: date-time
+    PageTemplateVersionList:
+      type: object
+      additionalProperties: false
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PageTemplateVersionSummary"
+        total:
+          type: integer
+    PageTemplateVersion:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - template_id
+        - name
+        - layout
+        - blocks
+        - actor_kind
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        template_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        layout:
+          type: string
+        blocks:
+          type: array
+          items:
+            $ref: "#/components/schemas/PageTemplateBlock"
+        author:
+          $ref: "#/components/schemas/User"
+        actor_kind:
+          type: string
+          enum: [human, agent, mcp]
+        created_at:
+          type: string
+          format: date-time
+    SetPageTemplateCurrentVersionRequest:
+      type: object
+      additionalProperties: false
+      required: [version_id]
+      properties:
+        version_id:
+          type: string
+          format: uuid
+          description: The version to make current.
+    CreatePageTemplateRequest:
+      type: object
+      additionalProperties: false
+      required: [name, blocks]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        version_name:
+          type: string
+          maxLength: 500
+          description: Optional name for the first version.
+        layout:
+          type: string
+          description: The code layout to use. Defaults to `base`.
+        blocks:
+          type: array
+          items:
+            $ref: "#/components/schemas/PageTemplateBlock"
+    UpdatePageTemplateRequest:
+      type: object
+      additionalProperties: false
+      required: [name, blocks]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        version_name:
+          type: string
+          maxLength: 500
+          description: Optional name for the new version.
+        layout:
+          type: string
+          description: The code layout to use. Defaults to `base`.
+        blocks:
+          type: array
+          items:
+            $ref: "#/components/schemas/PageTemplateBlock"
+    PageTemplateUsage:
+      type: object
+      additionalProperties: false
+      required: [page_id, path, page_status, version_count, updated_at]
       properties:
         page_id:
           type: string
@@ -1979,15 +2331,13 @@ components:
         page_status:
           type: string
           enum: [draft, published, hidden]
-        version_id:
-          type: string
-          format: uuid
-        version_name:
-          type: string
-        revision:
+        version_count:
           type: integer
-          format: int64
-    PatternUsageList:
+          description: The number of versions the roll-out will process for this page.
+        updated_at:
+          type: string
+          format: date-time
+    PageTemplateUsageList:
       type: object
       additionalProperties: false
       required: [items, total]
@@ -1995,10 +2345,10 @@ components:
         items:
           type: array
           items:
-            $ref: "#/components/schemas/PatternUsage"
+            $ref: "#/components/schemas/PageTemplateUsage"
         total:
           type: integer
-    CreatePatternRolloutRequest:
+    CreatePageTemplateRolloutRequest:
       type: object
       additionalProperties: false
       required: [version_id]
@@ -2006,13 +2356,13 @@ components:
         version_id:
           type: string
           format: uuid
-          description: The immutable pattern version to pin every reference to.
-    PatternRollout:
+          description: The immutable template version to pin every bound page to.
+    PageTemplateRollout:
       type: object
       additionalProperties: false
       required:
         - id
-        - pattern_id
+        - template_id
         - version_id
         - status
         - total
@@ -2025,7 +2375,7 @@ components:
         id:
           type: string
           format: uuid
-        pattern_id:
+        template_id:
           type: string
           format: uuid
         version_id:
@@ -2070,15 +2420,31 @@ components:
           type: object
           additionalProperties: true
           description: A valid props object an agent can start from.
+    Layout:
+      type: object
+      additionalProperties: false
+      required: [name, title]
+      properties:
+        name:
+          type: string
+          description: The layout name stored on a page template version.
+        title:
+          type: string
+          description: The human title shown in the editor.
     ComponentList:
       type: object
       additionalProperties: false
-      required: [items]
+      required: [items, layouts]
       properties:
         items:
           type: array
           items:
             $ref: "#/components/schemas/Component"
+        layouts:
+          type: array
+          description: The code layouts a page template may name.
+          items:
+            $ref: "#/components/schemas/Layout"
     ValidationProblem:
       type: object
       additionalProperties: false

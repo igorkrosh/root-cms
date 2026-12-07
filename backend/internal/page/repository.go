@@ -79,10 +79,11 @@ func (r *Repository) Create(
 		q := sqlc.New(tx)
 
 		if _, err := q.CreatePage(ctx, sqlc.CreatePageParams{
-			ID:        page.ID,
-			SiteID:    page.SiteID,
-			Path:      page.Path,
-			CreatedBy: pgUUID(page.CreatedBy),
+			ID:         page.ID,
+			SiteID:     page.SiteID,
+			Path:       page.Path,
+			TemplateID: pgUUID(page.TemplateID),
+			CreatedBy:  pgUUID(page.CreatedBy),
 		}); err != nil {
 			return fmt.Errorf("creating page: %w", err)
 		}
@@ -563,6 +564,7 @@ func (r *Repository) PreviewContent(
 		content = Content{
 			Title:  row.Title,
 			SEO:    decodeSEO(row.Seo),
+			Layout: row.Layout,
 			Blocks: decodeBlocks(row.Blocks),
 		}
 		return nil
@@ -599,12 +601,14 @@ func (r *Repository) PublishedByPath(
 			SiteID: row.SiteID,
 			Path:   row.Path,
 			Version: Version{
-				ID:     row.VersionID,
-				SiteID: row.SiteID,
-				PageID: row.PageID,
-				Title:  row.Title,
-				SEO:    decodeSEO(row.Seo),
-				Blocks: decodeBlocks(row.Blocks),
+				ID:                row.VersionID,
+				SiteID:            row.SiteID,
+				PageID:            row.PageID,
+				Title:             row.Title,
+				SEO:               decodeSEO(row.Seo),
+				Layout:            row.Layout,
+				TemplateVersionID: uuidFromPg(row.TemplateVersionID),
+				Blocks:            decodeBlocks(row.Blocks),
 			},
 		}
 
@@ -626,6 +630,15 @@ func insertVersion(ctx context.Context, q *sqlc.Queries, version Version) (Versi
 	if err != nil {
 		return Version{}, err
 	}
+	orphanBlocks, err := encodeBlocks(version.OrphanBlocks)
+	if err != nil {
+		return Version{}, err
+	}
+
+	layout := version.Layout
+	if layout == "" {
+		layout = "base"
+	}
 
 	if _, err := q.InsertVersion(ctx, sqlc.InsertVersionParams{
 		ID:                  version.ID,
@@ -634,6 +647,9 @@ func insertVersion(ctx context.Context, q *sqlc.Queries, version Version) (Versi
 		Title:               version.Title,
 		Seo:                 seo,
 		Blocks:              blocks,
+		OrphanBlocks:        orphanBlocks,
+		Layout:              layout,
+		TemplateVersionID:   pgUUID(version.TemplateVersionID),
 		AuthorID:            pgUUID(version.AuthorID),
 		ActorKind:           version.ActorKind,
 		Name:                version.Name,
@@ -656,31 +672,37 @@ func insertVersion(ctx context.Context, q *sqlc.Queries, version Version) (Versi
 
 func pageFromGetRow(row sqlc.GetPageRow) Page {
 	return Page{
-		ID:                 row.ID,
-		SiteID:             row.SiteID,
-		Path:               row.Path,
-		Title:              row.Title,
-		Status:             PageStatus(row.Status),
-		CreatedBy:          uuidFromPg(row.CreatedBy),
-		AuthorEmail:        row.AuthorEmail,
-		PublishedVersionID: uuidFromPg(row.PublishedVersionID),
-		CreatedAt:          row.CreatedAt,
-		UpdatedAt:          row.UpdatedAt,
+		ID:                       row.ID,
+		SiteID:                   row.SiteID,
+		Path:                     row.Path,
+		Title:                    row.Title,
+		Status:                   PageStatus(row.Status),
+		TemplateID:               uuidFromPg(row.TemplateID),
+		TemplateName:             row.TemplateName,
+		TemplateCurrentVersionID: uuidFromPg(row.TemplateCurrentVersionID),
+		CreatedBy:                uuidFromPg(row.CreatedBy),
+		AuthorEmail:              row.AuthorEmail,
+		PublishedVersionID:       uuidFromPg(row.PublishedVersionID),
+		CreatedAt:                row.CreatedAt,
+		UpdatedAt:                row.UpdatedAt,
 	}
 }
 
 func pageFromListRow(row sqlc.ListPagesRow) Page {
 	return Page{
-		ID:                 row.ID,
-		SiteID:             row.SiteID,
-		Path:               row.Path,
-		Title:              row.Title,
-		Status:             PageStatus(row.Status),
-		CreatedBy:          uuidFromPg(row.CreatedBy),
-		AuthorEmail:        row.AuthorEmail,
-		PublishedVersionID: uuidFromPg(row.PublishedVersionID),
-		CreatedAt:          row.CreatedAt,
-		UpdatedAt:          row.UpdatedAt,
+		ID:                       row.ID,
+		SiteID:                   row.SiteID,
+		Path:                     row.Path,
+		Title:                    row.Title,
+		Status:                   PageStatus(row.Status),
+		TemplateID:               uuidFromPg(row.TemplateID),
+		TemplateName:             row.TemplateName,
+		TemplateCurrentVersionID: uuidFromPg(row.TemplateCurrentVersionID),
+		CreatedBy:                uuidFromPg(row.CreatedBy),
+		AuthorEmail:              row.AuthorEmail,
+		PublishedVersionID:       uuidFromPg(row.PublishedVersionID),
+		CreatedAt:                row.CreatedAt,
+		UpdatedAt:                row.UpdatedAt,
 	}
 }
 
@@ -692,6 +714,9 @@ func versionFromGetRow(row sqlc.GetVersionRow) Version {
 		Title:               row.Title,
 		SEO:                 decodeSEO(row.Seo),
 		Blocks:              decodeBlocks(row.Blocks),
+		OrphanBlocks:        decodeBlocks(row.OrphanBlocks),
+		Layout:              row.Layout,
+		TemplateVersionID:   uuidFromPg(row.TemplateVersionID),
 		AuthorID:            uuidFromPg(row.AuthorID),
 		AuthorEmail:         row.AuthorEmail,
 		ActorKind:           row.ActorKind,
@@ -711,6 +736,9 @@ func versionFromListRow(row sqlc.ListVersionsRow) Version {
 		Title:               row.Title,
 		SEO:                 decodeSEO(row.Seo),
 		Blocks:              decodeBlocks(row.Blocks),
+		OrphanBlocks:        decodeBlocks(row.OrphanBlocks),
+		Layout:              row.Layout,
+		TemplateVersionID:   uuidFromPg(row.TemplateVersionID),
 		AuthorID:            uuidFromPg(row.AuthorID),
 		AuthorEmail:         row.AuthorEmail,
 		ActorKind:           row.ActorKind,

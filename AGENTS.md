@@ -20,9 +20,11 @@ Status: the compose environment runs; the backend implements admin
 authentication, sites with primary and extra domains, site deletion, public host
 resolution, pages with mutable versions, an explicit draft/hidden/published
 status and explicit publishing, signed short-lived preview links for versions,
-the public renderer for published pages, and patterns: immutable versions pinned
-by pages, rolled out by a River job in `cmd/worker`. The admin panel has its login, the site list, site settings and
-the pages list with the block editor. This file and the
+the public renderer for published pages, and page templates: a template fixes the
+block structure, pages fill the content, and an explicit River roll-out in
+`cmd/worker` repins every bound page. The admin panel has its login, the site
+list, site settings, the pages list with the block editor, and the template list
+and editor with version history, compare and set-current. This file and the
 per-container `AGENTS.md` files record the decisions the implementation must
 follow. Each container file keeps its own `Status` section up to date once
 something runs.
@@ -35,8 +37,9 @@ and ask.
 1. **API parity.** Every capability of the admin panel exists in the API. The
    admin is a client of the API, never a second implementation.
 2. **Content is data, never code.** Nothing stored in the database is compiled
-   or interpreted. Templates live under `backend/theme/` and ship through the
-   build.
+   or interpreted. Component markup and code layouts live under
+   `backend/theme/` and ship through the build; a page template is data and only
+   names component types and a code layout.
 3. **Tenant isolation.** Every content query is scoped to a site. Postgres RLS
    is enabled and fails closed when no site is set; a missing site scope is an
    incident, not a bug.
@@ -166,7 +169,8 @@ Every task goes through three phases.
 Structure of `docs/`:
 
 - `docs/architecture.md` — containers, request flow, rendering.
-- `docs/content-model.md` — pages, blocks, patterns, drafts, versions, publishing.
+- `docs/content-model.md` — pages, blocks, page templates, drafts, versions,
+  publishing.
 - `docs/agents.md` — agent API: tokens, scopes, idempotency, audit, MCP.
 - `docs/guides/` — local setup, deploy, custom domains.
 - `docs/adr/NNNN-*.md` — architecture decision records.

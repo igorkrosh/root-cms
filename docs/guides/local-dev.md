@@ -25,7 +25,7 @@ cp .env.example .env
 openssl rand -hex 32
 docker compose up -d
 docker compose logs -f caddy
-docker compose logs -f worker   # River jobs, including pattern roll-outs
+docker compose logs -f worker   # River jobs, including page template roll-outs
 ```
 
 These values are required by design: `docker compose config` and

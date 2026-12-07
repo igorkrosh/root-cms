@@ -9,18 +9,19 @@ Status: Caddy, Postgres, Redis, admin authentication, sites and public host
 resolution run. Pages work end to end: versions are mutable and shared, a page
 has a `draft`/`published`/`hidden` status, publishing rolls out one explicit
 version and the public renderer serves it at the page path. Any version previews
-through short-lived signed links without publishing. Patterns work: immutable
-pattern versions are pinned by pages and a background roll-out repins every
-reference. The agent API and media are still planned and marked as such.
+through short-lived signed links without publishing. Page templates work: a
+template fixes the block structure, pages pin an immutable template version and
+a background roll-out repins every bound page while keeping content for removed
+slots. The agent API and media are still planned and marked as such.
 
 ## Containers
 
 | Container | Role | Status |
 |---|---|---|
 | `caddy` | The only exposed entry point: TLS and host routing | implemented |
-| `backend` | `cmd/api` — REST API, host resolution, pages and public renderer; `cmd/mcp` is built from the same image | auth, sites, pages, renderer |
-| `worker` | `cmd/worker` — background jobs (river, Postgres) | pattern roll-outs |
-| `frontend` | Admin panel (Next.js) | auth, sites, pages |
+| `backend` | `cmd/api` — REST API, host resolution, pages and public renderer; `cmd/mcp` is built from the same image | auth, sites, pages, templates, renderer |
+| `worker` | `cmd/worker` — background jobs (river, Postgres) | page template roll-outs |
+| `frontend` | Admin panel (Next.js) | auth, sites, pages, templates |
 | `db` | Postgres 18, the source of truth | implemented |
 | `redis` | Rate limits now; rendered pages and invalidation planned | implemented |
 

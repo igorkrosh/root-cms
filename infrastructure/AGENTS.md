@@ -138,7 +138,7 @@ of this file describes the target state.
   overrides the entrypoint to `/usr/local/bin/worker` and publishes no port.
 - The worker applies the goose and River migrations at startup too, so it can
   start before the backend. `WORKER_MAX_WORKERS` (default 2) bounds its
-  concurrency; pattern roll-outs are batched writes and stay low.
+  concurrency; page template roll-outs are batched writes and stay low.
 - Only `caddy` publishes ports. Everything else is on `internal`.
 - Shared env: `APP_NAME`, `APP_DOMAIN`, `BUILD_ENV`, `API_PORT`,
   `FRONTEND_PORT`, `WORKER_MAX_WORKERS`, `HTTP_PORT`, `HTTPS_PORT`,

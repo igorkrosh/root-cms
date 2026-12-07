@@ -17,6 +17,10 @@ func testSigner() *preview.Signer {
 	return preview.NewSigner("0123456789abcdef0123456789abcdef", time.Minute)
 }
 
+func newTestService(store Store, access Access, validator Validator) *Service {
+	return NewService(store, access, validator, nil)
+}
+
 func writerPrincipal() httpx.Principal {
 	return httpx.Principal{
 		UserID:      uuid.New(),
@@ -25,7 +29,7 @@ func writerPrincipal() httpx.Principal {
 }
 
 func TestCreatePageUnauthorized(t *testing.T) {
-	h := NewHandler(NewService(&fakeStore{}, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
+	h := NewHandler(newTestService(&fakeStore{}, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
 
 	response, err := h.CreatePage(context.Background(), oapi.CreatePageRequestObject{})
 	if err != nil {
@@ -37,7 +41,7 @@ func TestCreatePageUnauthorized(t *testing.T) {
 }
 
 func TestCreatePageForbidden(t *testing.T) {
-	h := NewHandler(NewService(&fakeStore{}, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
+	h := NewHandler(newTestService(&fakeStore{}, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
 	ctx := httpx.WithPrincipal(context.Background(), httpx.Principal{UserID: uuid.New()})
 
 	response, err := h.CreatePage(ctx, oapi.CreatePageRequestObject{
@@ -53,7 +57,7 @@ func TestCreatePageForbidden(t *testing.T) {
 }
 
 func TestCreatePageValidationProblems(t *testing.T) {
-	h := NewHandler(NewService(
+	h := NewHandler(newTestService(
 		&fakeStore{},
 		&fakeAccess{allowed: true},
 		&fakeValidator{problems: []Problem{
@@ -93,7 +97,7 @@ func TestListPagesIncludesAuthorAndStatus(t *testing.T) {
 		CreatedBy:   authorID,
 		AuthorEmail: "author@example.test",
 	}}
-	h := NewHandler(NewService(store, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
+	h := NewHandler(newTestService(store, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
 
 	response, err := h.ListPages(
 		httpx.WithPrincipal(context.Background(), writerPrincipal()),
@@ -119,7 +123,7 @@ func TestListPagesIncludesAuthorAndStatus(t *testing.T) {
 }
 
 func TestSavePageVersionConflict(t *testing.T) {
-	h := NewHandler(NewService(&fakeStore{err: ErrVersionConflict}, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
+	h := NewHandler(newTestService(&fakeStore{err: ErrVersionConflict}, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
 	ctx := httpx.WithPrincipal(context.Background(), writerPrincipal())
 
 	response, err := h.SavePageVersion(ctx, oapi.SavePageVersionRequestObject{
@@ -146,7 +150,7 @@ func TestSavePageVersionConflict(t *testing.T) {
 
 func TestSavePageVersionSuccess(t *testing.T) {
 	store := &fakeStore{}
-	h := NewHandler(NewService(store, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
+	h := NewHandler(newTestService(store, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
 
 	response, err := h.SavePageVersion(
 		httpx.WithPrincipal(context.Background(), writerPrincipal()),
@@ -174,7 +178,7 @@ func TestSavePageVersionSuccess(t *testing.T) {
 }
 
 func TestDeleteVersionInUse(t *testing.T) {
-	h := NewHandler(NewService(&fakeStore{err: ErrVersionInUse}, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
+	h := NewHandler(newTestService(&fakeStore{err: ErrVersionInUse}, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
 
 	response, err := h.DeletePageVersion(
 		httpx.WithPrincipal(context.Background(), writerPrincipal()),
@@ -191,7 +195,7 @@ func TestDeleteVersionInUse(t *testing.T) {
 func TestCreatePageVersionForks(t *testing.T) {
 	versionID := uuid.New()
 	store := &fakeStore{ver: Version{ID: versionID, Title: "Source"}}
-	h := NewHandler(NewService(store, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
+	h := NewHandler(newTestService(store, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
 
 	response, err := h.CreatePageVersion(
 		httpx.WithPrincipal(context.Background(), writerPrincipal()),
@@ -218,7 +222,7 @@ func TestCreatePagePreviewVersion(t *testing.T) {
 	store := &fakeStore{ver: Version{ID: versionID}}
 	signer := testSigner()
 	h := NewHandler(
-		NewService(store, &fakeAccess{allowed: true, host: "site-a.localhost"}, &fakeValidator{}),
+		newTestService(store, &fakeAccess{allowed: true, host: "site-a.localhost"}, &fakeValidator{}),
 		signer,
 	)
 
@@ -251,7 +255,7 @@ func TestCreatePagePreviewVersion(t *testing.T) {
 }
 
 func TestHidePageForbidden(t *testing.T) {
-	h := NewHandler(NewService(&fakeStore{}, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
+	h := NewHandler(newTestService(&fakeStore{}, &fakeAccess{allowed: true}, &fakeValidator{}), testSigner())
 	ctx := httpx.WithPrincipal(context.Background(), httpx.Principal{
 		UserID:      uuid.New(),
 		Permissions: []string{PermissionWrite},

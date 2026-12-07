@@ -54,12 +54,14 @@ func run(logger *slog.Logger) error {
 	}
 	defer pool.Close()
 
-	patterns := content.NewPatternStore(pool, nil)
+	templateStore := content.NewTemplateStore(pool, nil)
+	registry := content.NewRegistry()
 
 	workers := river.NewWorkers()
-	river.AddWorker(workers, &content.PatternRolloutWorker{
-		Store:  patterns,
-		Logger: logger,
+	river.AddWorker(workers, &content.PageTemplateRolloutWorker{
+		Store:    templateStore,
+		Registry: registry,
+		Logger:   logger,
 	})
 
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{

@@ -2,6 +2,7 @@ package page
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"unicode"
@@ -44,11 +45,12 @@ type Service struct {
 	store     Store
 	access    Access
 	validator Validator
+	templates TemplateSource
 }
 
 // NewService wires the page service.
-func NewService(store Store, access Access, validator Validator) *Service {
-	return &Service{store: store, access: access, validator: validator}
+func NewService(store Store, access Access, validator Validator, templates TemplateSource) *Service {
+	return &Service{store: store, access: access, validator: validator, templates: templates}
 }
 
 // List returns a page of pages visible to the viewer.
@@ -72,6 +74,7 @@ func (s *Service) Create(
 	siteID uuid.UUID,
 	path, title string,
 	seo SEO,
+	templateID *uuid.UUID,
 	blocks []Block,
 ) (PageDetail, error) {
 	if _, err := s.ensureAccess(ctx, actor.Viewer(), siteID); err != nil {
@@ -83,10 +86,6 @@ func (s *Service) Create(
 		return PageDetail{}, err
 	}
 	title, err = normalizeTitle(title)
-	if err != nil {
-		return PageDetail{}, err
-	}
-	blocks, err = s.validateBlocks(ctx, siteID, blocks)
 	if err != nil {
 		return PageDetail{}, err
 	}
@@ -104,12 +103,32 @@ func (s *Service) Create(
 		PageID:    page.ID,
 		Title:     title,
 		SEO:       normalizeSEO(seo),
-		Blocks:    blocks,
+		Layout:    "base",
 		AuthorID:  actor.UserID,
 		ActorKind: actor.Kind,
 		Name:      "Initial version",
 	}
 
+	if templateID != nil && *templateID != uuid.Nil {
+		template, err := s.currentTemplate(ctx, siteID, *templateID)
+		if err != nil {
+			return PageDetail{}, err
+		}
+		blocks, err = s.templateBlocks(ctx, siteID, template, blocks)
+		if err != nil {
+			return PageDetail{}, err
+		}
+		page.TemplateID = *templateID
+		version.TemplateVersionID = template.TemplateVersionID
+		version.Layout = template.Layout
+	} else {
+		blocks, err = s.validateBlocks(ctx, siteID, blocks)
+		if err != nil {
+			return PageDetail{}, err
+		}
+	}
+
+	version.Blocks = blocks
 	return s.store.Create(ctx, actor.Viewer(), page, version)
 }
 
@@ -210,6 +229,7 @@ func (s *Service) CreateVersion(
 		ID:        uuid.New(),
 		SiteID:    siteID,
 		PageID:    pageID,
+		Layout:    "base",
 		AuthorID:  actor.UserID,
 		ActorKind: actor.Kind,
 		Name:      name,
@@ -223,6 +243,9 @@ func (s *Service) CreateVersion(
 		version.Title = source.Title
 		version.SEO = source.SEO
 		version.Blocks = source.Blocks
+		version.OrphanBlocks = source.OrphanBlocks
+		version.Layout = source.Layout
+		version.TemplateVersionID = source.TemplateVersionID
 		version.ForkedFromVersionID = source.ID
 		if name == "" {
 			version.Name = "Fork of " + source.Name
@@ -235,10 +258,30 @@ func (s *Service) CreateVersion(
 		if err != nil {
 			return Version{}, err
 		}
-		blocks, err = s.validateBlocks(ctx, siteID, blocks)
+
+		page, err := s.store.Get(ctx, actor.Viewer(), siteID, pageID)
 		if err != nil {
 			return Version{}, err
 		}
+
+		if page.Page.TemplateID != uuid.Nil {
+			template, err := s.currentTemplate(ctx, siteID, page.Page.TemplateID)
+			if err != nil {
+				return Version{}, err
+			}
+			blocks, err = s.templateBlocks(ctx, siteID, template, blocks)
+			if err != nil {
+				return Version{}, err
+			}
+			version.TemplateVersionID = template.TemplateVersionID
+			version.Layout = template.Layout
+		} else {
+			blocks, err = s.validateBlocks(ctx, siteID, blocks)
+			if err != nil {
+				return Version{}, err
+			}
+		}
+
 		version.Title = title
 		version.SEO = normalizeSEO(seo)
 		version.Blocks = blocks
@@ -266,24 +309,23 @@ func (s *Service) SaveVersion(
 	if err != nil {
 		return Version{}, err
 	}
-	blocks, err = s.validateBlocks(ctx, siteID, blocks)
-	if err != nil {
-		return Version{}, err
-	}
-
 	if revision < 1 {
 		return Version{}, ErrVersionConflict
 	}
 
+	current, err := s.store.GetVersion(ctx, actor.Viewer(), siteID, pageID, versionID)
+	if err != nil {
+		return Version{}, err
+	}
+
+	blocks, err = s.saveBlocks(ctx, siteID, current, blocks)
+	if err != nil {
+		return Version{}, err
+	}
+
 	// Without a name the existing one stays; an explicit empty string clears it.
-	label := ""
-	if name == nil {
-		current, err := s.store.GetVersion(ctx, actor.Viewer(), siteID, pageID, versionID)
-		if err != nil {
-			return Version{}, err
-		}
-		label = current.Name
-	} else {
+	label := current.Name
+	if name != nil {
 		label, err = normalizeName(*name)
 		if err != nil {
 			return Version{}, err
@@ -454,6 +496,82 @@ func normalizeSEO(seo SEO) SEO {
 		Title:       strings.TrimSpace(seo.Title),
 		Description: strings.TrimSpace(seo.Description),
 	}
+}
+
+func (s *Service) currentTemplate(
+	ctx context.Context,
+	siteID, templateID uuid.UUID,
+) (TemplateContent, error) {
+	if s.templates == nil {
+		return TemplateContent{}, ErrTemplateNotFound
+	}
+
+	content, err := s.templates.Current(ctx, siteID, templateID)
+	if err != nil {
+		if errors.Is(err, ErrTemplateNotFound) {
+			return TemplateContent{}, ErrTemplateNotFound
+		}
+		return TemplateContent{}, fmt.Errorf("resolving page template: %w", err)
+	}
+
+	return content, nil
+}
+
+// templateBlocks returns the instantiated slots when the caller omitted blocks,
+// or validates the caller's blocks against the pinned structure.
+func (s *Service) templateBlocks(
+	ctx context.Context,
+	siteID uuid.UUID,
+	template TemplateContent,
+	blocks []Block,
+) ([]Block, error) {
+	if blocks == nil {
+		return template.Blocks, nil
+	}
+
+	normalized, problems, err := s.templates.Validate(
+		ctx,
+		siteID,
+		template.TemplateVersionID,
+		blocks,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("validating template blocks: %w", err)
+	}
+	if len(problems) > 0 {
+		return nil, &ValidationError{Problems: problems}
+	}
+
+	return normalized, nil
+}
+
+func (s *Service) saveBlocks(
+	ctx context.Context,
+	siteID uuid.UUID,
+	current Version,
+	blocks []Block,
+) ([]Block, error) {
+	if current.TemplateVersionID == uuid.Nil {
+		return s.validateBlocks(ctx, siteID, blocks)
+	}
+	if s.templates == nil {
+		return nil, ErrTemplateNotFound
+	}
+
+	normalized, problems, err := s.templates.Validate(
+		ctx,
+		siteID,
+		current.TemplateVersionID,
+		blocks,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("validating template blocks: %w", err)
+	}
+	if len(problems) > 0 {
+		return nil, &ValidationError{Problems: problems}
+	}
+
+	return normalized, nil
 }
 
 func (s *Service) validateBlocks(ctx context.Context, siteID uuid.UUID, blocks []Block) ([]Block, error) {

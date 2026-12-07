@@ -18,10 +18,10 @@ driven by agents as much as by people.
 ## Repository layout
 
 - `backend/` — Go API (`cmd/api`): health, admin auth, sites, domains, pages,
-  mutable versions, patterns, publishing, the public renderer and the on-demand
-  TLS check; `cmd/worker` runs the River jobs.
+  mutable versions, page templates, publishing, the public renderer and the
+  on-demand TLS check; `cmd/worker` runs the River jobs.
 - `frontend/` — admin panel on React/Next.js + HeroUI (login, session gate,
-  sites, site settings, pages and the block editor).
+  sites, site settings, pages, the block editor and page templates).
 - `infrastructure/` — Caddy, Postgres, Redis, helper scripts.
 - `docs/` — architecture, content model, local setup, ADRs (agent guide
   planned).
@@ -43,9 +43,10 @@ domains, deletes them and resolves public hosts to them. Pages are edited as
 typed blocks in the admin: versions are mutable and shared, saving is explicit,
 publishing moves a pointer, rollback is instant, and the backend renders the
 published version at the page path. Versions can be previewed through
-short-lived signed links without publishing. Patterns are named immutable block
-compositions; a page pins a version and a River job in the worker rolls a new
-version out to every reference. Media, locales and the agent API are next. The
+short-lived signed links without publishing. Page templates fix the block
+structure of a page; pages fill the content, pin an immutable template version
+and a River job in the worker rolls a new version out to every bound page while
+keeping content for removed slots. Media, locales and the agent API are next. The
 design is recorded as decisions in the `AGENTS.md` files and `docs/adr/`, which
 the implementation must follow.
 
@@ -55,8 +56,8 @@ the implementation must follow.
 - [Backend](backend/AGENTS.md), [frontend](frontend/AGENTS.md),
   [infrastructure](infrastructure/AGENTS.md), [documentation](docs/AGENTS.md).
 - [Architecture](docs/architecture.md) — containers, request flow, TLS.
-- [Content model](docs/content-model.md) — pages, blocks, versions, patterns,
-  publishing.
+- [Content model](docs/content-model.md) — pages, blocks, versions, page
+  templates, publishing.
 - [Local setup](docs/guides/local-dev.md) — env, CA, dev hosts.
 - [Architecture decisions](docs/adr/) — why the design is what it is.
 - Planned: `docs/agents.md`, `docs/guides/deploy.md`.

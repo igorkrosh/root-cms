@@ -9,17 +9,18 @@ import (
 	"root-cms/internal/page"
 	"root-cms/internal/shared/httpx"
 	"root-cms/internal/shared/oapi"
+	"root-cms/theme/layouts"
 )
 
 // Handler implements the content endpoints of the generated contract.
 type Handler struct {
-	registry *Registry
-	patterns *PatternService
+	registry  *Registry
+	templates *TemplateService
 }
 
-// NewHandler binds the handler to the registry and the pattern service.
-func NewHandler(registry *Registry, patterns *PatternService) *Handler {
-	return &Handler{registry: registry, patterns: patterns}
+// NewHandler binds the handler to the registry and the page template service.
+func NewHandler(registry *Registry, templates *TemplateService) *Handler {
+	return &Handler{registry: registry, templates: templates}
 }
 
 // ListComponents returns the available block types for discovery.
@@ -43,311 +44,489 @@ func (h *Handler) ListComponents(
 		})
 	}
 
-	return oapi.ListComponents200JSONResponse(oapi.ComponentList{Items: items}), nil
-}
-
-// ListPatterns returns the pattern summaries of a site.
-func (h *Handler) ListPatterns(
-	ctx context.Context,
-	request oapi.ListPatternsRequestObject,
-) (oapi.ListPatternsResponseObject, error) {
-	principal, ok := httpx.PrincipalFromContext(ctx)
-	if !ok {
-		return oapi.ListPatterns401JSONResponse(apiError("unauthorized", "no session")), nil
-	}
-
-	limit, offset := pagination(request.Params.Limit, request.Params.Offset)
-	patterns, total, err := h.patterns.List(
-		ctx, viewerFor(principal), request.SiteID, limit, offset,
-	)
-	if err != nil {
-		return nil, err
-	}
-
-	items := make([]oapi.PatternSummary, 0, len(patterns))
-	for _, pattern := range patterns {
-		items = append(items, oapi.PatternSummary{
-			Id:               pattern.ID,
-			Name:             pattern.Name,
-			CurrentVersionId: pattern.CurrentVersionID,
-			UpdatedAt:        pattern.UpdatedAt,
+	layoutsList := make([]oapi.Layout, 0)
+	for _, layout := range layouts.All() {
+		layoutsList = append(layoutsList, oapi.Layout{
+			Name:  layout.Name,
+			Title: layout.Title,
 		})
 	}
 
-	return oapi.ListPatterns200JSONResponse(oapi.PatternList{
-		Items: items,
-		Total: int(total),
+	return oapi.ListComponents200JSONResponse(oapi.ComponentList{
+		Items:   items,
+		Layouts: layoutsList,
 	}), nil
 }
 
-// CreatePattern stores a pattern and its first version.
-func (h *Handler) CreatePattern(
+// ListPageTemplates returns the page template summaries of a site.
+func (h *Handler) ListPageTemplates(
 	ctx context.Context,
-	request oapi.CreatePatternRequestObject,
-) (oapi.CreatePatternResponseObject, error) {
+	request oapi.ListPageTemplatesRequestObject,
+) (oapi.ListPageTemplatesResponseObject, error) {
 	principal, ok := httpx.PrincipalFromContext(ctx)
 	if !ok {
-		return oapi.CreatePattern401JSONResponse(apiError("unauthorized", "no session")), nil
-	}
-	if !principal.HasPermission(page.PermissionWrite) {
-		return oapi.CreatePattern403JSONResponse(
-			apiError("forbidden", "the content:write permission is required"),
-		), nil
-	}
-	if request.Body == nil {
-		return oapi.CreatePattern400JSONResponse(apiError("invalid_request", "missing body")), nil
+		return oapi.ListPageTemplates401JSONResponse(apiError("unauthorized", "no session")), nil
 	}
 
-	pattern, err := h.patterns.Create(
+	limit, offset := pagination(request.Params.Limit, request.Params.Offset)
+	templates, total, err := h.templates.List(
 		ctx,
-		actorFor(principal),
+		viewerFor(principal),
 		request.SiteID,
-		request.Body.Name,
-		blocksFromOAPI(request.Body.Blocks),
+		limit,
+		offset,
 	)
 	if err != nil {
-		status, body := patternError(err)
-		switch status {
-		case 400:
-			return oapi.CreatePattern400JSONResponse(body), nil
-		case 404:
-			return oapi.CreatePattern404JSONResponse(body), nil
-		case 409:
-			return oapi.CreatePattern409JSONResponse(body), nil
-		case 422:
-			return oapi.CreatePattern422JSONResponse(body), nil
-		default:
-			return nil, err
-		}
-	}
-
-	return oapi.CreatePattern201JSONResponse(toOAPIPattern(pattern)), nil
-}
-
-// GetPattern returns a pattern with its current version.
-func (h *Handler) GetPattern(
-	ctx context.Context,
-	request oapi.GetPatternRequestObject,
-) (oapi.GetPatternResponseObject, error) {
-	principal, ok := httpx.PrincipalFromContext(ctx)
-	if !ok {
-		return oapi.GetPattern401JSONResponse(apiError("unauthorized", "no session")), nil
-	}
-
-	pattern, err := h.patterns.Get(ctx, viewerFor(principal), request.SiteID, request.PatternID)
-	if err != nil {
-		if errors.Is(err, ErrPatternNotFound) {
-			return oapi.GetPattern404JSONResponse(apiError("not_found", "no such pattern")), nil
-		}
-		return nil, err
-	}
-
-	return oapi.GetPattern200JSONResponse(toOAPIPattern(pattern)), nil
-}
-
-// UpdatePattern appends a new version and moves the current pointer.
-func (h *Handler) UpdatePattern(
-	ctx context.Context,
-	request oapi.UpdatePatternRequestObject,
-) (oapi.UpdatePatternResponseObject, error) {
-	principal, ok := httpx.PrincipalFromContext(ctx)
-	if !ok {
-		return oapi.UpdatePattern401JSONResponse(apiError("unauthorized", "no session")), nil
-	}
-	if !principal.HasPermission(page.PermissionWrite) {
-		return oapi.UpdatePattern403JSONResponse(
-			apiError("forbidden", "the content:write permission is required"),
-		), nil
-	}
-	if request.Body == nil {
-		return oapi.UpdatePattern400JSONResponse(apiError("invalid_request", "missing body")), nil
-	}
-
-	pattern, err := h.patterns.Update(
-		ctx,
-		actorFor(principal),
-		request.SiteID,
-		request.PatternID,
-		request.Body.Name,
-		blocksFromOAPI(request.Body.Blocks),
-	)
-	if err != nil {
-		status, body := patternError(err)
-		switch status {
-		case 400:
-			return oapi.UpdatePattern400JSONResponse(body), nil
-		case 404:
-			return oapi.UpdatePattern404JSONResponse(body), nil
-		case 409:
-			return oapi.UpdatePattern409JSONResponse(body), nil
-		case 422:
-			return oapi.UpdatePattern422JSONResponse(body), nil
-		default:
-			return nil, err
-		}
-	}
-
-	return oapi.UpdatePattern200JSONResponse(toOAPIPattern(pattern)), nil
-}
-
-// DeletePattern removes an unreferenced pattern.
-func (h *Handler) DeletePattern(
-	ctx context.Context,
-	request oapi.DeletePatternRequestObject,
-) (oapi.DeletePatternResponseObject, error) {
-	principal, ok := httpx.PrincipalFromContext(ctx)
-	if !ok {
-		return oapi.DeletePattern401JSONResponse(apiError("unauthorized", "no session")), nil
-	}
-	if !principal.HasPermission(page.PermissionWrite) {
-		return oapi.DeletePattern403JSONResponse(
-			apiError("forbidden", "the content:write permission is required"),
-		), nil
-	}
-
-	err := h.patterns.Delete(ctx, actorFor(principal), request.SiteID, request.PatternID)
-	if err != nil {
-		switch {
-		case errors.Is(err, ErrPatternNotFound):
-			return oapi.DeletePattern404JSONResponse(apiError("not_found", "no such pattern")), nil
-		case errors.Is(err, ErrPatternInUse):
-			return oapi.DeletePattern409JSONResponse(
-				apiError("pattern_in_use", "the pattern is used by a page version"),
+		if errors.Is(err, ErrPageTemplateNotFound) {
+			return oapi.ListPageTemplates404JSONResponse(
+				apiError("not_found", "no such site or page template"),
 			), nil
-		default:
-			return nil, err
-		}
-	}
-
-	return oapi.DeletePattern204Response{}, nil
-}
-
-// ListPatternUsages lists the page versions that reference the pattern.
-func (h *Handler) ListPatternUsages(
-	ctx context.Context,
-	request oapi.ListPatternUsagesRequestObject,
-) (oapi.ListPatternUsagesResponseObject, error) {
-	principal, ok := httpx.PrincipalFromContext(ctx)
-	if !ok {
-		return oapi.ListPatternUsages401JSONResponse(apiError("unauthorized", "no session")), nil
-	}
-
-	limit, offset := pagination(request.Params.Limit, request.Params.Offset)
-	usages, total, err := h.patterns.Usages(
-		ctx, viewerFor(principal), request.SiteID, request.PatternID, limit, offset,
-	)
-	if err != nil {
-		if errors.Is(err, ErrPatternNotFound) {
-			return oapi.ListPatternUsages404JSONResponse(apiError("not_found", "no such pattern")), nil
 		}
 		return nil, err
 	}
 
-	items := make([]oapi.PatternUsage, 0, len(usages))
-	for _, usage := range usages {
-		items = append(items, oapi.PatternUsage{
-			PageId:      usage.PageID,
-			Path:        usage.Path,
-			PageStatus:  oapi.PatternUsagePageStatus(usage.PageStatus),
-			VersionId:   usage.VersionID,
-			VersionName: usage.VersionName,
-			Revision:    usage.Revision,
+	items := make([]oapi.PageTemplateSummary, 0, len(templates))
+	for _, template := range templates {
+		items = append(items, oapi.PageTemplateSummary{
+			Id:               template.ID,
+			Name:             template.Name,
+			Layout:           template.Layout,
+			CurrentVersionId: template.CurrentVersionID,
+			UpdatedAt:        template.UpdatedAt,
 		})
 	}
 
-	return oapi.ListPatternUsages200JSONResponse(oapi.PatternUsageList{
+	return oapi.ListPageTemplates200JSONResponse(oapi.PageTemplateList{
 		Items: items,
 		Total: int(total),
 	}), nil
 }
 
-// CreatePatternRollout queues a background repin of every reference.
-func (h *Handler) CreatePatternRollout(
+// CreatePageTemplate stores a page template and its first version.
+func (h *Handler) CreatePageTemplate(
 	ctx context.Context,
-	request oapi.CreatePatternRolloutRequestObject,
-) (oapi.CreatePatternRolloutResponseObject, error) {
+	request oapi.CreatePageTemplateRequestObject,
+) (oapi.CreatePageTemplateResponseObject, error) {
 	principal, ok := httpx.PrincipalFromContext(ctx)
 	if !ok {
-		return oapi.CreatePatternRollout401JSONResponse(apiError("unauthorized", "no session")), nil
+		return oapi.CreatePageTemplate401JSONResponse(apiError("unauthorized", "no session")), nil
 	}
 	if !principal.HasPermission(page.PermissionWrite) {
-		return oapi.CreatePatternRollout403JSONResponse(
+		return oapi.CreatePageTemplate403JSONResponse(
+			apiError("forbidden", "the content:write permission is required"),
+		), nil
+	}
+	if request.Body == nil {
+		return oapi.CreatePageTemplate400JSONResponse(apiError("invalid_request", "missing body")), nil
+	}
+
+	layout := ""
+	if request.Body.Layout != nil {
+		layout = *request.Body.Layout
+	}
+	versionName := ""
+	if request.Body.VersionName != nil {
+		versionName = *request.Body.VersionName
+	}
+
+	template, err := h.templates.Create(
+		ctx,
+		actorFor(principal),
+		request.SiteID,
+		request.Body.Name,
+		versionName,
+		layout,
+		slotsFromOAPI(request.Body.Blocks),
+	)
+	if err != nil {
+		status, body := templateError(err)
+		switch status {
+		case 400:
+			return oapi.CreatePageTemplate400JSONResponse(body), nil
+		case 404:
+			return oapi.CreatePageTemplate404JSONResponse(body), nil
+		case 409:
+			return oapi.CreatePageTemplate409JSONResponse(body), nil
+		case 422:
+			return oapi.CreatePageTemplate422JSONResponse(body), nil
+		default:
+			return nil, err
+		}
+	}
+
+	return oapi.CreatePageTemplate201JSONResponse(toOAPITemplate(template)), nil
+}
+
+// GetPageTemplate returns a page template with its current version.
+func (h *Handler) GetPageTemplate(
+	ctx context.Context,
+	request oapi.GetPageTemplateRequestObject,
+) (oapi.GetPageTemplateResponseObject, error) {
+	principal, ok := httpx.PrincipalFromContext(ctx)
+	if !ok {
+		return oapi.GetPageTemplate401JSONResponse(apiError("unauthorized", "no session")), nil
+	}
+
+	template, err := h.templates.Get(
+		ctx,
+		viewerFor(principal),
+		request.SiteID,
+		request.TemplateID,
+	)
+	if err != nil {
+		if errors.Is(err, ErrPageTemplateNotFound) {
+			return oapi.GetPageTemplate404JSONResponse(apiError("not_found", "no such page template")), nil
+		}
+		return nil, err
+	}
+
+	return oapi.GetPageTemplate200JSONResponse(toOAPITemplate(template)), nil
+}
+
+// ListPageTemplateVersions lists the immutable versions of a template.
+func (h *Handler) ListPageTemplateVersions(
+	ctx context.Context,
+	request oapi.ListPageTemplateVersionsRequestObject,
+) (oapi.ListPageTemplateVersionsResponseObject, error) {
+	principal, ok := httpx.PrincipalFromContext(ctx)
+	if !ok {
+		return oapi.ListPageTemplateVersions401JSONResponse(apiError("unauthorized", "no session")), nil
+	}
+
+	limit, offset := pagination(request.Params.Limit, request.Params.Offset)
+	versions, total, err := h.templates.ListVersions(
+		ctx,
+		viewerFor(principal),
+		request.SiteID,
+		request.TemplateID,
+		limit,
+		offset,
+	)
+	if err != nil {
+		if errors.Is(err, ErrPageTemplateNotFound) {
+			return oapi.ListPageTemplateVersions404JSONResponse(
+				apiError("not_found", "no such site or page template"),
+			), nil
+		}
+		return nil, err
+	}
+
+	items := make([]oapi.PageTemplateVersionSummary, 0, len(versions))
+	for _, version := range versions {
+		items = append(items, toOAPIVersionSummary(version))
+	}
+
+	return oapi.ListPageTemplateVersions200JSONResponse(oapi.PageTemplateVersionList{
+		Items: items,
+		Total: int(total),
+	}), nil
+}
+
+// GetPageTemplateVersion returns one immutable template version.
+func (h *Handler) GetPageTemplateVersion(
+	ctx context.Context,
+	request oapi.GetPageTemplateVersionRequestObject,
+) (oapi.GetPageTemplateVersionResponseObject, error) {
+	principal, ok := httpx.PrincipalFromContext(ctx)
+	if !ok {
+		return oapi.GetPageTemplateVersion401JSONResponse(apiError("unauthorized", "no session")), nil
+	}
+
+	version, err := h.templates.GetVersion(
+		ctx,
+		viewerFor(principal),
+		request.SiteID,
+		request.TemplateID,
+		request.VersionID,
+	)
+	if err != nil {
+		if errors.Is(err, ErrPageTemplateVersionNotFound) ||
+			errors.Is(err, ErrPageTemplateNotFound) {
+			return oapi.GetPageTemplateVersion404JSONResponse(
+				apiError("not_found", "no such site, page template or version"),
+			), nil
+		}
+		return nil, err
+	}
+
+	return oapi.GetPageTemplateVersion200JSONResponse(toOAPIVersion(version)), nil
+}
+
+// SetPageTemplateCurrentVersion moves the current pointer to a version.
+func (h *Handler) SetPageTemplateCurrentVersion(
+	ctx context.Context,
+	request oapi.SetPageTemplateCurrentVersionRequestObject,
+) (oapi.SetPageTemplateCurrentVersionResponseObject, error) {
+	principal, ok := httpx.PrincipalFromContext(ctx)
+	if !ok {
+		return oapi.SetPageTemplateCurrentVersion401JSONResponse(apiError("unauthorized", "no session")), nil
+	}
+	if !principal.HasPermission(page.PermissionWrite) {
+		return oapi.SetPageTemplateCurrentVersion403JSONResponse(
 			apiError("forbidden", "the content:write permission is required"),
 		), nil
 	}
 	if request.Body == nil || request.Body.VersionId == uuid.Nil {
-		return oapi.CreatePatternRollout400JSONResponse(
+		return oapi.SetPageTemplateCurrentVersion400JSONResponse(
 			apiError("invalid_request", "version_id is required"),
 		), nil
 	}
 
-	rollout, err := h.patterns.CreateRollout(
+	template, err := h.templates.SetCurrentVersion(
 		ctx,
 		actorFor(principal),
 		request.SiteID,
-		request.PatternID,
+		request.TemplateID,
 		request.Body.VersionId,
 	)
 	if err != nil {
 		switch {
-		case errors.Is(err, ErrPatternNotFound),
-			errors.Is(err, ErrPatternVersionNotFound):
-			return oapi.CreatePatternRollout404JSONResponse(
-				apiError("not_found", "no such pattern or pattern version"),
-			), nil
-		case errors.Is(err, ErrRolloutInProgress):
-			return oapi.CreatePatternRollout409JSONResponse(
-				apiError("rollout_in_progress", "another rollout for this pattern is active"),
+		case errors.Is(err, ErrPageTemplateVersionNotFound),
+			errors.Is(err, ErrPageTemplateNotFound):
+			return oapi.SetPageTemplateCurrentVersion404JSONResponse(
+				apiError("not_found", "no such site, page template or version"),
 			), nil
 		default:
 			return nil, err
 		}
 	}
 
-	return oapi.CreatePatternRollout202JSONResponse(toOAPIRollout(rollout)), nil
+	return oapi.SetPageTemplateCurrentVersion200JSONResponse(toOAPITemplate(template)), nil
 }
 
-// GetPatternRollout returns the progress of one roll-out.
-func (h *Handler) GetPatternRollout(
+// UpdatePageTemplate appends a new version and moves the current pointer.
+func (h *Handler) UpdatePageTemplate(
 	ctx context.Context,
-	request oapi.GetPatternRolloutRequestObject,
-) (oapi.GetPatternRolloutResponseObject, error) {
+	request oapi.UpdatePageTemplateRequestObject,
+) (oapi.UpdatePageTemplateResponseObject, error) {
 	principal, ok := httpx.PrincipalFromContext(ctx)
 	if !ok {
-		return oapi.GetPatternRollout401JSONResponse(apiError("unauthorized", "no session")), nil
+		return oapi.UpdatePageTemplate401JSONResponse(apiError("unauthorized", "no session")), nil
+	}
+	if !principal.HasPermission(page.PermissionWrite) {
+		return oapi.UpdatePageTemplate403JSONResponse(
+			apiError("forbidden", "the content:write permission is required"),
+		), nil
+	}
+	if request.Body == nil {
+		return oapi.UpdatePageTemplate400JSONResponse(apiError("invalid_request", "missing body")), nil
 	}
 
-	rollout, err := h.patterns.GetRollout(
+	layout := ""
+	if request.Body.Layout != nil {
+		layout = *request.Body.Layout
+	}
+	versionName := ""
+	if request.Body.VersionName != nil {
+		versionName = *request.Body.VersionName
+	}
+
+	template, err := h.templates.Update(
+		ctx,
+		actorFor(principal),
+		request.SiteID,
+		request.TemplateID,
+		request.Body.Name,
+		versionName,
+		layout,
+		slotsFromOAPI(request.Body.Blocks),
+	)
+	if err != nil {
+		status, body := templateError(err)
+		switch status {
+		case 400:
+			return oapi.UpdatePageTemplate400JSONResponse(body), nil
+		case 404:
+			return oapi.UpdatePageTemplate404JSONResponse(body), nil
+		case 409:
+			return oapi.UpdatePageTemplate409JSONResponse(body), nil
+		case 422:
+			return oapi.UpdatePageTemplate422JSONResponse(body), nil
+		default:
+			return nil, err
+		}
+	}
+
+	return oapi.UpdatePageTemplate200JSONResponse(toOAPITemplate(template)), nil
+}
+
+// DeletePageTemplate removes an unused page template.
+func (h *Handler) DeletePageTemplate(
+	ctx context.Context,
+	request oapi.DeletePageTemplateRequestObject,
+) (oapi.DeletePageTemplateResponseObject, error) {
+	principal, ok := httpx.PrincipalFromContext(ctx)
+	if !ok {
+		return oapi.DeletePageTemplate401JSONResponse(apiError("unauthorized", "no session")), nil
+	}
+	if !principal.HasPermission(page.PermissionWrite) {
+		return oapi.DeletePageTemplate403JSONResponse(
+			apiError("forbidden", "the content:write permission is required"),
+		), nil
+	}
+
+	err := h.templates.Delete(ctx, actorFor(principal), request.SiteID, request.TemplateID)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrPageTemplateNotFound):
+			return oapi.DeletePageTemplate404JSONResponse(
+				apiError("not_found", "no such page template"),
+			), nil
+		case errors.Is(err, ErrPageTemplateInUse):
+			return oapi.DeletePageTemplate409JSONResponse(
+				apiError("template_in_use", "the page template is used by a page"),
+			), nil
+		default:
+			return nil, err
+		}
+	}
+
+	return oapi.DeletePageTemplate204Response{}, nil
+}
+
+// ListPageTemplateUsages lists the pages bound to the template.
+func (h *Handler) ListPageTemplateUsages(
+	ctx context.Context,
+	request oapi.ListPageTemplateUsagesRequestObject,
+) (oapi.ListPageTemplateUsagesResponseObject, error) {
+	principal, ok := httpx.PrincipalFromContext(ctx)
+	if !ok {
+		return oapi.ListPageTemplateUsages401JSONResponse(apiError("unauthorized", "no session")), nil
+	}
+
+	limit, offset := pagination(request.Params.Limit, request.Params.Offset)
+	usages, total, err := h.templates.Usages(
 		ctx,
 		viewerFor(principal),
 		request.SiteID,
-		request.PatternID,
-		request.RolloutID,
+		request.TemplateID,
+		limit,
+		offset,
 	)
 	if err != nil {
-		if errors.Is(err, ErrRolloutNotFound) || errors.Is(err, ErrPatternNotFound) {
-			return oapi.GetPatternRollout404JSONResponse(apiError("not_found", "no such rollout")), nil
+		if errors.Is(err, ErrPageTemplateNotFound) {
+			return oapi.ListPageTemplateUsages404JSONResponse(
+				apiError("not_found", "no such page template"),
+			), nil
 		}
 		return nil, err
 	}
 
-	return oapi.GetPatternRollout200JSONResponse(toOAPIRollout(rollout)), nil
+	items := make([]oapi.PageTemplateUsage, 0, len(usages))
+	for _, usage := range usages {
+		items = append(items, oapi.PageTemplateUsage{
+			PageId:       usage.PageID,
+			Path:         usage.Path,
+			PageStatus:   oapi.PageTemplateUsagePageStatus(usage.PageStatus),
+			VersionCount: int(usage.VersionCount),
+			UpdatedAt:    usage.UpdatedAt,
+		})
+	}
+
+	return oapi.ListPageTemplateUsages200JSONResponse(oapi.PageTemplateUsageList{
+		Items: items,
+		Total: int(total),
+	}), nil
 }
 
-func patternError(err error) (int, oapi.Error) {
+// CreatePageTemplateRollout queues a background repin of every bound page.
+func (h *Handler) CreatePageTemplateRollout(
+	ctx context.Context,
+	request oapi.CreatePageTemplateRolloutRequestObject,
+) (oapi.CreatePageTemplateRolloutResponseObject, error) {
+	principal, ok := httpx.PrincipalFromContext(ctx)
+	if !ok {
+		return oapi.CreatePageTemplateRollout401JSONResponse(apiError("unauthorized", "no session")), nil
+	}
+	if !principal.HasPermission(page.PermissionWrite) {
+		return oapi.CreatePageTemplateRollout403JSONResponse(
+			apiError("forbidden", "the content:write permission is required"),
+		), nil
+	}
+	if request.Body == nil || request.Body.VersionId == uuid.Nil {
+		return oapi.CreatePageTemplateRollout400JSONResponse(
+			apiError("invalid_request", "version_id is required"),
+		), nil
+	}
+
+	rollout, err := h.templates.CreateRollout(
+		ctx,
+		actorFor(principal),
+		request.SiteID,
+		request.TemplateID,
+		request.Body.VersionId,
+	)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrPageTemplateNotFound),
+			errors.Is(err, ErrPageTemplateVersionNotFound):
+			return oapi.CreatePageTemplateRollout404JSONResponse(
+				apiError("not_found", "no such page template or template version"),
+			), nil
+		case errors.Is(err, ErrTemplateRolloutInProgress):
+			return oapi.CreatePageTemplateRollout409JSONResponse(
+				apiError("rollout_in_progress", "another rollout for this template is active"),
+			), nil
+		default:
+			return nil, err
+		}
+	}
+
+	return oapi.CreatePageTemplateRollout202JSONResponse(toOAPIRollout(rollout)), nil
+}
+
+// GetPageTemplateRollout returns the progress of one roll-out.
+func (h *Handler) GetPageTemplateRollout(
+	ctx context.Context,
+	request oapi.GetPageTemplateRolloutRequestObject,
+) (oapi.GetPageTemplateRolloutResponseObject, error) {
+	principal, ok := httpx.PrincipalFromContext(ctx)
+	if !ok {
+		return oapi.GetPageTemplateRollout401JSONResponse(apiError("unauthorized", "no session")), nil
+	}
+
+	rollout, err := h.templates.GetRollout(
+		ctx,
+		viewerFor(principal),
+		request.SiteID,
+		request.TemplateID,
+		request.RolloutID,
+	)
+	if err != nil {
+		if errors.Is(err, ErrTemplateRolloutNotFound) ||
+			errors.Is(err, ErrPageTemplateNotFound) {
+			return oapi.GetPageTemplateRollout404JSONResponse(
+				apiError("not_found", "no such rollout"),
+			), nil
+		}
+		return nil, err
+	}
+
+	return oapi.GetPageTemplateRollout200JSONResponse(toOAPIRollout(rollout)), nil
+}
+
+func templateError(err error) (int, oapi.Error) {
 	var invalid *page.ValidationError
 	switch {
 	case errors.As(err, &invalid):
-		body := validationErrorBody(invalid)
-		return 422, body
-	case errors.Is(err, ErrInvalidPatternName):
-		return 400, apiError("invalid_name", "the pattern name is required and at most 120 characters")
-	case errors.Is(err, ErrPatternNameTaken):
-		return 409, apiError("name_taken", "a pattern with this name already exists")
-	case errors.Is(err, ErrPatternNotFound):
-		return 404, apiError("not_found", "no such pattern")
-	case errors.Is(err, ErrPatternVersionNotFound):
-		return 404, apiError("not_found", "no such pattern version")
+		return 422, validationErrorBody(invalid)
+	case errors.Is(err, ErrInvalidPageTemplateName):
+		return 400, apiError(
+			"invalid_name",
+			"the page template name is required and at most 120 characters",
+		)
+	case errors.Is(err, ErrInvalidPageTemplateVersionName):
+		return 400, apiError("invalid_version_name", "the version name is at most 500 characters")
+	case errors.Is(err, ErrInvalidPageTemplateLayout):
+		return 400, apiError("invalid_layout", "the layout is not in the theme")
+	case errors.Is(err, ErrPageTemplateNameTaken):
+		return 409, apiError("name_taken", "a page template with this name already exists")
+	case errors.Is(err, ErrPageTemplateNotFound):
+		return 404, apiError("not_found", "no such page template")
+	case errors.Is(err, ErrPageTemplateVersionNotFound):
+		return 404, apiError("not_found", "no such page template version")
+	case errors.Is(err, ErrPageTemplateInUse):
+		return 409, apiError("template_in_use", "the page template is used by a page")
 	default:
 		return 500, apiError("internal", "internal error")
 	}
@@ -375,67 +554,112 @@ func validationErrorBody(err *page.ValidationError) oapi.Error {
 	return response
 }
 
-func toOAPIPattern(pattern Pattern) oapi.Pattern {
-	return oapi.Pattern{
-		Id:               pattern.ID,
-		Name:             pattern.Name,
-		CurrentVersionId: pattern.CurrentVersionID,
-		Blocks:           toOAPIBlocks(pattern.Blocks),
-		CreatedAt:        pattern.CreatedAt,
-		UpdatedAt:        pattern.UpdatedAt,
+func toOAPITemplate(template PageTemplate) oapi.PageTemplate {
+	blocks := make([]oapi.PageTemplateBlock, 0, len(template.Blocks))
+	for _, slot := range template.Blocks {
+		blocks = append(blocks, toOAPITemplateBlock(slot))
+	}
+
+	removed := make([]oapi.PageTemplateBlock, 0, len(template.RemovedBlocks))
+	for _, slot := range template.RemovedBlocks {
+		removed = append(removed, toOAPITemplateBlock(slot))
+	}
+
+	return oapi.PageTemplate{
+		Id:               template.ID,
+		Name:             template.Name,
+		VersionName:      template.VersionName,
+		Layout:           template.Layout,
+		CurrentVersionId: template.CurrentVersionID,
+		Blocks:           blocks,
+		RemovedBlocks:    removed,
+		CreatedAt:        template.CreatedAt,
+		UpdatedAt:        template.UpdatedAt,
 	}
 }
 
-func toOAPIRollout(rollout PatternRollout) oapi.PatternRollout {
+func toOAPITemplateBlock(slot TemplateSlot) oapi.PageTemplateBlock {
+	item := oapi.PageTemplateBlock{
+		SlotId: slot.SlotID,
+		Type:   slot.Type,
+	}
+	if slot.Label != "" {
+		label := slot.Label
+		item.Label = &label
+	}
+	return item
+}
+
+func toOAPIVersionSummary(version TemplateVersionSummary) oapi.PageTemplateVersionSummary {
+	item := oapi.PageTemplateVersionSummary{
+		Id:                     version.ID,
+		Name:                   version.Name,
+		Layout:                 version.Layout,
+		SlotCount:              version.SlotCount,
+		IsCurrent:              version.IsCurrent,
+		PinnedPageVersionCount: int(version.PinnedPageVersionCount),
+		ActorKind:              oapi.PageTemplateVersionSummaryActorKind(version.ActorKind),
+		CreatedAt:              version.CreatedAt,
+	}
+	if version.AuthorID != uuid.Nil && version.AuthorEmail != "" {
+		item.Author = &oapi.User{Id: version.AuthorID, Email: version.AuthorEmail}
+	}
+	return item
+}
+
+func toOAPIVersion(version TemplateVersion) oapi.PageTemplateVersion {
+	blocks := make([]oapi.PageTemplateBlock, 0, len(version.Slots))
+	for _, slot := range version.Slots {
+		blocks = append(blocks, toOAPITemplateBlock(slot))
+	}
+
+	item := oapi.PageTemplateVersion{
+		Id:         version.ID,
+		TemplateId: version.TemplateID,
+		Name:       version.Name,
+		Layout:     version.Layout,
+		Blocks:     blocks,
+		ActorKind:  oapi.PageTemplateVersionActorKind(version.ActorKind),
+		CreatedAt:  version.CreatedAt,
+	}
+	if version.AuthorID != uuid.Nil && version.AuthorEmail != "" {
+		item.Author = &oapi.User{Id: version.AuthorID, Email: version.AuthorEmail}
+	}
+	return item
+}
+
+func toOAPIRollout(rollout PageTemplateRollout) oapi.PageTemplateRollout {
 	var message *string
 	if rollout.Error != "" {
 		message = &rollout.Error
 	}
 
-	return oapi.PatternRollout{
-		Id:        rollout.ID,
-		PatternId: rollout.PatternID,
-		VersionId: rollout.VersionID,
-		Status:    oapi.PatternRolloutStatus(rollout.Status),
-		Total:     rollout.Total,
-		Processed: rollout.Processed,
-		Skipped:   rollout.Skipped,
-		Failed:    rollout.Failed,
-		Error:     message,
-		CreatedAt: rollout.CreatedAt,
-		UpdatedAt: rollout.UpdatedAt,
+	return oapi.PageTemplateRollout{
+		Id:         rollout.ID,
+		TemplateId: rollout.TemplateID,
+		VersionId:  rollout.VersionID,
+		Status:     oapi.PageTemplateRolloutStatus(rollout.Status),
+		Total:      rollout.Total,
+		Processed:  rollout.Processed,
+		Skipped:    rollout.Skipped,
+		Failed:     rollout.Failed,
+		Error:      message,
+		CreatedAt:  rollout.CreatedAt,
+		UpdatedAt:  rollout.UpdatedAt,
 	}
 }
 
-func blocksFromOAPI(blocks []oapi.Block) []page.Block {
-	result := make([]page.Block, 0, len(blocks))
+func slotsFromOAPI(blocks []oapi.PageTemplateBlock) []TemplateSlot {
+	result := make([]TemplateSlot, 0, len(blocks))
 	for _, block := range blocks {
 		label := ""
 		if block.Label != nil {
 			label = *block.Label
 		}
-		result = append(result, page.Block{
-			ID:    block.Id,
-			Type:  block.Type,
-			Label: label,
-			Props: block.Props,
-		})
-	}
-	return result
-}
-
-func toOAPIBlocks(blocks []page.Block) []oapi.Block {
-	result := make([]oapi.Block, 0, len(blocks))
-	for _, block := range blocks {
-		var label *string
-		if block.Label != "" {
-			label = &block.Label
-		}
-		result = append(result, oapi.Block{
-			Id:    block.ID,
-			Type:  block.Type,
-			Label: label,
-			Props: block.Props,
+		result = append(result, TemplateSlot{
+			SlotID: block.SlotId,
+			Type:   block.Type,
+			Label:  label,
 		})
 	}
 	return result
