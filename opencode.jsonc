@@ -6,17 +6,17 @@
   ],
   "plugins": ["@dietrichgebert/ponytail"],
   "mcp": {
-    "docs-grounding": {
-      "type": "local",
-      "command": ["npx", "-y", "@arabold/docs-mcp-server@latest"],
-      "environment": {
-        "env": "production"
+    "servers": {
+      "docs-grounding": {
+        "type": "local",
+        "command": ["npx", "-y", "@arabold/docs-mcp-server@3.6.0"],
+        "protocol": "legacy",
+        "timeout": { "startup": 60000, "catalog": 30000 }
       },
-      "timeout": 5000
-    },
-    "heroui-react": {
-      "type": "local",
-      "command": ["npx", "-y", "@heroui/react-mcp@latest"]
+      "heroui-react": {
+        "type": "local",
+        "command": ["npx", "-y", "@heroui/react-mcp@latest"]
+      }
     }
   }
 }
