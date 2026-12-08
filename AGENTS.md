@@ -137,6 +137,11 @@ mandatory.
 
 - Go: `golang-code-style`, `golang-design-patterns`, `golang-error-handling`.
 - Go tests: `golang-testing`.
+- Laravel Go: `writing-laravel-go-apps` for application code; then
+  `database-and-models`, `auth-and-authorization`, `validation-and-input`,
+  `inertia-frontend`, `queues-and-workflows`, `testing-laravel-go-apps`;
+  `upgrading-laravel-go` for a framework bump. The rules in `backend/AGENTS.md`
+  win over the generic advice in these skills.
 - Postgres: `postgresql-table-design`, `postgresql-code-review`,
   `postgresql-optimization`.
 - React/Next: `vercel-react-best-practices`; UI design: `frontend-design`.

@@ -7,9 +7,18 @@ on this branch. One binary serves the REST API, the Inertia admin panel, the
 public renderer and the queue worker.
 
 Framework: `go.laravel.com` (MIT), built on `net/http`. Its version-matched
-Markdown documentation is in the Go module cache
-(`$(go env GOMODCACHE)/go.laravel.com@<version>/docs`); read it instead of
-guessing an API.
+Markdown documentation ships in the module: read it through the
+`writing-laravel-go-apps` skill and its script, run from `backend/`:
+
+```bash
+../.agents/skills/writing-laravel-go-apps/scripts/docs-path.sh
+```
+
+Never guess a framework API from Laravel PHP or another Go framework. The skills
+under `.agents/skills/` are written for a plain Laravel application: the rules in
+this file win wherever they differ. Laravel Boost and its MCP server are PHP
+only; Laravel Go has no MCP server, the bundled docs and skills are the
+replacement.
 
 ## Status
 
