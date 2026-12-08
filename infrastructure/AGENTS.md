@@ -6,9 +6,9 @@ Environment for Root CMS: Caddy, Postgres, Redis, helper scripts.
 `docker-compose.yml` lives in the repository root.
 
 Status: on this experiment branch the compose environment runs Caddy, Postgres,
-Redis and the Laravel Go backend scaffold; the worker and the admin panel are
-replaced by that application. `main` has the working system. The rest of this
-file describes the target state.
+Redis and the Laravel Go backend, which serves the admin panel and the session
+API; the separate worker and admin panel are gone. `main` has the working
+system. The rest of this file describes the target state.
 
 ## Target structure
 
@@ -135,21 +135,23 @@ file describes the target state.
 
 - Services: `caddy`, `db`, `redis`, `backend`. The Laravel Go `backend` serves
   the API, the admin panel (Inertia), the public renderer and the queue worker
-  from one binary; `sessions` and `cache` live in Redis until the schema port.
+  from one binary; `sessions` live in Postgres, the cache and rate limits in
+  Redis, and the queue is inline until the roll-out port.
 - Only `caddy` publishes ports. Everything else is on `internal`.
 - Shared env: `APP_NAME`, `APP_DOMAIN`, `BUILD_ENV`, `API_PORT`, `HTTP_PORT`,
   `HTTPS_PORT`, `DATABASE_*`, `REDIS_*`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`,
   `INTERNAL_API_SECRET`.
-- The backend receives `DATABASE_USER`/`DATABASE_PASSWORD` for migrations and
-  `ADMIN_EMAIL`/`ADMIN_PASSWORD` for the first admin; all four are required.
+- The backend runs as `DATABASE_APP_USER`; migrations run as the owner through
+  `docker compose run -e DATABASE_URL=...` (see the backend `AGENTS.md`).
 - `ADMIN_*` bootstraps the first admin only while no active admin exists;
   changing it later has no effect.
-- Dev mounts source directories and keeps dependencies in anonymous volumes;
-  after a lockfile change use `docker compose up -d --build -V`.
+- The backend image is built from source; there is no source mount.
 
 ## Conventions
 
-- Schema migrations are NOT here; they live in `backend/db/migrations`.
+- Schema migrations are NOT here; the Go migrations live in
+  `backend/database/migrations`. The SQL files in `backend/db/migrations` are
+  kept from `main` as the port reference, not run by this backend.
 - Secrets and passwords only through env; never hardcode them in configs.
 - Scripts are bash with `set -euo pipefail`; they are idempotent.
 - Only Caddy faces outward; backend, db and redis stay on the `internal`
