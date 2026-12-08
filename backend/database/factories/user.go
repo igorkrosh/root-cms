@@ -8,13 +8,8 @@ import (
 
 var User = factory.New(func(fake *factory.Faker) models.User {
 	return models.User{
-		Name:            fake.Name(),
-		Email:           fake.Unique().Email(),
-		EmailVerifiedAt: new(fake.Now()),
-		Password:        fake.Password(),
+		Email:    fake.Unique().Email(),
+		Password: fake.Password(),
+		IsActive: true,
 	}
 })
-
-func Unverified(_ *factory.Faker, user *models.User) {
-	user.EmailVerifiedAt = nil
-}

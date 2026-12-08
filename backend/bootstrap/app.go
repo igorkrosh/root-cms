@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/inertia"
+	"go.laravel.com/middleware"
 	"go.laravel.com/web"
 
 	"app/commands"
@@ -32,12 +33,27 @@ func Options() laravel.Options {
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			m.Web.Append(auth.Session[models.User]{})
 
+			// The admin session is a cookie session on /api routes too: reuse
+			// the web cookie and session stack there. CSRF stays web-only, as
+			// on main, where the JSON API never carried a token.
+			for _, mw := range m.Web {
+				switch mw := mw.(type) {
+				case middleware.EncryptCookies:
+					m.API.Append(mw)
+				case middleware.StartSession:
+					m.API.Append(mw)
+				}
+			}
+			m.API.Append(auth.Session[models.User]{})
+
 			m.Web.Append(inertia.Middleware{
 				Share:     share,
 				ErrorPage: "Error",
 			})
 		},
 		Views: resources.Views,
+
+		Users: []laravel.UserProvider{laravel.Users[models.User](models.Users{})},
 
 		Drivers:    []db.Driver{postgres.Driver},
 		Migrations: migrations.All,

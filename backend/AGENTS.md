@@ -13,16 +13,18 @@ guessing an API.
 
 ## Status
 
-Scaffold only: `laravel new --go` output, unchanged, plus the repository wiring
-(Dockerfile, compose service, Caddy, env). It serves the starter welcome page at
-`/`, answers `/up`, and its two starter tests pass. No Root CMS code is written
-yet.
+The scaffold plus the admin user domain: `users`, `roles`, `permissions`,
+`user_roles`, `role_permissions` and `sessions` are migrated, and
+`/api/auth/login`, `/api/auth/logout` and `/api/auth/me` work over the
+framework's session middleware with database-driven permissions, a rate limit
+and the first admin created by `./app admin:bootstrap`. The starter welcome page
+is still the only page.
 
 Kept from `main`, not compiled:
 
 - `theme/` — the `templ` component library; ported with the renderer.
-- `db/migrations/` — the schema and its RLS policies; ported to
-  `database/migrations/`.
+- `db/migrations/` — the schema and its RLS policies; the auth tables are
+  ported, the rest is next.
 
 The previous implementation is on `main` and in this branch's history.
 
@@ -50,9 +52,35 @@ Run from `backend/`:
 | Build the binary | `go build -o app .` |
 | Tests | `go test ./...` (needs `DATABASE_URL`; tests create `laravel_test_<n>`) |
 | Dev server, queue, Vite | `laravel dev` |
-| Migrations | `./app migrate` |
+| Migrations | `./app migrate` (as the schema owner, outside the default container env) |
+| First admin | `./app admin:bootstrap` |
 | List routes | `laravel route:list` |
 | Containers | `docker compose up -d --build backend` (from the repository root) |
+
+Migrations and the bootstrap run as the owner from the repository root:
+
+```bash
+docker compose run --rm -e DATABASE_URL="postgres://$DATABASE_USER:$DATABASE_PASSWORD@db:5432/$DATABASE_NAME?sslmode=disable" backend ./app migrate --force
+docker compose run --rm backend ./app admin:bootstrap
+```
+
+## Authentication
+
+- The framework's `auth.Session[models.User]` middleware runs on the web and the
+  API stacks: `/api` reuses the web cookie and session stack (CSRF stays
+  web-only, as on main, where the JSON API never carried a token).
+- `models.Users` embeds `auth.ModelUsers` and hides inactive accounts; the
+  framework's password hashing (bcrypt) writes `users.password`.
+- Permissions live in Postgres (`users` → `user_roles` → `role_permissions` →
+  `permissions`) and are read on every request; the panel follows a revoked
+  permission without a re-login.
+- `handlers/auth` owns the contract: 400/401/403/429 shapes, `Cache-Control:
+  no-store`, the 20-per-15-minute login limit per IP, and the constant-time
+  behaviour for an unknown email.
+- Sessions are rows in `sessions` (framework database driver); the cookie is
+  `cms_session`, Secure, SameSite=Lax, 7 days.
+- `ADMIN_EMAIL`/`ADMIN_PASSWORD` are read from the process environment by
+  `admin:bootstrap`; it creates an admin only while none is active.
 
 The module is always named `app`; own packages import as `app/...`.
 

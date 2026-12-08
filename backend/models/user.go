@@ -7,17 +7,26 @@ import (
 	"go.laravel.com/auth"
 )
 
+// PermissionAdminAccess is the permission required to enter the admin panel.
+const PermissionAdminAccess = "admin:access"
+
+// RoleAdmin is the role that holds every admin permission.
+const RoleAdmin = "admin"
+
+// User is a platform account; the auth.Session middleware loads it from the
+// session on every request. The field names Password and RememberToken are
+// read by the framework's auth, so they stay.
 type User struct {
-	ID              int64      `json:"id"`
-	Name            string     `json:"name"`
-	Email           string     `json:"email"`
-	EmailVerifiedAt *time.Time `json:"email_verified_at"`
-	Password        string     `json:"-"`
-	RememberToken   *string    `json:"-"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	ID            string    `json:"id"`
+	Email         string    `json:"email"`
+	Password      string    `json:"-"`
+	RememberToken *string   `json:"-"`
+	IsActive      bool      `json:"is_active"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
+// CurrentUser returns the authenticated user of the request, or nil.
 func CurrentUser(ctx context.Context) *User {
 	return auth.User[User](ctx)
 }

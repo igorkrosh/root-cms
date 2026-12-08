@@ -11,11 +11,13 @@ Postgres as the source of truth. The content model is in
 decisions and their reasoning live in [adr/](adr/).
 
 Status: Caddy, Postgres and Redis run; the Laravel Go application serves the
-starter page and `/up`. Everything else described below is the behaviour `main`
-has and this branch is porting: admin authentication, sites and public host
-resolution, pages with mutable versions and explicit publishing, preview links,
-page templates with roll-out, the public renderer and the Inertia admin panel.
-The agent API and media are still planned.
+starter page, `/up`, and the admin session API: login, logout and `/api/auth/me`
+over framework sessions, bcrypt, database-driven permissions and a rate limit,
+with the first admin created by `./app admin:bootstrap`. The rest of the
+behaviour below is what `main` has and this branch is porting: sites and public
+host resolution, pages with mutable versions and explicit publishing, preview
+links, page templates with roll-out, the public renderer and the Inertia admin
+panel. The agent API and media are still planned.
 
 ## Containers
 
@@ -65,26 +67,28 @@ client ──► caddy :80/:443
 ## Admin authentication
 
 One handler serves the Inertia page for the browser and JSON for agents; only
-users with `admin:access` enter the panel.
+users with `admin:access` enter the panel. Authentication is the framework's
+`auth.Session` middleware over the `users` table; bcrypt holds the passwords.
 
 1. `POST /api/auth/login` on `admin.<APP_DOMAIN>` is proxied to the backend. The
-   password is checked against an Argon2id hash; a user without `admin:access`
+   password is checked against the bcrypt hash; a user without `admin:access`
    gets `403` and no session is created.
-2. The backend sets the opaque `cms_session` cookie (httpOnly, Secure,
-   SameSite=Lax, 7 days); only its sha256 is stored in `sessions`.
-3. Every later `/api` request carries the cookie. The backend resolves the
-   session and reads roles and permissions from Postgres on that request, so a
-   revoked permission takes effect immediately.
-4. `GET /api/auth/me` answers the session for the panel. `proxy.ts` only checks
-   that a cookie exists — optimistic, it proves nothing — and `SessionGate`
-   decides; a live session that lost `admin:access` gets "No access".
-5. `POST /api/auth/logout` deletes the session row and clears the cookie. It is
+2. The backend sets the `cms_session` cookie (httpOnly, Secure, SameSite=Lax,
+   7 days, encrypted payload) and stores the session in the `sessions` table, so
+   a logout revokes it on the server.
+3. Every later `/api` request carries the cookie. The framework loads the user
+   from the session, and the handler reads roles and permissions from Postgres
+   on that request, so a revoked permission takes effect immediately.
+4. `GET /api/auth/me` answers the session for the panel, with the permissions as
+   the database has them.
+5. `POST /api/auth/logout` ends the session and clears the cookie. It is
    idempotent.
 
 Login attempts are counted in Redis: 20 per 15 minutes per client IP, then
-`429` with `Retry-After`. The first admin is created at startup from
-`ADMIN_EMAIL`/`ADMIN_PASSWORD` while no active `admin:access` user exists;
-changing the variables later has no effect. Migrations run as the schema owner
+`429` with `Retry-After`. The first admin is created by
+`./app admin:bootstrap` from `ADMIN_EMAIL`/`ADMIN_PASSWORD` while no active
+`admin:access` user exists; changing the variables later has no effect, and
+running the command twice does nothing. Migrations run as the schema owner
 (`./app migrate`); the server queries only as the application role.
 
 ## Sites and tenancy
