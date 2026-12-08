@@ -5,11 +5,10 @@
 Environment for Root CMS: Caddy, Postgres, Redis, helper scripts.
 `docker-compose.yml` lives in the repository root.
 
-Status: Caddy, Postgres, Redis and their scripts are implemented, and the
-compose skeleton runs: Caddy, Postgres, Redis, a backend with admin
-authentication, sites and host resolution, the worker that runs River jobs, and
-the admin panel with its site list. The remaining scripts are planned. The rest
-of this file describes the target state.
+Status: on this experiment branch the compose environment runs Caddy, Postgres
+and Redis only: the backend, the worker and the admin panel were removed for the
+Laravel Go migration. Their services return with the scaffold; `main` has the
+working system. The rest of this file describes the target state.
 
 ## Target structure
 
@@ -28,9 +27,9 @@ of this file describes the target state.
 ## Routing and TLS
 
 - Caddy is the only exposed entry point; `admin.<APP_DOMAIN>` proxies to the
-  frontend (and its `/api` to the backend), every other host proxies to the
-  backend. `Host` is passed through unchanged: the backend resolves the site
-  from it.
+  admin panel — the `frontend` on `main`, the same backend on this branch — and
+  every other host proxies to the backend. `Host` is passed through unchanged:
+  the backend resolves the site from it.
 - `/api/internal/*` answers `404` on the public side; only Caddy reaches the
   internal API directly at `backend:<API_PORT>`.
 - Custom domains: `on_demand_tls` with an `ask` endpoint
@@ -133,16 +132,12 @@ of this file describes the target state.
 
 ## Compose
 
-- Services: `caddy`, `frontend`, `backend`, `worker`, `db`, `redis`.
-  `backend` and `worker` share one image and differ only by command: the worker
-  overrides the entrypoint to `/usr/local/bin/worker` and publishes no port.
-- The worker applies the goose and River migrations at startup too, so it can
-  start before the backend. `WORKER_MAX_WORKERS` (default 2) bounds its
-  concurrency; page template roll-outs are batched writes and stay low.
+- Services: `caddy`, `db`, `redis`. The Laravel Go `backend` service returns with
+  the scaffold and serves the API, the admin panel (Inertia), the public
+  renderer and the queue worker.
 - Only `caddy` publishes ports. Everything else is on `internal`.
-- Shared env: `APP_NAME`, `APP_DOMAIN`, `BUILD_ENV`, `API_PORT`,
-  `FRONTEND_PORT`, `WORKER_MAX_WORKERS`, `HTTP_PORT`, `HTTPS_PORT`,
-  `DATABASE_*`, `REDIS_*`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`,
+- Shared env: `APP_NAME`, `APP_DOMAIN`, `BUILD_ENV`, `API_PORT`, `HTTP_PORT`,
+  `HTTPS_PORT`, `DATABASE_*`, `REDIS_*`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`,
   `INTERNAL_API_SECRET`.
 - The backend receives `DATABASE_USER`/`DATABASE_PASSWORD` for migrations and
   `ADMIN_EMAIL`/`ADMIN_PASSWORD` for the first admin; all four are required.
@@ -156,8 +151,8 @@ of this file describes the target state.
 - Schema migrations are NOT here; they live in `backend/db/migrations`.
 - Secrets and passwords only through env; never hardcode them in configs.
 - Scripts are bash with `set -euo pipefail`; they are idempotent.
-- Only Caddy faces outward; backend, worker, frontend, db and redis stay on the
-  `internal` network.
+- Only Caddy faces outward; backend, db and redis stay on the `internal`
+  network.
 - Changing a service's configuration means updating this file, `.env.example`
   and `docs/architecture.md`.
 

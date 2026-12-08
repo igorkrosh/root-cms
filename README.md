@@ -1,5 +1,10 @@
 # Root CMS
 
+> **Experiment branch.** The Go backend and the admin panel were removed to
+> migrate them to Laravel Go in `backend/`. `main` is intact; on this branch
+> nothing runs until the scaffold lands. The component library (`backend/theme/`)
+> and the migrations (`backend/db/migrations/`) are kept for the migration.
+
 Root CMS is a multi-site CMS for building and running websites — designed to be
 driven by agents as much as by people.
 
@@ -17,43 +22,29 @@ driven by agents as much as by people.
 
 ## Repository layout
 
-- `backend/` — Go API (`cmd/api`): health, admin auth, sites, domains, pages,
-  mutable versions, page templates, publishing, the public renderer and the
-  on-demand TLS check; `cmd/worker` runs the River jobs.
-- `frontend/` — admin panel on React/Next.js + HeroUI (login, session gate,
-  sites, site settings, pages, the block editor and page templates).
+- `backend/` — being rewritten as a Laravel Go application: the API, the admin
+  panel (Inertia), the public renderer and the queue worker. `theme/` holds the
+  unchanged component library, `db/migrations/` the schema to port.
 - `infrastructure/` — Caddy, Postgres, Redis, helper scripts.
 - `docs/` — architecture, content model, local setup, ADRs (agent guide
   planned).
 - `api/openapi.yaml` — the REST contract.
-- `docker-compose.yml` — the environment: Caddy, Postgres, Redis, the backend,
-  the worker and the admin panel.
+- `docker-compose.yml` — the environment: Caddy, Postgres, Redis. The backend
+  service returns with the scaffold.
 
 ## Status
 
-The infrastructure skeleton runs: `docker compose up -d` starts Caddy, Postgres,
-Redis, the backend and the admin panel. Caddy routes `admin.<APP_DOMAIN>` to the
-admin panel and every other host to the backend, with TLS from its internal CA
-in dev and ACME in prod. Postgres keeps data in a volume and separates the
-schema owner from the backend's role, so tenant isolation is enforceable from the
-first migration; RLS is on the site-scoped tables. Redis is a bounded,
-non-persistent cache. The API answers health and the on-demand TLS check,
-authenticates the admin panel, creates sites with their primary and extra
-domains, deletes them and resolves public hosts to them. Pages are edited as
-typed blocks in the admin: versions are mutable and shared, saving is explicit,
-publishing moves a pointer, rollback is instant, and the backend renders the
-published version at the page path. Versions can be previewed through
-short-lived signed links without publishing. Page templates fix the block
-structure of a page; pages fill the content, pin an immutable template version
-and a River job in the worker rolls a new version out to every bound page while
-keeping content for removed slots. Media, locales and the agent API are next. The
-design is recorded as decisions in the `AGENTS.md` files and `docs/adr/`, which
-the implementation must follow.
+Experiment branch: the backend and the admin panel are gone, the environment
+runs only Caddy, Postgres and Redis. `main` holds the working system described
+by the rest of this file: pages, mutable versions, explicit publishing, preview
+links, page templates with roll-out, and the admin panel. The migration to
+Laravel Go is recorded in `docs/adr/` as it lands; the design rules in the
+`AGENTS.md` files still apply except where the migration replaces them.
 
 ## Documentation
 
 - [Project rules](AGENTS.md) — workflow, invariants, commits.
-- [Backend](backend/AGENTS.md), [frontend](frontend/AGENTS.md),
+- [Backend](backend/AGENTS.md),
   [infrastructure](infrastructure/AGENTS.md), [documentation](docs/AGENTS.md).
 - [Architecture](docs/architecture.md) — containers, request flow, TLS.
 - [Content model](docs/content-model.md) — pages, blocks, versions, page

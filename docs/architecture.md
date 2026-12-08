@@ -1,5 +1,10 @@
 # Architecture
 
+> **Experiment branch.** `backend/` (Go API) and `frontend/` (Next.js admin) were
+> removed to migrate both to a Laravel Go application in `backend/`. The
+> containers marked *removed* below return with the scaffold; everything else
+> still runs.
+
 How Root CMS is put together: one entry point, one Go image with three
 commands, Postgres as the source of truth. The content model is in
 [content-model.md](content-model.md), the agent guide (`agents.md`) is planned;
@@ -19,15 +24,16 @@ slots. The agent API and media are still planned and marked as such.
 | Container | Role | Status |
 |---|---|---|
 | `caddy` | The only exposed entry point: TLS and host routing | implemented |
-| `backend` | `cmd/api` — REST API, host resolution, pages and public renderer; `cmd/mcp` is built from the same image | auth, sites, pages, templates, renderer |
-| `worker` | `cmd/worker` — background jobs (river, Postgres) | page template roll-outs |
-| `frontend` | Admin panel (Next.js) | auth, sites, pages, templates |
+| `backend` | `cmd/api` — REST API, host resolution, pages and public renderer; `cmd/mcp` is built from the same image; rewritten as Laravel Go | removed on this branch |
+| `worker` | `cmd/worker` — background jobs (river, Postgres); replaced by the Laravel Go queue worker | removed on this branch |
+| `frontend` | Admin panel (Next.js); rewritten as Inertia pages inside `backend/` | removed on this branch |
 | `db` | Postgres 18, the source of truth | implemented |
 | `redis` | Rate limits now; rendered pages and invalidation planned | implemented |
 
 `backend`, `worker` and `mcp` share one image and differ only by command.
 Only `caddy` publishes ports; every other service lives on the `internal`
-compose network.
+compose network. On this branch the Laravel Go application becomes one image:
+the API, the queue worker and the admin panel in one process.
 
 ## Request flow
 
@@ -38,6 +44,7 @@ resolves the site from it.
 client ──► caddy :80/:443
              ├─ http://<any>            → 308 https://<same host>:<HTTPS_PORT>
              ├─ admin.<APP_DOMAIN>      → /api/* backend, everything else frontend
+             │                            (on this branch: one backend, nothing to proxy)
              └─ <any other host>        → backend (public rendering, agent API)
 ```
 
@@ -266,8 +273,7 @@ costs performance, never data, so there is no data volume and no persistence
 | Service | Check |
 |---|---|
 | `caddy` | `https://admin.<APP_DOMAIN>:<HTTPS_PORT>/healthz` → `200 {"status":"ok"}` |
-| `backend` | `GET /healthz` inside the container; exposed as `/api/healthz` |
-| `frontend` | `GET /healthz` inside the container |
+| `backend` | `GET /healthz` inside the container; exposed as `/api/healthz` (returns with the scaffold) |
 | `db` | `pg_isready` inside the container |
 | `redis` | `redis-cli ping` inside the container |
 

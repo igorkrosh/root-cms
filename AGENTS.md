@@ -1,5 +1,11 @@
 # AGENTS.md — Root CMS
 
+> **Experiment branch `experiment/laravel-go-backend-migration`.** The backend
+> and the admin panel were removed to migrate both to a Laravel Go application in
+> `backend/` (Inertia pages instead of a separate admin frontend). `main` is
+> intact and is the fallback if the migration fails. Until the scaffold lands the
+> file below describes the target state; each migration commit updates it.
+
 ## What it is
 
 Root CMS is a multi-site CMS for building and running websites. Its defining
@@ -16,17 +22,16 @@ Monorepo: backend, admin frontend, infrastructure, documentation.
 
 ## Status
 
-Status: the compose environment runs; the backend implements admin
-authentication, sites with primary and extra domains, site deletion, public host
-resolution, pages with mutable versions, an explicit draft/hidden/published
-status and explicit publishing, signed short-lived preview links for versions,
-the public renderer for published pages, and page templates: a template fixes the
-block structure, pages fill the content, and an explicit River roll-out in
-`cmd/worker` repins every bound page. The admin panel has its login, the site
-list, site settings, the pages list with the block editor, and the template list
-and editor with version history, compare and set-current. This file and the
-per-container `AGENTS.md` files record the decisions the implementation must
-follow. Each container file keeps its own `Status` section up to date once
+Status: this is the Laravel Go migration branch. The previous backend and the
+admin panel are removed; only `caddy`, `db` and `redis` start, and no
+application answers until the scaffold lands. The target is one Laravel Go
+application in `backend/` that keeps the behaviour `main` has: admin
+authentication, sites and domains, host resolution, pages with mutable versions
+and explicit publishing, preview links, page templates with an explicit
+roll-out, the public renderer, and the admin panel — now as Inertia pages. The
+component library (`backend/theme/`) and the schema (`backend/db/migrations/`)
+are the source for the migration. `main` remains the working system and the
+fallback. Each container file keeps its own `Status` section up to date once
 something runs.
 
 ## Invariants
@@ -73,9 +78,10 @@ and ask.
 
 ## Containers
 
-- `backend/` — Go API, public renderer, component library, worker.
-  Rules: `backend/AGENTS.md`.
-- `frontend/` — admin panel on React/Next.js. Rules: `frontend/AGENTS.md`.
+- `backend/` — Laravel Go API, public renderer, Inertia admin panel, queue
+  worker. Rules: `backend/AGENTS.md`.
+- `frontend/` — removed on this branch: the admin panel moves into `backend/`.
+  The Next.js implementation stays on `main`.
 - `infrastructure/` — Caddy, Postgres, Redis, scripts.
   Rules: `infrastructure/AGENTS.md`.
 - `docs/` — documentation and ADRs. Rules: `docs/AGENTS.md`.

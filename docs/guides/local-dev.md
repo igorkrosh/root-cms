@@ -1,5 +1,10 @@
 # Local development
 
+> **Experiment branch.** The backend and the admin panel are removed, so the
+> environment starts only `caddy`, `db` and `redis` and no page answers. The
+> commands below describe the target state and work again once the Laravel Go
+> scaffold lands; `main` has the working setup.
+
 Runs the compose environment on a development machine: `caddy`, `db`, `redis`,
 the backend, the worker and the admin panel. The panel asks for a login; the first admin
 comes from `.env`. Sites are created at `/sites`, pages at `/sites/<id>/pages`;
@@ -223,7 +228,6 @@ must stay 80 and 443, otherwise ACME cannot validate the domain.
 | `BIND_IP` | `0.0.0.0` | Interface Caddy ports are published on |
 | `HTTP_PORT` / `HTTPS_PORT` | `80` / `443` | Caddy external ports |
 | `API_PORT` | `8080` | Backend upstream port |
-| `FRONTEND_PORT` | `3000` | Admin frontend upstream port |
 | `INTERNAL_API_SECRET` | — | Required; shared secret for `/api/internal/tls/allow` |
 | `PREVIEW_SECRET` | — | Required; signs short-lived version preview links (32+ chars) |
 | `PREVIEW_TTL` | `15m` | Lifetime of a preview link, as a Go duration |
