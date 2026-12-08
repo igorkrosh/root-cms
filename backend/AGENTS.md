@@ -41,6 +41,11 @@ renders the sign-in page, `/` is the dashboard behind `admin:access`, and a
 guest is redirected to the login page. The site list, pages and templates are
 next.
 
+The auth tables are a new baseline for this Go application, not an in-place
+upgrade of the SQL schema in `db/migrations`: a volume that already ran `main`
+has `users.password_hash` and the old `sessions`, so recreate the volume (or
+write a bridge migration) before running this branch against it.
+
 Kept from `main`, not compiled:
 
 - `theme/` — the `templ` component library; ported with the renderer.
@@ -82,6 +87,7 @@ Run from `backend/`:
 Migrations and the bootstrap run as the owner from the repository root:
 
 ```bash
+set -a; . ./.env; set +a
 docker compose run --rm -e DATABASE_URL="postgres://$DATABASE_USER:$DATABASE_PASSWORD@db:5432/$DATABASE_NAME?sslmode=disable" backend ./app migrate --force
 docker compose run --rm backend ./app admin:bootstrap
 ```
@@ -100,6 +106,10 @@ docker compose run --rm backend ./app admin:bootstrap
   (400/401/403/429 shapes, `Cache-Control: no-store`), `/login` and `/logout`
   answer the panel (a redirect, or validation errors). One handler, two route
   aliases, no duplicated logic.
+- `bootstrap/errors.go` renders every `/api` error as `{code, message}` (and
+  validation `problems`), including framework errors such as
+  `auth.Authenticate`, the API 404 fallback and body parsing. Web and Inertia
+  errors keep the framework's rendering.
 - Inertia posts a JSON body with `Accept: application/json`, so `ExpectsJSON`
   alone would send the panel to the API face. The face is `jsonFace`:
   `ExpectsJSON && X-Inertia == ""` — the same header the framework checks for
@@ -108,15 +118,19 @@ docker compose run --rm backend ./app admin:bootstrap
 - A failed login through Inertia answers `422` with `errors`, which the client
   shows on the form; a plain (non-Inertia) form post gets a redirect back with
   the same errors. A successful one redirects to `/`.
-- The login limit is 20 per 15 minutes per client IP, counted before the
-  password check; an unknown email costs one dummy bcrypt comparison.
+- The login limit is 20 per 15 minutes per account, counted before the password
+  check; a successful login clears it. An unknown email costs the same bcrypt
+  comparison as a wrong password (`auth.Validate`).
 - `m.Proxies = []string{"*"}` is set because only Caddy reaches the application
   on the internal network: without it, absolute URLs are `http` and every admin
   shares Caddy's address as the rate-limit key.
 - Sessions are rows in `sessions` (framework database driver); the cookie is
-  `cms_session`, Secure, SameSite=Lax, 7 days.
+  `cms_session`, Secure, SameSite=Lax, 7 days. Signed-in panel and API responses
+  carry `Cache-Control: no-store`.
 - `ADMIN_EMAIL`/`ADMIN_PASSWORD` are read from the process environment by
-  `admin:bootstrap`; it creates an admin only while none is active.
+  `admin:bootstrap`; it creates an admin only while none is active, requires a
+  12-character password, and promotes an existing account instead of failing on
+  the unique email. Logout is idempotent, including over `/api`.
 
 The module is always named `app`; own packages import as `app/...`.
 

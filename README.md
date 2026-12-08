@@ -31,8 +31,8 @@ driven by agents as much as by people.
 - `docs/` — architecture, content model, local setup, ADRs (agent guide
   planned).
 - `api/openapi.yaml` — the REST contract.
-- `docker-compose.yml` — the environment: Caddy, Postgres, Redis. The backend
-  service returns with the scaffold.
+- `docker-compose.yml` — the environment: Caddy, Postgres, Redis and the
+  Laravel Go backend.
 
 ## Status
 

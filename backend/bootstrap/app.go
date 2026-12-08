@@ -38,6 +38,7 @@ func Options() laravel.Options {
 			m.Proxies = []string{"*"}
 
 			m.Web.Append(auth.Session[models.User]{})
+			m.Web.Append(web.MiddlewareFunc(noStoreForUsers))
 
 			// The admin session is a cookie session on /api routes too: reuse
 			// the web cookie and session stack there. CSRF stays web-only, as
@@ -51,13 +52,15 @@ func Options() laravel.Options {
 				}
 			}
 			m.API.Append(auth.Session[models.User]{})
+			m.API.Append(web.MiddlewareFunc(noStoreForUsers))
 
 			m.Web.Append(inertia.Middleware{
 				Share:     share,
 				ErrorPage: "Error",
 			})
 		},
-		Views: resources.Views,
+		Errors: web.Errors{Render: renderAPIError},
+		Views:  resources.Views,
 
 		Users: []laravel.UserProvider{laravel.Users[models.User](models.Users{})},
 
@@ -67,7 +70,6 @@ func Options() laravel.Options {
 		Seeders:    seeders.All,
 
 		Commands:  commands.All,
-		Schedule:  commands.Schedule,
 		Listeners: listeners.All,
 		Jobs:      jobs.All,
 
@@ -80,4 +82,15 @@ func share(r *web.Request) (inertia.Props, error) {
 		"name":   config.From(r).App.Name,
 		"status": r.Session().Get("status"),
 	}, nil
+}
+
+// noStoreForUsers keeps browsers and proxies from storing a page or API answer
+// that belongs to a signed-in user. Append it after auth.Session.
+func noStoreForUsers(r *web.Request, next web.Next) *web.Response {
+	res := next(r)
+	if models.CurrentUser(r) != nil {
+		res = res.WithHeader("Cache-Control", "no-store")
+	}
+
+	return res
 }

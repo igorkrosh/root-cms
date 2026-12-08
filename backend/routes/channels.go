@@ -1,14 +1,7 @@
 package routes
 
-import (
-	"go.laravel.com/routing"
-	"go.laravel.com/web"
+import "go.laravel.com/routing"
 
-	"app/models"
-)
-
-func Channels(channel *routing.Channels) {
-	channel.Private("example-channel", func(_ *web.Request, _ *models.User) (bool, error) {
-		return true, nil
-	})
-}
+// Channels registers private broadcast channels. None are used yet; add one
+// with an ownership check before broadcasting on it.
+func Channels(_ *routing.Channels) {}

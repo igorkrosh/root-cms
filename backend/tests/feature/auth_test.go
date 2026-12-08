@@ -103,7 +103,7 @@ func TestAUserWithoutTheAdminPermissionGets403AndNoSession(t *testing.T) {
 	client.GetJSON("/api/auth/me").AssertStatus(401)
 }
 
-func TestLoginIsRateLimitedPerAddress(t *testing.T) {
+func TestLoginIsRateLimitedPerAccount(t *testing.T) {
 	client := tests.New(t)
 
 	attacker := client.WithIP("203.0.113.7")
@@ -123,11 +123,60 @@ func TestLoginIsRateLimitedPerAddress(t *testing.T) {
 		t.Fatal("a 429 must carry Retry-After")
 	}
 
-	// Another address keeps its own budget.
+	// Another account from the same address keeps its own budget.
+	attacker.PostJSON("/api/auth/login", map[string]string{
+		"email":    "other@example.com",
+		"password": password,
+	}).AssertStatus(401)
+
+	// Another address does not reset the locked account.
 	client.WithIP("198.51.100.9").PostJSON("/api/auth/login", map[string]string{
 		"email":    "nobody@example.com",
 		"password": password,
+	}).AssertStatus(429)
+}
+
+func TestASuccessfulLoginClearsTheAttempts(t *testing.T) {
+	client := tests.New(t)
+	newUser(t, client, "admin@example.com", true, models.RoleAdmin)
+
+	for range 19 {
+		client.PostJSON("/api/auth/login", map[string]string{
+			"email":    "admin@example.com",
+			"password": "wrong password",
+		}).AssertStatus(401)
+	}
+
+	client.PostJSON("/api/auth/login", map[string]string{
+		"email":    "admin@example.com",
+		"password": password,
+	}).AssertOK()
+
+	// The 20th failure before the success used up the old code's budget;
+	// this request is only the first failure after the cleared count.
+	client.PostJSON("/api/auth/login", map[string]string{
+		"email":    "admin@example.com",
+		"password": "wrong password",
 	}).AssertStatus(401)
+}
+
+func TestLogoutWithoutASessionIsIdempotent(t *testing.T) {
+	client := tests.New(t)
+
+	client.PostJSON("/api/auth/logout", nil).AssertNoContent()
+}
+
+func TestTheAPIErrorContractIncludesACode(t *testing.T) {
+	client := tests.New(t)
+
+	client.GetJSON("/api/auth/me").AssertStatus(401).AssertJSON(map[string]string{
+		"code":    "unauthorized",
+		"message": "Unauthenticated.",
+	})
+	client.GetJSON("/api/v1/nope").AssertStatus(404).AssertJSON(map[string]string{
+		"code":    "not_found",
+		"message": "Not Found",
+	})
 }
 
 func TestLogoutEndsTheSession(t *testing.T) {
@@ -153,6 +202,32 @@ func TestTheBootstrapCommandCreatesTheFirstAdminOnce(t *testing.T) {
 	client.Command("admin:bootstrap").AssertSuccessful().
 		AssertOutputContains("nothing to do")
 
+	client.AssertDatabaseCount("users", 1)
+
+	client.PostJSON("/api/auth/login", map[string]string{
+		"email":    "admin@example.com",
+		"password": password,
+	}).AssertOK()
+}
+
+func TestTheBootstrapCommandRefusesAShortPassword(t *testing.T) {
+	t.Setenv("ADMIN_EMAIL", "admin@example.com")
+	t.Setenv("ADMIN_PASSWORD", "short")
+	client := tests.New(t)
+
+	client.Command("admin:bootstrap").AssertFailed().
+		AssertErrorOutputContains("at least 12 characters")
+	client.AssertDatabaseCount("users", 0)
+}
+
+func TestTheBootstrapCommandPromotesAnExistingAccount(t *testing.T) {
+	t.Setenv("ADMIN_EMAIL", "admin@example.com")
+	t.Setenv("ADMIN_PASSWORD", password)
+	client := tests.New(t)
+	newUser(t, client, "admin@example.com", false, "")
+
+	client.Command("admin:bootstrap").AssertSuccessful().
+		AssertOutputContains("Created the first admin")
 	client.AssertDatabaseCount("users", 1)
 
 	client.PostJSON("/api/auth/login", map[string]string{

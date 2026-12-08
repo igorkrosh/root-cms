@@ -1,8 +1,8 @@
 # Architecture
 
 > **Experiment branch.** `backend/` now holds a Laravel Go application that
-> replaces the Go API and the Next.js admin; the two containers are gone. The
-> scaffold serves a welcome page only — the API, the admin panel and the
+> replaces the Go API and the Next.js admin; the two containers are gone. It
+> serves the admin panel and the session API; sites, pages and the public
 > renderer return with the port. Sections below describe the target behaviour.
 
 How Root CMS is put together: one entry point, one application with one binary,
@@ -25,7 +25,7 @@ panel. The agent API and media are still planned.
 | Container | Role | Status |
 |---|---|---|
 | `caddy` | The only exposed entry point: TLS and host routing | implemented |
-| `backend` | Laravel Go: REST API, host resolution, Inertia admin panel, pages and public renderer, queue worker | scaffold (welcome page only) |
+| `backend` | Laravel Go: REST API, host resolution, Inertia admin panel, pages and public renderer, queue worker | auth and the admin panel implemented; sites, pages and the renderer are next |
 | `frontend` | Admin panel (Next.js); replaced by Inertia pages inside `backend/` | removed on this branch |
 | `db` | Postgres 18, the source of truth | implemented |
 | `redis` | Rate limits now; rendered pages and invalidation planned | implemented |
@@ -92,15 +92,18 @@ users with `admin:access` enter; a guest is redirected to `/login`.
 Inertia forms carry the `XSRF-TOKEN` cookie value in `X-XSRF-TOKEN`, and
 `ValidateCSRFToken` runs on the web stack only — the JSON API stays token-free as
 before. `m.Proxies` trusts the compose network because Caddy is the only caller:
-absolute URLs come out `https` and the client IP, not Caddy's, drives the login
-limit.
+absolute URLs come out `https` and sessions record the real client IP.
 
-Login attempts are counted in Redis: 20 per 15 minutes per client IP, counted
-before the password check, then `429` with `Retry-After`. The first admin is
-created by `./app admin:bootstrap` from `ADMIN_EMAIL`/`ADMIN_PASSWORD` while no
-active `admin:access` user exists; changing the variables later has no effect,
-and running the command twice does nothing. Migrations run as the schema owner
-(`./app migrate`); the server queries only as the application role.
+Login attempts are counted in Redis: 20 per 15 minutes per account, counted
+before the password check, then `429` with `Retry-After`; a successful login
+clears the count. Every `/api` error, including the framework's 401/404/body
+errors, is rendered as `{code, message}` (plus `problems` for validation), so
+agents can switch on the code. The first admin is created by
+`./app admin:bootstrap` from `ADMIN_EMAIL`/`ADMIN_PASSWORD` while no active
+`admin:access` user exists; it requires a 12-character password, promotes an
+existing account with that email, and running it twice does nothing. Migrations
+run as the schema owner (`./app migrate`); the server queries only as the
+application role.
 
 ## Sites and tenancy
 

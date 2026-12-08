@@ -11,16 +11,13 @@
 package auth
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	goauth "go.laravel.com/auth"
-	"go.laravel.com/hash"
 	"go.laravel.com/inertia"
 	"go.laravel.com/rate"
 	"go.laravel.com/web"
@@ -28,23 +25,9 @@ import (
 	"app/models"
 )
 
-// loginLimit is the attempt budget of one client address, as on main.
+// loginLimit is the attempt budget of one account, whatever address it comes
+// from. A successful login clears it.
 var loginLimit = rate.Per(20, 15*time.Minute)
-
-// dummyInit computes one bcrypt hash on the first login, so a missing email
-// costs the same comparison as a wrong password.
-var (
-	dummyOnce sync.Once
-	dummyHash string
-)
-
-func dummy(ctx context.Context) string {
-	dummyOnce.Do(func() {
-		dummyHash, _ = hash.Make(ctx, "dummy password for constant login timing")
-	})
-
-	return dummyHash
-}
 
 type errorBody struct {
 	Code    string `json:"code"`
@@ -100,8 +83,11 @@ func authenticate(r *web.Request) (*models.User, []string, *failure, error) {
 	}
 
 	// Count the attempt before looking at credentials, so a flood is stopped
-	// before any hashing, as on main.
-	if _, err := rate.Attempt(r, "auth:login:"+r.IP(), loginLimit); err != nil {
+	// before any hashing. The key is the account, not the address: otherwise an
+	// attacker with many addresses guesses forever. A successful login clears
+	// the count, so normal sign-ins never use up the budget.
+	key := "auth:login:" + email
+	if _, err := rate.Attempt(r, key, loginLimit); err != nil {
 		var tooMany *rate.TooManyAttemptsError
 		if errors.As(err, &tooMany) {
 			return nil, nil, &failure{
@@ -115,21 +101,13 @@ func authenticate(r *web.Request) (*models.User, []string, *failure, error) {
 		return nil, nil, nil, err
 	}
 
-	users := models.Users{}
-	user, err := users.FindForLogin(r, email)
+	// Validate checks the password, keeps unknown emails as slow as wrong
+	// passwords, and rehashes a bcrypt hash whose cost is stale.
+	user, err := goauth.Validate[models.User](r, email, password)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	if user == nil {
-		hash.Check(password, dummy(r))
-
-		return nil, nil, &failure{
-			status:  http.StatusUnauthorized,
-			code:    "invalid_credentials",
-			message: "wrong email or password",
-		}, nil
-	}
-	if !hash.Check(password, user.Password) {
 		return nil, nil, &failure{
 			status:  http.StatusUnauthorized,
 			code:    "invalid_credentials",
@@ -147,6 +125,10 @@ func authenticate(r *web.Request) (*models.User, []string, *failure, error) {
 			code:    "no_access",
 			message: "this account cannot enter the admin panel",
 		}, nil
+	}
+
+	if err := rate.Clear(r, key); err != nil {
+		return nil, nil, nil, err
 	}
 
 	return user, permissions, nil, nil

@@ -1,15 +1,15 @@
 # Local development
 
-> **Experiment branch.** `backend/` is a Laravel Go scaffold: it serves a
-> starter page and `/up`; the API, the admin panel and the renderer are ported
-> on top of it. The commands and endpoints below describe the target behaviour
-> and work again once the port lands; `main` has the working setup.
+> **Experiment branch.** `backend/` is a Laravel Go application: it serves the
+> admin panel and the session API; sites, pages and the public renderer are
+> ported on top of it. The commands and endpoints below describe the target
+> behaviour and work again once the port lands; `main` has the working setup.
 
-Runs the compose environment on a development machine: `caddy`, `db`, `redis`,
-the backend, the worker and the admin panel. The panel asks for a login; the first admin
-comes from `.env`. Sites are created at `/sites`, pages at `/sites/<id>/pages`;
-a public host renders its published pages, and a host that belongs to no site is
-`404` and gets no certificate.
+Runs the compose environment on a development machine: `caddy`, `db`, `redis`
+and the backend. The panel asks for a login; the first admin comes from `.env`
+and is created by `admin:bootstrap`. Sites are created at `/sites`, pages at
+`/sites/<id>/pages`; a public host renders its published pages, and a host that
+belongs to no site is `404` and gets no certificate.
 
 ## Prerequisites
 
@@ -29,15 +29,20 @@ cp .env.example .env
 #   DATABASE_APP_PASSWORD, ADMIN_EMAIL, ADMIN_PASSWORD
 openssl rand -hex 32
 docker compose up -d
+# Migrations run as the schema owner; the admin bootstrap runs as the app role.
+set -a; . ./.env; set +a
+docker compose run --rm \
+  -e DATABASE_URL="postgres://$DATABASE_USER:$DATABASE_PASSWORD@db:5432/$DATABASE_NAME?sslmode=disable" \
+  backend ./app migrate --force
+docker compose run --rm backend ./app admin:bootstrap
 docker compose logs -f caddy
-docker compose logs -f worker   # River jobs, including page template roll-outs
 ```
 
 These values are required by design: `docker compose config` and
-`docker compose up` fail while any of them is empty. `ADMIN_EMAIL` and
-`ADMIN_PASSWORD` (at least 12 characters) create the first admin at startup,
-only while no active user with `admin:access` exists; changing them later has no
-effect.
+`docker compose up` fail while any of them are empty. `ADMIN_EMAIL` and
+`ADMIN_PASSWORD` (at least 12 characters) create the first admin through
+`admin:bootstrap`, only while no active user with `admin:access` exists;
+changing them later has no effect.
 
 ## Trust the local CA
 
@@ -177,6 +182,11 @@ docker compose exec db sh -c \
 The init scripts run once per empty volume: extensions `pgcrypto` and `citext`,
 the app role `root_cms_app` and the grants for tables created later by
 migrations. `docker compose down -v` empties the volume, so they run again.
+
+The auth tables are a new Go baseline, not an in-place upgrade of `main`'s SQL
+schema: a volume that already ran `main` has `users.password_hash` and the old
+`sessions`, so start from an empty volume (or port the data with a bridge
+migration) before running this branch against it.
 
 Changing `DATABASE_PASSWORD` or `DATABASE_APP_PASSWORD` later does not change the
 roles: passwords are applied only when the volume is initialized. Recreate just

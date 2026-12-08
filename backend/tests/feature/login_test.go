@@ -37,6 +37,21 @@ func TestAnAdminSignsInThroughTheForm(t *testing.T) {
 		AssertProp("user.email", "admin@example.com")
 }
 
+func TestAPanelPageForASignedInUserIsNotStored(t *testing.T) {
+	client := tests.New(t)
+	newUser(t, client, "admin@example.com", true, models.RoleAdmin)
+
+	client.Post("/login", url.Values{
+		"email":    {"admin@example.com"},
+		"password": {password},
+	}).AssertRedirect("/")
+
+	res := client.Get("/").AssertOK()
+	if got := res.Header.Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("Cache-Control = %q, want no-store", got)
+	}
+}
+
 func TestABadPasswordReturnsToTheForm(t *testing.T) {
 	client := tests.New(t)
 	newUser(t, client, "admin@example.com", true, models.RoleAdmin)

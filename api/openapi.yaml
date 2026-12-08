@@ -1617,7 +1617,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "429":
-          description: Too many attempts from this address.
+          description: Too many attempts for this account.
           headers:
             Retry-After:
               description: Seconds until another attempt is allowed.
@@ -1632,13 +1632,16 @@ paths:
       operationId: logoutAdmin
       tags: [auth]
       summary: End the current session
-      description: Idempotent. Always clears the cookie.
+      description: >
+        Idempotent: a request without a session also answers `204`. The session
+        is invalidated on the server, and the response sets a fresh session
+        cookie.
       responses:
         "204":
-          description: Session ended; the cookie is cleared in `Set-Cookie`.
+          description: Session ended; any previous session is invalidated.
           headers:
             Set-Cookie:
-              description: The `cms_session` cookie with an empty value.
+              description: A fresh `cms_session` cookie for the now-empty session.
               schema:
                 type: string
   /api/auth/me:

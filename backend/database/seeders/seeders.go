@@ -1,24 +1,7 @@
 package seeders
 
-import (
-	"context"
+import laravel "go.laravel.com"
 
-	laravel "go.laravel.com"
-
-	"app/database/factories"
-	"app/models"
-)
-
-var All = []laravel.Seeder{
-	{Name: "database", Run: database},
-}
-
-func database(ctx context.Context) error {
-	// _, err := factories.User.CreateMany(ctx, 10)
-
-	_, err := factories.User.Create(ctx, func(user *models.User) {
-		user.Email = "test@example.com"
-	})
-
-	return err
-}
+// All lists the application's seeders. Keep it empty until a seeder is meant
+// for real data: a seeded account with a known password is an active login.
+var All = []laravel.Seeder{}
