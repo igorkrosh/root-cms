@@ -20,6 +20,16 @@ this file win wherever they differ. Laravel Boost and its MCP server are PHP
 only; Laravel Go has no MCP server, the bundled docs and skills are the
 replacement.
 
+## Skills
+
+The root `AGENTS.md` table maps skills to tasks; every backend task starts with
+`writing-laravel-go-apps` and `laravel-go-best-practices`, then adds the skill
+for the area: `auth-and-authorization`, `database-and-models` +
+`laravel-go-database`, `validation-and-input`, `queues-and-workflows`,
+`inertia-frontend` + `laravel-inertia-react` + `heroui-react`,
+`testing-laravel-go-apps` + `laravel-go-testing`, `upgrading-laravel-go`.
+Go code and tests also need the `golang-*` skills.
+
 ## Status
 
 The admin user domain and its pages: `users`, `roles`, `permissions`,

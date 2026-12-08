@@ -161,3 +161,6 @@ file describes the target state.
 
 - Docker/Compose: `docker-patterns`.
 - Multi-stage Dockerfiles: `multi-stage-dockerfile`.
+- Postgres (`db/`, RLS, backups, init scripts): `postgresql-table-design`,
+  `postgresql-code-review`.
+- Otherwise the table in the root `AGENTS.md` applies.

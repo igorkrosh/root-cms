@@ -131,23 +131,36 @@ files.
 
 ## Skills
 
-Before profile-specific work, load the matching skill with the `skill` tool
-instead of relying on general knowledge; skills are installed under
-`.agents/skills`. If a skill is named explicitly (`@skill-id`), loading it is
-mandatory.
+Load the matching skill with the `skill` tool before the work, not after;
+skills are installed under `.agents/skills`. If a skill is named explicitly
+(`@skill-id`), loading it is mandatory. The container `AGENTS.md` wins over the
+generic advice in a skill.
 
-- Go: `golang-code-style`, `golang-design-patterns`, `golang-error-handling`.
-- Go tests: `golang-testing`.
-- Laravel Go: `writing-laravel-go-apps` for application code; then
-  `database-and-models`, `auth-and-authorization`, `validation-and-input`,
-  `inertia-frontend`, `queues-and-workflows`, `testing-laravel-go-apps`;
-  `upgrading-laravel-go` for a framework bump. The rules in `backend/AGENTS.md`
-  win over the generic advice in these skills.
-- Postgres: `postgresql-table-design`, `postgresql-code-review`,
-  `postgresql-optimization`.
-- React/Next: `vercel-react-best-practices`; UI design: `frontend-design`.
-- HeroUI: `heroui-react`; TypeScript: `typescript-expert`.
-- Docker: `docker-patterns`, `multi-stage-dockerfile`.
+| When you... | Load |
+|---|---|
+| write or review any Go | `golang-code-style`, `golang-design-patterns`, `golang-error-handling` |
+| read Go coming from PHP/Laravel habits | `go-for-laravel-developers` |
+| write or change Go tests | `golang-testing` |
+| write backend code: handlers, routes, middleware, services | `writing-laravel-go-apps`, `laravel-go-best-practices` |
+| touch models, queries, migrations, factories | `database-and-models`, `laravel-go-database` |
+| touch login, sessions, guards, policies, permissions | `auth-and-authorization` |
+| accept or validate request input | `validation-and-input` |
+| add jobs, workflows, events, listeners, schedules | `queues-and-workflows` |
+| write or fix backend tests | `testing-laravel-go-apps`, `laravel-go-testing` |
+| bump `go.laravel.com` | `upgrading-laravel-go` |
+| build Inertia/React pages, forms, shared props | `inertia-frontend`, `laravel-inertia-react` |
+| design or reshape UI | `frontend-design`, `heroui-react` |
+| optimize React rendering | `vercel-react-best-practices` |
+| write TypeScript types | `typescript-expert` |
+| change schema, indexes, RLS or a slow query | `postgresql-table-design`, `postgresql-optimization` |
+| review Postgres code | `postgresql-code-review` |
+| design or review an endpoint or `api/openapi.yaml` | `api-design-patterns` |
+| audit the backend | `laravel-go-audit` |
+| write a Dockerfile or a compose service | `docker-patterns`, `multi-stage-dockerfile` |
+| add meta tags, sitemap or Open Graph to the public site | `seo-best-practices` |
+
+Not used in this repository: `nuxt`, `next-*`, `heroui-native`,
+`heroui-migration`, `react` (json-render) — they target other stacks.
 
 ## Workflow
 
