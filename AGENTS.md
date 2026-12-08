@@ -23,24 +23,25 @@ Monorepo: backend, admin frontend, infrastructure, documentation.
 ## Status
 
 Status: this is the Laravel Go migration branch. The previous backend and the
-admin panel are removed; only `caddy`, `db` and `redis` start, and no
-application answers until the scaffold lands. The target is one Laravel Go
-application in `backend/` that keeps the behaviour `main` has: admin
-authentication, sites and domains, host resolution, pages with mutable versions
-and explicit publishing, preview links, page templates with an explicit
-roll-out, the public renderer, and the admin panel — now as Inertia pages. The
-component library (`backend/theme/`) and the schema (`backend/db/migrations/`)
-are the source for the migration. `main` remains the working system and the
-fallback. Each container file keeps its own `Status` section up to date once
-something runs.
+admin panel are removed. `backend/` now holds a Laravel Go scaffold that serves
+a welcome page and `/up` and nothing else: the admin panel, the API and the
+renderer are ported on top of it. `caddy`, `db`, `redis` and `backend` run;
+`sessions` and `cache` sit in Redis and the queue is inline until the schema
+port moves them to Postgres. The component library (`backend/theme/`) and the
+schema (`backend/db/migrations/`) are the source for the port, and are not
+compiled yet. `main` remains the working system and the fallback. Each container
+file keeps its own `Status` section up to date once something runs.
 
 ## Invariants
 
 Rules that must never be broken silently. If a task requires breaking one, stop
 and ask.
 
-1. **API parity.** Every capability of the admin panel exists in the API. The
-   admin is a client of the API, never a second implementation.
+1. **One implementation, two faces.** Every capability of the admin panel exists
+   in the API. Since the admin panel is Inertia, one handler serves both: it
+   returns props for the browser and JSON for agents. `api/openapi.yaml` covers
+   the agent surface. A second endpoint or a second implementation of the same
+   action is a bug. See [ADR 0014](docs/adr/0014-laravel-go-backend.md).
 2. **Content is data, never code.** Nothing stored in the database is compiled
    or interpreted. Component markup and code layouts live under
    `backend/theme/` and ship through the build; a page template is data and only
@@ -65,12 +66,14 @@ and ask.
 ## Architecture
 
 - One entry point: Caddy terminates TLS and routes by host. `admin.<domain>` →
-  admin frontend; every other host → backend (public rendering and API).
-- The backend is one Go image with three commands: `cmd/api` (HTTP),
-  `cmd/worker` (background jobs, river on Postgres) and `cmd/mcp` (MCP adapter
-  over the same REST API; planned).
-- Postgres is the source of truth, including jobs. Redis holds rendered pages,
-  rate limits and cache invalidation only.
+  the admin panel; every other host → backend (public rendering and API). On
+  this branch both go to the same Laravel Go application.
+- The backend is one Laravel Go binary: HTTP, the Inertia admin panel, the
+  public renderer and the queue worker. The MCP adapter is planned and talks to
+  the same REST API.
+- Postgres is the source of truth, including jobs. Redis holds sessions, rate
+  limits, rendered pages and cache invalidation only; it is never a source of
+  truth.
 - Public pages are rendered server-side from the version a published page rolls
   out. Other versions are reachable only through signed preview links.
 - Custom domains are issued TLS certificates on demand; Caddy asks the backend

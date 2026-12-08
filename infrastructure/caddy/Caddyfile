@@ -36,9 +36,9 @@
 		respond 404
 	}
 
-	# Publicly /api/healthz, the backend serves /healthz.
+	# Publicly /api/healthz, the backend serves /up (Laravel Go's health route).
 	handle /api/healthz {
-		rewrite * /healthz
+		rewrite * /up
 		reverse_proxy backend:{$API_PORT:8080}
 	}
 
@@ -63,7 +63,8 @@ http:// {
 	redir https://{host}:{$HTTPS_PORT:443}{uri} 308
 }
 
-# Admin: /api goes to the backend, everything else to the frontend.
+# Admin: the same Laravel Go application serves the panel, the API and the
+# public renderer. /api goes to the backend, everything else to the panel.
 https://admin.{$APP_DOMAIN} {
 	log {
 		level {$CADDY_LOG_LEVEL:INFO}
@@ -73,7 +74,7 @@ https://admin.{$APP_DOMAIN} {
 	import backend_api
 
 	handle {
-		reverse_proxy frontend:{$FRONTEND_PORT:3000}
+		reverse_proxy backend:{$API_PORT:8080}
 	}
 
 	import errors

@@ -5,10 +5,10 @@
 Environment for Root CMS: Caddy, Postgres, Redis, helper scripts.
 `docker-compose.yml` lives in the repository root.
 
-Status: on this experiment branch the compose environment runs Caddy, Postgres
-and Redis only: the backend, the worker and the admin panel were removed for the
-Laravel Go migration. Their services return with the scaffold; `main` has the
-working system. The rest of this file describes the target state.
+Status: on this experiment branch the compose environment runs Caddy, Postgres,
+Redis and the Laravel Go backend scaffold; the worker and the admin panel are
+replaced by that application. `main` has the working system. The rest of this
+file describes the target state.
 
 ## Target structure
 
@@ -85,8 +85,9 @@ working system. The rest of this file describes the target state.
   `root_cms`) and `DATABASE_APP_USER/PASSWORD` (role `root_cms_app`); compose
   maps the first three to the image's required `POSTGRES_*` variables.
   `DATABASE_PORT` is for the backend only, the container has no published port.
-- Schema lives only in goose migrations under `backend/db/migrations`; here are
-  extensions (`pgcrypto`, `citext`, `db/init/001_extensions.sql`) and backups.
+- Schema lives in `backend/database/migrations`; `backend/db/migrations` keeps
+  the schema being ported from `main`. Here are extensions
+  (`pgcrypto`, `citext`, `db/init/001_extensions.sql`) and backups.
 - Tenancy: RLS is enabled by the backend's migrations on every site-scoped
   table. Two roles are required: the migration role owns the schema, the
   application role is neither owner nor `BYPASSRLS`, and the tables use
@@ -109,8 +110,8 @@ working system. The rest of this file describes the target state.
   volume (`docker volume rm <project>_db_data`, not `down -v`, which also drops
   the CA).
 - RLS has to be verified from the application role, not from the owner.
-- The backend applies the embedded goose migrations at startup over the owner
-  credentials (`DATABASE_USER`/`DATABASE_PASSWORD`) and then queries only
+- The backend's migrations run as the schema owner
+  (`DATABASE_USER`/`DATABASE_PASSWORD`) and the application queries only
   through the application role.
 
 ## Cache
@@ -132,9 +133,9 @@ working system. The rest of this file describes the target state.
 
 ## Compose
 
-- Services: `caddy`, `db`, `redis`. The Laravel Go `backend` service returns with
-  the scaffold and serves the API, the admin panel (Inertia), the public
-  renderer and the queue worker.
+- Services: `caddy`, `db`, `redis`, `backend`. The Laravel Go `backend` serves
+  the API, the admin panel (Inertia), the public renderer and the queue worker
+  from one binary; `sessions` and `cache` live in Redis until the schema port.
 - Only `caddy` publishes ports. Everything else is on `internal`.
 - Shared env: `APP_NAME`, `APP_DOMAIN`, `BUILD_ENV`, `API_PORT`, `HTTP_PORT`,
   `HTTPS_PORT`, `DATABASE_*`, `REDIS_*`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`,

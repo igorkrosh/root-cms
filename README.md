@@ -1,9 +1,11 @@
 # Root CMS
 
-> **Experiment branch.** The Go backend and the admin panel were removed to
-> migrate them to Laravel Go in `backend/`. `main` is intact; on this branch
-> nothing runs until the scaffold lands. The component library (`backend/theme/`)
-> and the migrations (`backend/db/migrations/`) are kept for the migration.
+> **Experiment branch.** `backend/` is being rewritten as a Laravel Go
+> application: the API, the Inertia admin panel and the public renderer in one
+> binary. It currently serves only the starter page and `/up`. `main` is intact
+> and is the fallback if the migration fails. The component library
+> (`backend/theme/`) and the migrations (`backend/db/migrations/`) are kept for
+> the port.
 
 Root CMS is a multi-site CMS for building and running websites — designed to be
 driven by agents as much as by people.
@@ -34,12 +36,12 @@ driven by agents as much as by people.
 
 ## Status
 
-Experiment branch: the backend and the admin panel are gone, the environment
-runs only Caddy, Postgres and Redis. `main` holds the working system described
-by the rest of this file: pages, mutable versions, explicit publishing, preview
-links, page templates with roll-out, and the admin panel. The migration to
-Laravel Go is recorded in `docs/adr/` as it lands; the design rules in the
-`AGENTS.md` files still apply except where the migration replaces them.
+Experiment branch: `backend/` is a Laravel Go scaffold that answers `/up` and
+serves a starter page; the API, the admin panel and the renderer are being
+ported onto it. `main` holds the working system described by the rest of this
+file: pages, mutable versions, explicit publishing, preview links, page
+templates with roll-out, and the Next.js admin panel. The migration is recorded
+in `docs/adr/` as it lands.
 
 ## Documentation
 
