@@ -1,131 +1,187 @@
 {
-  "version": 1,
   "skills": {
+    "api-design-patterns": {
+      "commit": "ae1c999dcd7415d03ca42e49b068c2353ff4dc57",
+      "computedHash": "f864e93acfc25c091eb77951b0346d709f5e70e1db0c402c6b36c311be68fe60",
+      "skillPath": "skills/api-design-patterns/SKILL.md",
+      "source": "AsyrafHussin/agent-skills",
+      "sourceType": "github"
+    },
     "docker-patterns": {
-      "source": "affaan-m/ecc",
-      "sourceType": "github",
+      "computedHash": "8d8d7867237ed77a610f67b9a5cd42d9f7c58025bb878ce6b15915581f99177e",
       "skillPath": "skills/docker-patterns/SKILL.md",
-      "computedHash": "af6deba271429bcb5198a7e56a4f71f948509e06037e6a3210d0ad5f516eeb29"
+      "source": "affaan-m/ecc",
+      "sourceType": "github"
     },
     "frontend-design": {
-      "source": "anthropics/skills",
-      "sourceType": "github",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
       "skillPath": "skills/frontend-design/SKILL.md",
-      "computedHash": "89496d5dd00f4810205f351759594fc2742bf8eea85a2f2b2d1de59f4bd91576"
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "go-for-laravel-developers": {
+      "commit": "ae1c999dcd7415d03ca42e49b068c2353ff4dc57",
+      "computedHash": "2e249a2f5f6506fcf59bed29c734eaa4f2c272e6f150300a1f15eae53930b9df",
+      "skillPath": "skills/go-for-laravel-developers/SKILL.md",
+      "source": "AsyrafHussin/agent-skills",
+      "sourceType": "github"
     },
     "golang-code-style": {
-      "source": "samber/cc-skills-golang",
-      "sourceType": "github",
+      "computedHash": "8013e3aeeb53e66e8dd52a1dd2d2f622ed59cde7426fad7f42c77de7fca424f8",
       "skillPath": "skills/golang-code-style/SKILL.md",
-      "computedHash": "8ce09e462ef435cedc78307c124adb0c83848366b4bc51cd0942d3c79fff1e71"
+      "source": "samber/cc-skills-golang",
+      "sourceType": "github"
     },
     "golang-design-patterns": {
-      "source": "samber/cc-skills-golang",
-      "sourceType": "github",
+      "computedHash": "d3e4f4be5506709261b6fa43eee3d52f968c37ca5d83f4408c43a1d1f9c0da86",
       "skillPath": "skills/golang-design-patterns/SKILL.md",
-      "computedHash": "796b9e2252c844fc400a0cf59937480535d11680d3178836a4c2ec14b2f4ea4c"
+      "source": "samber/cc-skills-golang",
+      "sourceType": "github"
     },
     "golang-error-handling": {
-      "source": "samber/cc-skills-golang",
-      "sourceType": "github",
+      "computedHash": "81f5c3fcd0324c4ed9b8ee50d3375b0f3074b0308ee9b5c0778d6cbf32bedf9c",
       "skillPath": "skills/golang-error-handling/SKILL.md",
-      "computedHash": "7b872085d11457427db2d5559f530d9a7c4d93e09c4709a030731868084db6d3"
+      "source": "samber/cc-skills-golang",
+      "sourceType": "github"
     },
     "golang-testing": {
-      "source": "samber/cc-skills-golang",
-      "sourceType": "github",
+      "computedHash": "adfaf95d45383e8e579de1770ea0f25d0729b3e94e0b003ea08d1646646f7247",
       "skillPath": "skills/golang-testing/SKILL.md",
-      "computedHash": "31b691f568f4c00d8d7bedc65a38d9966d9f3d353712929a1a8805eaa3f88b00"
+      "source": "samber/cc-skills-golang",
+      "sourceType": "github"
     },
     "heroui-migration": {
-      "source": "heroui-inc/heroui",
-      "sourceType": "github",
+      "computedHash": "1a55aad318178c063c663dd724842567560d9b8e6b967559968ebfe03ac98e3b",
       "skillPath": "skills/heroui-migration/SKILL.md",
-      "computedHash": "deba7e9fa2913923baea87f1fc6471d669d3b7db6de2fd1f3f4b958d6ecaf240"
+      "source": "heroui-inc/heroui",
+      "sourceType": "github"
     },
     "heroui-native": {
-      "source": "heroui-inc/heroui",
-      "sourceType": "github",
+      "computedHash": "f1769079a8b741a65bcc2a0b052e2d26c3fc5959b43df0a39cdaacffff59558d",
       "skillPath": "skills/heroui-native/SKILL.md",
-      "computedHash": "8f8fc3913fd585563795ce27a534428024f794621114f0c83039bc3c983dabdd"
+      "source": "heroui-inc/heroui",
+      "sourceType": "github"
     },
     "heroui-react": {
-      "source": "heroui-inc/heroui",
-      "sourceType": "github",
+      "computedHash": "30701672e3efefe0e1fbeaadd118010d18b697db674d87ac24103e0a470064a9",
       "skillPath": "skills/heroui-react/SKILL.md",
-      "computedHash": "c11684a8843e4c511b03a0c9c5b9cad09eb1babbf23650e1b75c45d387cadd7a"
+      "source": "heroui-inc/heroui",
+      "sourceType": "github"
+    },
+    "laravel-go-audit": {
+      "commit": "ae1c999dcd7415d03ca42e49b068c2353ff4dc57",
+      "computedHash": "167cca92b406e877ecf3781a9ff32a086c9ca3b81ad6c20108265f5a46093d94",
+      "skillPath": "skills/laravel-go-audit/SKILL.md",
+      "source": "AsyrafHussin/agent-skills",
+      "sourceType": "github"
+    },
+    "laravel-go-best-practices": {
+      "commit": "ae1c999dcd7415d03ca42e49b068c2353ff4dc57",
+      "computedHash": "238c3fd31cf7fb952f1db21fad920e4f19b87a8a81b47ea1d8ebb5193f14db5d",
+      "skillPath": "skills/laravel-go-best-practices/SKILL.md",
+      "source": "AsyrafHussin/agent-skills",
+      "sourceType": "github"
+    },
+    "laravel-go-database": {
+      "commit": "ae1c999dcd7415d03ca42e49b068c2353ff4dc57",
+      "computedHash": "f69ed7fb874132e42a991d0b6701922c22495381fcb422580551b1e32a8acca5",
+      "skillPath": "skills/laravel-go-database/SKILL.md",
+      "source": "AsyrafHussin/agent-skills",
+      "sourceType": "github"
+    },
+    "laravel-go-testing": {
+      "commit": "ae1c999dcd7415d03ca42e49b068c2353ff4dc57",
+      "computedHash": "c2ddbe19d24f3055d5f6803fd8a16888d33925461172fe5c5745c0c1e38c013d",
+      "skillPath": "skills/laravel-go-testing/SKILL.md",
+      "source": "AsyrafHussin/agent-skills",
+      "sourceType": "github"
+    },
+    "laravel-inertia-react": {
+      "commit": "ae1c999dcd7415d03ca42e49b068c2353ff4dc57",
+      "computedHash": "96516a2e26bcd1c0f706d2da87e3a7937633da1a4703f0a99ce9cf6ad23913b4",
+      "skillPath": "skills/laravel-inertia-react/SKILL.md",
+      "source": "AsyrafHussin/agent-skills",
+      "sourceType": "github"
     },
     "multi-stage-dockerfile": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
+      "computedHash": "c74ad7dbfdc563e9a95308b7ff812882fa79872a097a2950c4f8346c815bdab6",
       "skillPath": "skills/multi-stage-dockerfile/SKILL.md",
-      "computedHash": "698bf93a84dae18fd7bd0b1d35c21427307fde78fbdf4624be9726f5f98189ca"
+      "source": "github/awesome-copilot",
+      "sourceType": "github"
     },
     "next-cache-components-adoption": {
-      "source": "vercel/next.js",
-      "sourceType": "github",
+      "computedHash": "2bf109a8693bb67ba45e05a531021bda876fafe048e764ffffe1bb1c460ec286",
       "skillPath": "skills/next-cache-components-adoption/SKILL.md",
-      "computedHash": "38eb3cb9e625b46b54493459a106ac410bc0fe59b124903d55f5090c959d292f"
+      "source": "vercel/next.js",
+      "sourceType": "github"
     },
     "next-cache-components-optimizer": {
-      "source": "vercel/next.js",
-      "sourceType": "github",
+      "computedHash": "d2541d5c2cfdbd5bcffc375b47ba6021c970bd7caea3bf4ef9100d6d3cd3b169",
       "skillPath": "skills/next-cache-components-optimizer/SKILL.md",
-      "computedHash": "45a4f4ad46ce791d42f310c4734795c9ff4e26fbf27ed0285a43a903ef469000"
+      "source": "vercel/next.js",
+      "sourceType": "github"
     },
     "next-dev-loop": {
-      "source": "vercel/next.js",
-      "sourceType": "github",
+      "computedHash": "8ea92d8106d3968b7e0bf433fab5a1faf52b3011e5df8b45d05d36019c7b55ec",
       "skillPath": "skills/next-dev-loop/SKILL.md",
-      "computedHash": "c305c83b726212e0284930c65cded2c4a4ab85f9bfccfa83b62274247fe3580e"
+      "source": "vercel/next.js",
+      "sourceType": "github"
     },
     "nuxt": {
-      "source": "onmax/nuxt-skills",
-      "sourceType": "github",
+      "computedHash": "831bf87c85bc14e62a9fd1927eedeb844356d2e5a367858e93a8d040031eec66",
       "skillPath": "skills/nuxt/SKILL.md",
-      "computedHash": "fe1e046ff8a01c55d1b1ea68711cadf9161ed846ca0fb27ff883c027d8f3c180"
+      "source": "onmax/nuxt-skills",
+      "sourceType": "github"
     },
     "postgresql-code-review": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
+      "computedHash": "a847ed08b9b1f786e9e7048e93a701f0fe20a92717d96b02b21b87301c8a4edf",
       "skillPath": "skills/postgresql-code-review/SKILL.md",
-      "computedHash": "1167ec9449aa866e16bc7449e05ab4d391cdce95a0b0c5e1155b793160471eb5"
+      "source": "github/awesome-copilot",
+      "sourceType": "github"
     },
     "postgresql-optimization": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
+      "computedHash": "b28b67b9111cffa917cf4bffce56a1f37003ae08a1de79c302f297d38de2555d",
       "skillPath": "skills/postgresql-optimization/SKILL.md",
-      "computedHash": "8022448de70ba9a485e3b5bce34c5bbc644f93eb39b68431c9f7dabcf03aeb09"
+      "source": "github/awesome-copilot",
+      "sourceType": "github"
     },
     "postgresql-table-design": {
-      "source": "wshobson/agents",
-      "sourceType": "github",
+      "computedHash": "c2d9f4b5037b4320be0cc2489eeb287d3147477ae1f48b33f5f897e2c562ed06",
       "skillPath": "plugins/database-design/skills/postgresql-table-design/SKILL.md",
-      "computedHash": "c87d5cac33fbddc757fbb4b38a0098cff7dcf79201d40ddff2af76ec2724c5a1"
+      "source": "wshobson/agents",
+      "sourceType": "github"
     },
     "react": {
-      "source": "vercel-labs/json-render",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/react/SKILL.md",
-      "computedHash": "7950a6403bae48f638036768fd5d4a4643aaaa3bde04e99d4d8f2d1f485ab63d"
+      "source": "vercel-labs/json-render",
+      "sourceType": "github"
+    },
+    "seo-best-practices": {
+      "commit": "ae1c999dcd7415d03ca42e49b068c2353ff4dc57",
+      "computedHash": "768b21317286ad15840ad9ddf2e0bfc9977dcdac5476ac1954984b3dbd853f0a",
+      "skillPath": "skills/seo-best-practices/SKILL.md",
+      "source": "AsyrafHussin/agent-skills",
+      "sourceType": "github"
     },
     "typescript-expert": {
-      "source": "sickn33/agentic-awesome-skills",
-      "sourceType": "github",
+      "computedHash": "9791b27f51ac70f4a850a8b54d8b9e2dbd1478822046aefe89a878f1701b0ebd",
       "skillPath": "skills/typescript-expert/SKILL.md",
-      "computedHash": "13d996860ec89780cfc6fae411cd6526dc13d6a476ab318d73a51fea9d45667a"
+      "source": "sickn33/agentic-awesome-skills",
+      "sourceType": "github"
     },
     "vercel-react-best-practices": {
-      "source": "vercel-labs/agent-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/react-best-practices/SKILL.md",
-      "computedHash": "3219a1944e404ffc14d1d9d6aef6dd2e3855b81387ee0a044ccbfe14d34c2357"
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
     },
     "vercel-react-view-transitions": {
-      "source": "vercel-labs/agent-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/react-view-transitions/SKILL.md",
-      "computedHash": "73fddafed488c308ee0799178432801fe10aa338451948ea05f4200541053040"
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
