@@ -10,8 +10,9 @@ Postgres as the source of truth. The content model is in
 [content-model.md](content-model.md), the agent guide (`agents.md`) is planned;
 decisions and their reasoning live in [adr/](adr/).
 
-Status: Caddy, Postgres and Redis run; the Laravel Go application serves the
-starter page, `/up`, and the admin session API: login, logout and `/api/auth/me`
+Status: Caddy, Postgres and Redis run; the Laravel Go application serves `/up`
+and the admin panel: the Inertia sign-in page at `/login`, the dashboard at `/`
+behind `admin:access`, and the session API (`/api/auth/login`, `/logout`, `/me`)
 over framework sessions, bcrypt, database-driven permissions and a rate limit,
 with the first admin created by `./app admin:bootstrap`. The rest of the
 behaviour below is what `main` has and this branch is porting: sites and public
@@ -66,29 +67,38 @@ client ──► caddy :80/:443
 
 ## Admin authentication
 
-One handler serves the Inertia page for the browser and JSON for agents; only
-users with `admin:access` enter the panel. Authentication is the framework's
-`auth.Session` middleware over the `users` table; bcrypt holds the passwords.
+The panel is Inertia pages over the same handlers the API uses: one handler
+serves the browser and the agent, and the face comes from `ExpectsJSON` — `/api`
+routes and JSON clients get JSON, everything else gets Inertia. Only users with
+`admin:access` enter; a guest is redirected to `/login`.
 
-1. `POST /api/auth/login` on `admin.<APP_DOMAIN>` is proxied to the backend. The
-   password is checked against the bcrypt hash; a user without `admin:access`
-   gets `403` and no session is created.
+1. `GET /login` renders the Inertia sign-in page and `POST /login` handles the
+   form; `POST /api/auth/login` is the same handler for agents. The password is
+   checked against the bcrypt hash; a user without `admin:access` gets `403`
+   (or the form back with the error) and no session is created.
 2. The backend sets the `cms_session` cookie (httpOnly, Secure, SameSite=Lax,
    7 days, encrypted payload) and stores the session in the `sessions` table, so
    a logout revokes it on the server.
-3. Every later `/api` request carries the cookie. The framework loads the user
-   from the session, and the handler reads roles and permissions from Postgres
-   on that request, so a revoked permission takes effect immediately.
-4. `GET /api/auth/me` answers the session for the panel, with the permissions as
-   the database has them.
-5. `POST /api/auth/logout` ends the session and clears the cookie. It is
-   idempotent.
+3. Every later request carries the cookie. The framework loads the user from the
+   session, and the handler reads roles and permissions from Postgres on that
+   request, so a revoked permission takes effect immediately: the dashboard
+   answers `403` through the Inertia error page.
+4. `GET /` is the dashboard behind `admin:access`; `GET /api/auth/me` answers the
+   session for agents, with the permissions as the database has them.
+5. `POST /logout` ends the session and sends the browser to `/login`; the API
+   face answers `204`. Both are idempotent.
 
-Login attempts are counted in Redis: 20 per 15 minutes per client IP, then
-`429` with `Retry-After`. The first admin is created by
-`./app admin:bootstrap` from `ADMIN_EMAIL`/`ADMIN_PASSWORD` while no active
-`admin:access` user exists; changing the variables later has no effect, and
-running the command twice does nothing. Migrations run as the schema owner
+Inertia forms carry the `XSRF-TOKEN` cookie value in `X-XSRF-TOKEN`, and
+`ValidateCSRFToken` runs on the web stack only — the JSON API stays token-free as
+before. `m.Proxies` trusts the compose network because Caddy is the only caller:
+absolute URLs come out `https` and the client IP, not Caddy's, drives the login
+limit.
+
+Login attempts are counted in Redis: 20 per 15 minutes per client IP, counted
+before the password check, then `429` with `Retry-After`. The first admin is
+created by `./app admin:bootstrap` from `ADMIN_EMAIL`/`ADMIN_PASSWORD` while no
+active `admin:access` user exists; changing the variables later has no effect,
+and running the command twice does nothing. Migrations run as the schema owner
 (`./app migrate`); the server queries only as the application role.
 
 ## Sites and tenancy

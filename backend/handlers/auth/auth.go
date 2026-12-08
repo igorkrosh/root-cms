@@ -1,7 +1,13 @@
-// Package auth implements the admin session endpoints of api/openapi.yaml:
-// login, logout and the current session. The session itself, the cookie and
-// the password hashing belong to the framework's auth; this package adds the
-// admin rules (a permission gate, the error contract and the rate limit).
+// Package auth implements the admin session endpoints of api/openapi.yaml and
+// the Inertia pages that use them: login, logout, the dashboard and the
+// current session. The session, the cookie and the password hashing belong to
+// the framework's auth; this package adds the admin rules (a permission gate,
+// the error contract and the rate limit).
+//
+// One handler serves both faces, as the framework documents: /api routes and
+// clients that ask for JSON get the JSON contract, everything else gets Inertia
+// (a redirect or validation errors). The face comes from r.ExpectsJSON, so the
+// route registration stays the only difference between them.
 package auth
 
 import (
@@ -15,6 +21,7 @@ import (
 
 	goauth "go.laravel.com/auth"
 	"go.laravel.com/hash"
+	"go.laravel.com/inertia"
 	"go.laravel.com/rate"
 	"go.laravel.com/web"
 
@@ -70,17 +77,26 @@ func session(user *models.User, permissions []string) *web.Response {
 	}).WithHeader("Cache-Control", "no-store")
 }
 
-// Login verifies the credentials and starts an admin session. Only a user with
-// admin:access receives one; everyone else gets 403 and no session.
-func Login(r *web.Request) *web.Response {
-	var body loginRequest
-	if err := r.JSONInto(&body); err != nil {
-		return fail(http.StatusBadRequest, "invalid_request", "missing request body")
-	}
+// failure describes a rejected login in both faces: the status and code for
+// JSON, the message for the form.
+type failure struct {
+	status     int
+	code       string
+	message    string
+	retryAfter string
+}
 
-	email := strings.ToLower(strings.TrimSpace(body.Email))
-	if email == "" || body.Password == "" {
-		return fail(http.StatusBadRequest, "invalid_request", "email and password are required")
+// authenticate checks the credentials and the admin permission, leaving the
+// session untouched. It reports a rejection through failure and keeps storage
+// errors separate.
+func authenticate(r *web.Request) (*models.User, []string, *failure, error) {
+	email, password := credentials(r)
+	if email == "" || password == "" {
+		return nil, nil, &failure{
+			status:  http.StatusBadRequest,
+			code:    "invalid_request",
+			message: "email and password are required",
+		}, nil
 	}
 
 	// Count the attempt before looking at credentials, so a flood is stopped
@@ -88,46 +104,97 @@ func Login(r *web.Request) *web.Response {
 	if _, err := rate.Attempt(r, "auth:login:"+r.IP(), loginLimit); err != nil {
 		var tooMany *rate.TooManyAttemptsError
 		if errors.As(err, &tooMany) {
-			res := fail(http.StatusTooManyRequests, "too_many_attempts", "too many attempts, try again later")
-			for key, values := range tooMany.Header() {
-				if key == "Retry-After" {
-					res.WithHeader(key, values[0])
-				}
-			}
-
-			return res
+			return nil, nil, &failure{
+				status:     http.StatusTooManyRequests,
+				code:       "too_many_attempts",
+				message:    "too many attempts, try again later",
+				retryAfter: tooMany.Header().Get("Retry-After"),
+			}, nil
 		}
 
-		return web.Fail(err)
+		return nil, nil, nil, err
 	}
 
 	users := models.Users{}
 	user, err := users.FindForLogin(r, email)
 	if err != nil {
-		return web.Fail(err)
+		return nil, nil, nil, err
 	}
 	if user == nil {
-		hash.Check(body.Password, dummy(r))
+		hash.Check(password, dummy(r))
 
-		return fail(http.StatusUnauthorized, "invalid_credentials", "wrong email or password")
+		return nil, nil, &failure{
+			status:  http.StatusUnauthorized,
+			code:    "invalid_credentials",
+			message: "wrong email or password",
+		}, nil
 	}
-	if !hash.Check(body.Password, user.Password) {
-		return fail(http.StatusUnauthorized, "invalid_credentials", "wrong email or password")
+	if !hash.Check(password, user.Password) {
+		return nil, nil, &failure{
+			status:  http.StatusUnauthorized,
+			code:    "invalid_credentials",
+			message: "wrong email or password",
+		}, nil
 	}
 
 	permissions, err := models.Permissions(r, user.ID)
 	if err != nil {
-		return web.Fail(err)
+		return nil, nil, nil, err
 	}
 	if !slices.Contains(permissions, models.PermissionAdminAccess) {
-		return fail(http.StatusForbidden, "no_access", "this account cannot enter the admin panel")
+		return nil, nil, &failure{
+			status:  http.StatusForbidden,
+			code:    "no_access",
+			message: "this account cannot enter the admin panel",
+		}, nil
+	}
+
+	return user, permissions, nil, nil
+}
+
+// credentials reads the login form from a JSON body or a form post.
+func credentials(r *web.Request) (string, string) {
+	if r.ExpectsJSON() {
+		var body loginRequest
+		if err := r.JSONInto(&body); err != nil {
+			return "", ""
+		}
+
+		return strings.ToLower(strings.TrimSpace(body.Email)), body.Password
+	}
+
+	return strings.ToLower(strings.TrimSpace(r.PostFormValue("email"))), r.PostFormValue("password")
+}
+
+// Login verifies the credentials and starts an admin session. Only a user with
+// admin:access receives one; everyone else gets 403 and no session.
+func Login(r *web.Request) *web.Response {
+	user, permissions, rejected, err := authenticate(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if rejected != nil {
+		if r.ExpectsJSON() {
+			res := fail(rejected.status, rejected.code, rejected.message)
+			if rejected.retryAfter != "" {
+				res.WithHeader("Retry-After", rejected.retryAfter)
+			}
+
+			return res
+		}
+
+		return web.Invalid("email", rejected.message)
 	}
 
 	if err := goauth.Login(r, user, false); err != nil {
 		return web.Fail(err)
 	}
 
-	return session(user, permissions)
+	if r.ExpectsJSON() {
+		return session(user, permissions)
+	}
+
+	return goauth.RedirectIntended("/")
 }
 
 // Logout ends the session; an absent session is not an error.
@@ -136,7 +203,11 @@ func Logout(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.NoContent()
+	if r.ExpectsJSON() {
+		return web.NoContent()
+	}
+
+	return web.Redirect("/login")
 }
 
 // Me answers the current session. Permissions are read from the database on
@@ -155,6 +226,20 @@ func Me(r *web.Request) *web.Response {
 	return session(user, permissions)
 }
 
+// ShowLogin renders the sign-in page; authenticated users never reach it.
+func ShowLogin(r *web.Request) *web.Response {
+	return inertia.Render("Auth/Login", inertia.Props{})
+}
+
+// Dashboard renders the panel's landing page, the first authenticated page.
+func Dashboard(r *web.Request) *web.Response {
+	user := models.CurrentUser(r)
+
+	return inertia.Render("Dashboard", inertia.Props{
+		"user": map[string]string{"email": user.Email},
+	})
+}
+
 // RequirePermission allows the request only when the session holds the named
 // permission. It answers 401 without a session and 403 without the permission.
 func RequirePermission(name string) web.Middleware {
@@ -168,7 +253,11 @@ type requirePermission struct {
 func (m requirePermission) Handle(r *web.Request, next web.Next) *web.Response {
 	user := models.CurrentUser(r)
 	if user == nil {
-		return fail(http.StatusUnauthorized, "unauthorized", "no valid session")
+		if r.ExpectsJSON() {
+			return fail(http.StatusUnauthorized, "unauthorized", "no valid session")
+		}
+
+		return web.Fail(goauth.ErrUnauthenticated)
 	}
 
 	permissions, err := models.Permissions(r, user.ID)
@@ -176,7 +265,11 @@ func (m requirePermission) Handle(r *web.Request, next web.Next) *web.Response {
 		return web.Fail(err)
 	}
 	if !slices.Contains(permissions, m.name) {
-		return fail(http.StatusForbidden, "forbidden", "the session lacks "+m.name)
+		if r.ExpectsJSON() {
+			return fail(http.StatusForbidden, "forbidden", "the session lacks "+m.name)
+		}
+
+		return web.Fail(&web.Error{Status: http.StatusForbidden, Message: "the session lacks " + m.name})
 	}
 
 	return next(r)

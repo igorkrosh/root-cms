@@ -1,0 +1,97 @@
+package feature_test
+
+import (
+	"net/url"
+	"testing"
+
+	"go.laravel.com/db"
+
+	"app/models"
+	"app/tests"
+)
+
+func TestAGuestIsSentToTheLoginPage(t *testing.T) {
+	client := tests.New(t)
+
+	client.Get("/").AssertRedirect("/login")
+}
+
+func TestTheLoginPageRenders(t *testing.T) {
+	client := tests.New(t)
+
+	client.Get("/login").AssertOK().AssertInertia("Auth/Login")
+}
+
+func TestAnAdminSignsInThroughTheForm(t *testing.T) {
+	client := tests.New(t)
+	newUser(t, client, "admin@example.com", true, models.RoleAdmin)
+
+	client.Post("/login", url.Values{
+		"email":    {"admin@example.com"},
+		"password": {password},
+	}).AssertRedirect("/")
+
+	client.Get("/").
+		AssertOK().
+		AssertInertia("Dashboard").
+		AssertProp("user.email", "admin@example.com")
+}
+
+func TestABadPasswordReturnsToTheForm(t *testing.T) {
+	client := tests.New(t)
+	newUser(t, client, "admin@example.com", true, models.RoleAdmin)
+
+	client.From("/login").Post("/login", url.Values{
+		"email":    {"admin@example.com"},
+		"password": {"wrong password"},
+	}).AssertRedirectBackWithErrors("email")
+
+	client.Get("/login").AssertOK()
+	client.Get("/").AssertRedirect("/login")
+}
+
+func TestAUserWithoutAdminAccessCannotEnterThePanel(t *testing.T) {
+	client := tests.New(t)
+	user := newUser(t, client, "member@example.com", true, models.RoleAdmin)
+
+	client.Post("/login", url.Values{
+		"email":    {"member@example.com"},
+		"password": {password},
+	}).AssertRedirect("/")
+
+	// Losing the permission ends access on the next request, without a
+	// re-login: the gate reads the database every time.
+	if _, err := db.Exec(client.Context(), `DELETE FROM user_roles WHERE user_id = $1`, user.ID); err != nil {
+		t.Fatalf("revoking the role: %v", err)
+	}
+
+	client.Get("/").AssertStatus(403)
+}
+
+func TestSigningOutReturnsToTheLoginPage(t *testing.T) {
+	client := tests.New(t)
+	newUser(t, client, "admin@example.com", true, models.RoleAdmin)
+
+	client.Post("/login", url.Values{
+		"email":    {"admin@example.com"},
+		"password": {password},
+	}).AssertRedirect("/")
+
+	client.Post("/logout", url.Values{}).AssertRedirect("/login")
+	client.Get("/").AssertRedirect("/login")
+}
+
+func TestAWebRouteAnswersJSONToAClientThatAsksForIt(t *testing.T) {
+	client := tests.New(t)
+
+	client.WithHeader("Accept", "application/json").
+		PostJSON("/login", map[string]string{
+			"email":    "nobody@example.com",
+			"password": password,
+		}).
+		AssertStatus(401).
+		AssertJSON(map[string]string{
+			"code":    "invalid_credentials",
+			"message": "wrong email or password",
+		})
+}

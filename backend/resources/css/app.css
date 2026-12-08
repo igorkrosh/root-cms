@@ -1,5 +1,8 @@
 @import 'tailwindcss';
 
+/* HeroUI v3: must come after Tailwind. */
+@import '@heroui/styles';
+
 @source '../js';
 
 @source not '../../storage';

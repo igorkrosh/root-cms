@@ -22,12 +22,14 @@ replacement.
 
 ## Status
 
-The scaffold plus the admin user domain: `users`, `roles`, `permissions`,
-`user_roles`, `role_permissions` and `sessions` are migrated, and
-`/api/auth/login`, `/api/auth/logout` and `/api/auth/me` work over the
-framework's session middleware with database-driven permissions, a rate limit
-and the first admin created by `./app admin:bootstrap`. The starter welcome page
-is still the only page.
+The admin user domain and its pages: `users`, `roles`, `permissions`,
+`user_roles`, `role_permissions` and `sessions` are migrated; login, logout, the
+session and the dashboard work over the framework's session middleware with
+database-driven permissions, a rate limit and the first admin created by
+`./app admin:bootstrap`. The panel is Inertia + React + HeroUI v3: `/login`
+renders the sign-in page, `/` is the dashboard behind `admin:access`, and a
+guest is redirected to the login page. The site list, pages and templates are
+next.
 
 Kept from `main`, not compiled:
 
@@ -46,8 +48,9 @@ The previous implementation is on `main` and in this branch's history.
 - `handlers/`, `models/`, `jobs/`, `listeners/`, `events/`, `services/` — plain
   Go packages the framework discovers through `bootstrap`.
 - `database/` — migrations, factories, seeders, schema dumps.
-- `resources/` — `js/` (React pages), `css/`, `views/` (Go templates, embedded
-  through `resources/resources.go`).
+- `resources/` — `js/pages/` (Inertia pages: `Auth/Login`, `Dashboard`,
+  `Error`), `js/app.tsx`, `css/app.css` (Tailwind v4 + HeroUI styles),
+  `views/app.html` (root view).
 - `tests/` — `tests.New(t)` sends a request through the real routes and
   middleware.
 
@@ -59,7 +62,7 @@ Run from `backend/`:
 |---|---|
 | Build assets | `npm install && npm run build` |
 | Build the binary | `go build -o app .` |
-| Tests | `go test ./...` (needs `DATABASE_URL`; tests create `laravel_test_<n>`) |
+| Tests | `npm run build && go test ./...` (the pages need the Vite manifest; needs `DATABASE_URL`, tests create `laravel_test_<n>`) |
 | Dev server, queue, Vite | `laravel dev` |
 | Migrations | `./app migrate` (as the schema owner, outside the default container env) |
 | First admin | `./app admin:bootstrap` |
@@ -83,9 +86,17 @@ docker compose run --rm backend ./app admin:bootstrap
 - Permissions live in Postgres (`users` → `user_roles` → `role_permissions` →
   `permissions`) and are read on every request; the panel follows a revoked
   permission without a re-login.
-- `handlers/auth` owns the contract: 400/401/403/429 shapes, `Cache-Control:
-  no-store`, the 20-per-15-minute login limit per IP, and the constant-time
-  behaviour for an unknown email.
+- `handlers/auth` owns both faces: `/api/auth/*` answers the JSON contract
+  (400/401/403/429 shapes, `Cache-Control: no-store`), `/login` and `/logout`
+  answer Inertia (redirect, or `web.Invalid` back with the errors). The face
+  comes from `r.ExpectsJSON`, exactly as the framework documents for a handler
+  registered in both `routes/web.go` and `routes/api.go`; Inertia requests keep
+  an HTML `Accept`. One handler, two route aliases, no duplicated logic.
+- The login limit is 20 per 15 minutes per client IP, counted before the
+  password check; an unknown email costs one dummy bcrypt comparison.
+- `m.Proxies = []string{"*"}` is set because only Caddy reaches the application
+  on the internal network: without it, absolute URLs are `http` and every admin
+  shares Caddy's address as the rate-limit key.
 - Sessions are rows in `sessions` (framework database driver); the cookie is
   `cms_session`, Secure, SameSite=Lax, 7 days.
 - `ADMIN_EMAIL`/`ADMIN_PASSWORD` are read from the process environment by

@@ -2,10 +2,10 @@
 
 > **Experiment branch.** `backend/` is being rewritten as a Laravel Go
 > application: the API, the Inertia admin panel and the public renderer in one
-> binary. It currently serves only the starter page and `/up`. `main` is intact
-> and is the fallback if the migration fails. The component library
-> (`backend/theme/`) and the migrations (`backend/db/migrations/`) are kept for
-> the port.
+> binary. It currently serves the admin panel (login, dashboard) and the session
+> API. `main` is intact and is the fallback if the migration fails. The component
+> library (`backend/theme/`) and the migrations (`backend/db/migrations/`) are
+> kept for the port.
 
 Root CMS is a multi-site CMS for building and running websites — designed to be
 driven by agents as much as by people.
@@ -36,9 +36,9 @@ driven by agents as much as by people.
 
 ## Status
 
-Experiment branch: `backend/` is a Laravel Go scaffold that answers `/up` and
-serves a starter page; the API, the admin panel and the renderer are being
-ported onto it. `main` holds the working system described by the rest of this
+Experiment branch: `backend/` is a Laravel Go application that serves the admin
+panel (`/login`, dashboard) and the session API; sites, pages and the renderer
+are being ported onto it. `main` holds the working system described by the rest of this
 file: pages, mutable versions, explicit publishing, preview links, page
 templates with roll-out, and the Next.js admin panel. The migration is recorded
 in `docs/adr/` as it lands.

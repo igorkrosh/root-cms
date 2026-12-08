@@ -31,6 +31,12 @@ func Options() laravel.Options {
 			Health:   "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			// Only Caddy reaches the application, on the internal network, so
+			// every X-Forwarded-* header comes from it. Without this, absolute
+			// URLs are http and every request shares Caddy's address as its IP:
+			// one rate-limit bucket for all admins and a wrong IP in sessions.
+			m.Proxies = []string{"*"}
+
 			m.Web.Append(auth.Session[models.User]{})
 
 			// The admin session is a cookie session on /api routes too: reuse
