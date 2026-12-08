@@ -19,7 +19,7 @@ FROM alpine:3.22
 RUN apk add --no-cache ca-certificates tzdata
 WORKDIR /app
 COPY --from=build /app/app ./app
-COPY --from=assets /app/public/build ./public/build
+COPY --from=assets /app/public ./public
 RUN mkdir -p storage/logs storage/framework/sessions storage/framework/views storage/app/public
 ENV SERVER_HOST=0.0.0.0 \
     SERVER_PORT=8080
