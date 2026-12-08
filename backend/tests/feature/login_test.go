@@ -95,3 +95,47 @@ func TestAWebRouteAnswersJSONToAClientThatAsksForIt(t *testing.T) {
 			"message": "wrong email or password",
 		})
 }
+
+// Inertia posts a JSON body with Accept: application/json, the same as an API
+// client; only X-Inertia tells the two apart. These tests keep that difference
+// honest.
+func TestTheInertiaFormSignsIn(t *testing.T) {
+	client := tests.New(t)
+	newUser(t, client, "admin@example.com", true, models.RoleAdmin)
+
+	client.WithHeader("Accept", "application/json").
+		WithHeader("X-Inertia", "true").
+		PostJSON("/login", map[string]string{
+			"email":    "admin@example.com",
+			"password": password,
+		}).AssertRedirect("/")
+
+	client.Get("/").AssertOK().AssertInertia("Dashboard")
+}
+
+func TestTheInertiaFormReportsAFailedLogin(t *testing.T) {
+	client := tests.New(t)
+	newUser(t, client, "admin@example.com", true, models.RoleAdmin)
+
+	client.WithHeader("Accept", "application/json").
+		WithHeader("X-Inertia", "true").
+		PostJSON("/login", map[string]string{
+			"email":    "admin@example.com",
+			"password": "wrong password",
+		}).
+		AssertStatus(422).
+		AssertJSONPath("errors.email.0", "wrong email or password")
+}
+
+func TestTheInertiaFormReportsEmptyFields(t *testing.T) {
+	client := tests.New(t)
+
+	client.WithHeader("Accept", "application/json").
+		WithHeader("X-Inertia", "true").
+		PostJSON("/login", map[string]string{
+			"email":    "",
+			"password": "",
+		}).
+		AssertStatus(422).
+		AssertJSONPath("errors.email.0", "email and password are required")
+}

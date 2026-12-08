@@ -68,9 +68,10 @@ client ──► caddy :80/:443
 ## Admin authentication
 
 The panel is Inertia pages over the same handlers the API uses: one handler
-serves the browser and the agent, and the face comes from `ExpectsJSON` — `/api`
-routes and JSON clients get JSON, everything else gets Inertia. Only users with
-`admin:access` enter; a guest is redirected to `/login`.
+serves the browser and the agent. Inertia asks for JSON too, so the face is
+`ExpectsJSON` without the `X-Inertia` header — `/api` routes and JSON clients
+get the API contract, the panel gets a redirect or `422` with `errors`. Only
+users with `admin:access` enter; a guest is redirected to `/login`.
 
 1. `GET /login` renders the Inertia sign-in page and `POST /login` handles the
    form; `POST /api/auth/login` is the same handler for agents. The password is

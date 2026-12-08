@@ -88,10 +88,16 @@ docker compose run --rm backend ./app admin:bootstrap
   permission without a re-login.
 - `handlers/auth` owns both faces: `/api/auth/*` answers the JSON contract
   (400/401/403/429 shapes, `Cache-Control: no-store`), `/login` and `/logout`
-  answer Inertia (redirect, or `web.Invalid` back with the errors). The face
-  comes from `r.ExpectsJSON`, exactly as the framework documents for a handler
-  registered in both `routes/web.go` and `routes/api.go`; Inertia requests keep
-  an HTML `Accept`. One handler, two route aliases, no duplicated logic.
+  answer the panel (a redirect, or validation errors). One handler, two route
+  aliases, no duplicated logic.
+- Inertia posts a JSON body with `Accept: application/json`, so `ExpectsJSON`
+  alone would send the panel to the API face. The face is `jsonFace`:
+  `ExpectsJSON && X-Inertia == ""` — the same header the framework checks for
+  its 419 handling. The body is parsed by content type, never by face: the panel
+  posts JSON through Inertia.
+- A failed login through Inertia answers `422` with `errors`, which the client
+  shows on the form; a plain (non-Inertia) form post gets a redirect back with
+  the same errors. A successful one redirects to `/`.
 - The login limit is 20 per 15 minutes per client IP, counted before the
   password check; an unknown email costs one dummy bcrypt comparison.
 - `m.Proxies = []string{"*"}` is set because only Caddy reaches the application

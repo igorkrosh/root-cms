@@ -4,10 +4,10 @@
 // the framework's auth; this package adds the admin rules (a permission gate,
 // the error contract and the rate limit).
 //
-// One handler serves both faces, as the framework documents: /api routes and
-// clients that ask for JSON get the JSON contract, everything else gets Inertia
-// (a redirect or validation errors). The face comes from r.ExpectsJSON, so the
-// route registration stays the only difference between them.
+// One handler serves both faces: /api routes and clients that ask for JSON get
+// the JSON contract, the panel gets Inertia (a redirect or validation errors).
+// Inertia asks for JSON too, so the X-Inertia header, not the Accept header,
+// separates the panel from the agent API.
 package auth
 
 import (
@@ -152,9 +152,18 @@ func authenticate(r *web.Request) (*models.User, []string, *failure, error) {
 	return user, permissions, nil, nil
 }
 
-// credentials reads the login form from a JSON body or a form post.
+// jsonFace reports whether the request belongs to the API face. Inertia visits
+// accept application/json and would otherwise look like API clients; they carry
+// X-Inertia, which the framework itself checks for the same reason.
+func jsonFace(r *web.Request) bool {
+	return r.ExpectsJSON() && r.Header.Get("X-Inertia") == ""
+}
+
+// credentials reads the login form from a JSON body or a form post. The panel
+// posts JSON through Inertia, so the body's content type, not the face, picks
+// the parser.
 func credentials(r *web.Request) (string, string) {
-	if r.ExpectsJSON() {
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 		var body loginRequest
 		if err := r.JSONInto(&body); err != nil {
 			return "", ""
@@ -174,7 +183,7 @@ func Login(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if rejected != nil {
-		if r.ExpectsJSON() {
+		if jsonFace(r) {
 			res := fail(rejected.status, rejected.code, rejected.message)
 			if rejected.retryAfter != "" {
 				res.WithHeader("Retry-After", rejected.retryAfter)
@@ -190,7 +199,7 @@ func Login(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if r.ExpectsJSON() {
+	if jsonFace(r) {
 		return session(user, permissions)
 	}
 
@@ -203,7 +212,7 @@ func Logout(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if r.ExpectsJSON() {
+	if jsonFace(r) {
 		return web.NoContent()
 	}
 
@@ -253,7 +262,7 @@ type requirePermission struct {
 func (m requirePermission) Handle(r *web.Request, next web.Next) *web.Response {
 	user := models.CurrentUser(r)
 	if user == nil {
-		if r.ExpectsJSON() {
+		if jsonFace(r) {
 			return fail(http.StatusUnauthorized, "unauthorized", "no valid session")
 		}
 
@@ -265,7 +274,7 @@ func (m requirePermission) Handle(r *web.Request, next web.Next) *web.Response {
 		return web.Fail(err)
 	}
 	if !slices.Contains(permissions, m.name) {
-		if r.ExpectsJSON() {
+		if jsonFace(r) {
 			return fail(http.StatusForbidden, "forbidden", "the session lacks "+m.name)
 		}
 
