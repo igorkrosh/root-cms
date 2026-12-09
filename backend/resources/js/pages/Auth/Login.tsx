@@ -1,9 +1,12 @@
 import { Form } from '@inertiajs/react';
 import { Button, Card, Input, Label, TextField } from '@heroui/react';
 
+import Flash from '../../components/Flash';
+
 export default function Login() {
     return (
         <main className="flex min-h-dvh items-center justify-center bg-background p-6">
+            <Flash />
             <Card className="w-full max-w-sm gap-6 p-6">
                 <Card.Header>
                     <h1 className="text-center text-[28px] font-semibold">Root CMS</h1>

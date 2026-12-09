@@ -83,8 +83,9 @@ The previous implementation is on `main` and in this branch's history.
 - `database/` — migrations, factories, seeders, schema dumps.
 - `resources/` — `js/pages/` (Inertia pages: `Auth/Login`, `Dashboard`,
   `Sites/Index`, `Sites/Show`, `Pages/Index`, `Pages/Show`, `Error`),
-  `js/layouts/Admin.tsx`, `js/components/`, `js/app.tsx`, `css/app.css`
-  (Tailwind v4 + HeroUI styles), `views/app.html` (root view).
+  `js/layouts/Admin.tsx`, `js/components/` (`FormError`; `Flash` shows the
+  session `status` flash as a toast and mounts once per layout), `js/app.tsx`,
+  `css/app.css` (Tailwind v4 + HeroUI styles), `views/app.html` (root view).
 - `tests/` — `tests.New(t)` sends a request through the real routes and
   middleware.
 

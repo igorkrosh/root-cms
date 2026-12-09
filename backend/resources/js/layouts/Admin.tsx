@@ -3,6 +3,8 @@ import { Button } from '@heroui/react';
 import { Globe, LayoutDashboard } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import Flash from '../components/Flash';
+
 interface SharedProps {
     [key: string]: unknown;
     auth?: {
@@ -77,6 +79,8 @@ export default function Admin({ children }: { children: ReactNode }) {
             <main className="min-w-0 flex-1 p-6">
                 <div className="mx-auto w-full max-w-3xl">{children}</div>
             </main>
+
+            <Flash />
         </div>
     );
 }
