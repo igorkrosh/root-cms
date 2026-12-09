@@ -3,6 +3,18 @@
 // only the layout's name.
 package layouts
 
+import (
+	"io/fs"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"unicode"
+	"unicode/utf8"
+
+	"app/resources"
+)
+
 // Layout is one page shell a page type may name.
 type Layout struct {
 	Name  string `json:"name"`
@@ -16,14 +28,18 @@ type List struct {
 	Total int64    `json:"total"`
 }
 
-// All lists the layouts a page type may name.
-//
-// shortcut: the templ theme registry is not compiled on this branch; keep this
-// list in sync with backend/theme/layouts until the renderer ports.
+// layoutTitle reads the optional `{{/* title: … */}}` comment a layout uses to
+// name itself in the panel; without it the file name is title-cased.
+var layoutTitle = regexp.MustCompile(`\{\{/\*\s*title:\s*(.+?)\s*\*/\}\}`)
+
+var all = sync.OnceValue(func() []Layout {
+	return discover(resources.Views)
+})
+
+// All lists the layouts the code ships: every top-level layouts/*.html view
+// except the partials whose file name starts with "_".
 func All() []Layout {
-	return []Layout{
-		{Name: "base", Title: "Base", View: "layouts.base"},
-	}
+	return all()
 }
 
 // Available returns the list the panel and the API show.
@@ -49,4 +65,58 @@ func Exists(name string) bool {
 	_, ok := Lookup(name)
 
 	return ok
+}
+
+func discover(fsys fs.FS) []Layout {
+	entries, err := fs.ReadDir(fsys, "layouts")
+	if err != nil {
+		return nil
+	}
+
+	found := make([]Layout, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".html") {
+			continue
+		}
+
+		name := strings.TrimSuffix(entry.Name(), ".html")
+		if strings.HasPrefix(name, "_") {
+			continue
+		}
+
+		found = append(found, Layout{
+			Name:  name,
+			Title: readTitle(fsys, entry.Name(), name),
+			View:  "layouts." + name,
+		})
+	}
+
+	sort.Slice(found, func(i, j int) bool { return found[i].Name < found[j].Name })
+
+	return found
+}
+
+func readTitle(fsys fs.FS, fileName, name string) string {
+	data, err := fs.ReadFile(fsys, "layouts/"+fileName)
+	if err == nil {
+		if match := layoutTitle.FindSubmatch(data); match != nil {
+			return strings.TrimSpace(string(match[1]))
+		}
+	}
+
+	return titleCase(name)
+}
+
+// titleCase turns `news-article` into "News Article".
+func titleCase(name string) string {
+	words := strings.FieldsFunc(name, func(r rune) bool { return r == '-' || r == '_' })
+	for i, word := range words {
+		first, size := utf8.DecodeRuneInString(word)
+		if first == utf8.RuneError {
+			continue
+		}
+		words[i] = string(unicode.ToUpper(first)) + word[size:]
+	}
+
+	return strings.Join(words, " ")
 }

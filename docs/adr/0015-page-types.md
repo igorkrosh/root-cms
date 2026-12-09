@@ -42,10 +42,12 @@ code layout renders its pages and which text fields an editor fills.
 - **A separate permission guards the structure.** `types:manage` creates,
   edits and deletes types and is granted to the admin role; `content:write`
   chooses a type and fills its values. Members read types.
-- **The layout is a registered Laravel view.** The type's `layout` is a name
-  from `GET /api/v1/layouts`; the renderer passes the title, SEO and ordered
-  variables to that view and falls back to `base`. The view escapes every value
-  through `html/template`.
+- **The layout is a Laravel view.** The type's `layout` is a name from
+  `GET /api/v1/layouts`; the renderer passes the title, SEO and ordered
+  variables to that view and falls back to `base`. Every top-level
+  `layouts/*.html` view is offered, a `_` file name makes it a hidden partial,
+  and an optional `{{/* title: … */}}` comment names it in the panel. The view
+  escapes every value through `html/template`.
 
 ## Consequences
 

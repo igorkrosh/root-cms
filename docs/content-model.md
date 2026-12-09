@@ -115,6 +115,10 @@ which layout renders it:
   interpreted. `layout` is one of the names `GET /api/v1/layouts` returns; each
   name maps to a Laravel view under `resources/views/layouts/`, and `key` names a
   variable that view reads.
+- Every top-level `layouts/*.html` view is a layout. A file whose name starts
+  with `_` is a partial: it is not offered and cannot be assigned. The first line
+  may set the editor title with `{{/* title: Новость */}}`; without it the file
+  name is title-cased (`news-article` becomes "News Article").
 - `name` is unique within the site. `key` is unique within the type and matches
   `^[a-z][a-z0-9_]*$`; `label` is the editor-facing name.
 - Only text variables exist today; a richer field kind is a later pass.

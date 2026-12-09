@@ -58,9 +58,11 @@ faces: Inertia props for the panel and JSON for the API (`/api/v1/*`), with
 
 Page types and their text variables are implemented: a type stores a name, a
 registered layout and `{key,label}` variables, a page pins one (`pages.type_id`),
-and a version stores the values in `page_versions.variables`. A layout is a
-Laravel view under `resources/views/layouts/`, registered in `support/layouts`
-and listed by `GET /api/v1/layouts`; the public renderer renders the type's
+and a version stores the values in `page_versions.variables`. A layout is any
+top-level Laravel view under `resources/views/layouts/`; `support/layouts`
+discovers them (a `_` file name is a hidden partial, an optional
+`{{/* title: … */}}` comment localizes the panel name) and `GET
+/api/v1/layouts` lists them; the public renderer renders the type's
 layout (or `base`) with the title, SEO and variables. Only text fields exist;
 blocks, preview links and the `theme/` renderer are not ported. Tokens, Users
 and Settings are “Soon”.
