@@ -5,8 +5,10 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/view"
 
 	"app/models"
+	"app/support/layouts"
 	"app/tests"
 )
 
@@ -52,6 +54,56 @@ func TestHiddenPagesAreNotPublic(t *testing.T) {
 		AssertOK()
 
 	client.Get("https://site-a.localhost/about").AssertStatus(404)
+}
+
+func TestAPublishedPageRendersItsTypeVariables(t *testing.T) {
+	client := tests.New(t)
+	admin := newUser(t, client, "admin@example.com", true, models.RoleAdmin)
+	client = client.ActingAs(admin)
+	site := createSite(t, client, "Site A", "site-a.localhost")
+
+	created := client.PostJSON("/api/v1/sites/"+site+"/page-types", map[string]any{
+		"name": "News", "layout": "base",
+		"variables": []map[string]string{
+			{"key": "lead", "label": "Lead"},
+			{"key": "body", "label": "Body"},
+		},
+	}).AssertStatus(201).JSON[pageTypeJSON]()
+
+	page, version := createPage(t, client, site, "/news/hello", "Hello")
+	client.PatchJSON("/api/v1/sites/"+site+"/pages/"+page, map[string]any{
+		"type_id": created.ID,
+	}).AssertOK()
+	client.PutJSON("/api/v1/sites/"+site+"/pages/"+page+"/versions/"+version, map[string]any{
+		"title":    "Hello",
+		"seo":      map[string]string{},
+		"revision": 1,
+		"variables": map[string]string{
+			"lead": "First line",
+			"body": "The rest",
+		},
+	}).AssertOK()
+	client.PostJSON("/api/v1/sites/"+site+"/pages/"+page+"/publish", map[string]string{
+		"version_id": version,
+	}).AssertOK()
+
+	client.Get("https://site-a.localhost/news/hello").
+		AssertOK().
+		AssertSee("Hello").
+		AssertSee("Lead").
+		AssertSee("First line").
+		AssertSee("Body").
+		AssertSee("The rest")
+}
+
+func TestEveryRegisteredLayoutViewExists(t *testing.T) {
+	client := tests.New(t)
+
+	for _, layout := range layouts.All() {
+		if !view.Exists(client.Context(), layout.View) {
+			t.Fatalf("layout %q names the missing view %q", layout.Name, layout.View)
+		}
+	}
 }
 
 func TestAnotherHostAndPathAre404(t *testing.T) {

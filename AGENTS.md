@@ -25,13 +25,13 @@ Monorepo: backend, admin frontend, infrastructure, documentation.
 Status: this is the Laravel Go migration branch. The previous backend and the
 admin panel are removed. `backend/` now holds a Laravel Go application that
 serves the Inertia admin panel (sign-in, dashboard, sites and domains, pages and
-versions with explicit publishing) and the API under `/api/auth/*` and
-`/api/v1/*` with database-driven permissions. `caddy`, `db`, `redis` and
-`backend` run; sessions live in Postgres and the cache in Redis, while the queue
-is inline. The page template system and page content variables are the next
-step and are designed separately; a placeholder public renderer now shows a
-published page's title and SEO on site hosts, while blocks, preview links and
-media are not ported yet. `main`
+versions with explicit publishing, page types and their text variables) and the
+API under `/api/auth/*` and `/api/v1/*` with database-driven permissions.
+`caddy`, `db`, `redis` and `backend` run; sessions live in Postgres and the
+cache in Redis, while the queue is inline. A page type names a registered Laravel
+view layout and the text fields its versions fill; the public renderer renders
+that layout with the title, SEO and variables on site hosts, while blocks,
+preview links and media are not ported yet. `main`
 remains the working system and the fallback. Each container file keeps its own
 `Status` section up to date once something runs.
 
@@ -47,8 +47,8 @@ and ask.
    action is a bug. See [ADR 0014](docs/adr/0014-laravel-go-backend.md).
 2. **Content is data, never code.** Nothing stored in the database is compiled
    or interpreted. Component markup and code layouts live under
-   `backend/theme/` and ship through the build; a page template is data and only
-   names component types and a code layout.
+   `backend/theme/` and ship through the build; a page type is data and only
+   names a code layout and the keys of its text variables.
 3. **Tenant isolation.** Every content query is scoped to a site. Postgres RLS
    is enabled and fails closed when no site is set; a missing site scope is an
    incident, not a bug.

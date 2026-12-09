@@ -31,10 +31,11 @@ func (f *newVersion) Rules() validation.Rules {
 }
 
 type saveVersion struct {
-	Title    string    `json:"title"`
-	SEO      pages.SEO `json:"seo"`
-	Name     *string   `json:"name"`
-	Revision int64     `json:"revision"`
+	Title     string            `json:"title"`
+	SEO       pages.SEO         `json:"seo"`
+	Variables map[string]string `json:"variables"`
+	Name      *string           `json:"name"`
+	Revision  int64             `json:"revision"`
 }
 
 func (f *saveVersion) Rules() validation.Rules {
@@ -149,7 +150,7 @@ func Update(r *web.Request) *web.Response {
 
 	version, err := actions.SaveVersion(
 		r, actor, siteID, pageID, versionID,
-		form.Title, actions.SEO(form.SEO), form.Name, form.Revision,
+		form.Title, actions.SEO(form.SEO), form.Name, form.Variables, form.Revision,
 	)
 	if err != nil {
 		return pages.Error(r, err)
@@ -237,6 +238,7 @@ func toVersion(version actions.Version) pages.Version {
 		PageID:              version.PageID,
 		Title:               version.Title,
 		SEO:                 pages.SEO(version.SEO),
+		Variables:           version.Variables,
 		Author:              toAuthor(version.Author),
 		ActorKind:           version.ActorKind,
 		Name:                version.Name,

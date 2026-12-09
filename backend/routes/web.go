@@ -11,6 +11,7 @@ import (
 	"app/handlers/auth"
 	"app/handlers/pagepublications"
 	"app/handlers/pages"
+	"app/handlers/pagetypes"
 	"app/handlers/pageversions"
 	"app/handlers/sitedomains"
 	"app/handlers/sites"
@@ -44,6 +45,23 @@ func Web(route *routing.Router, cfg *config.Config) {
 	manage.Delete("/sites/{site}/domains/{host}", sitedomains.Destroy).
 		Name("sites.domains.destroy").
 		Where("site", routing.UUID)
+
+	panel.Get("/sites/{site}/page-types", pagetypes.Index).
+		Name("sites.page-types.index").
+		Where("site", routing.UUID)
+
+	typeManager := panel.Middleware(auth.RequirePermission(models.PermissionTypesManage))
+	typeManager.Post("/sites/{site}/page-types", pagetypes.Store).
+		Name("sites.page-types.store").
+		Where("site", routing.UUID)
+	typeManager.Put("/sites/{site}/page-types/{type}", pagetypes.Update).
+		Name("sites.page-types.update").
+		Where("site", routing.UUID).
+		Where("type", routing.UUID)
+	typeManager.Delete("/sites/{site}/page-types/{type}", pagetypes.Destroy).
+		Name("sites.page-types.destroy").
+		Where("site", routing.UUID).
+		Where("type", routing.UUID)
 
 	panel.Get("/sites/{site}/pages", pages.Index).
 		Name("sites.pages.index").

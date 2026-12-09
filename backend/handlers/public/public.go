@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/support/layouts"
 )
 
 // Dispatch runs before routing. The admin host and the API reach the panel;
@@ -69,7 +70,12 @@ func Page(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.View("public.page", page).
+	layout, ok := layouts.Lookup(page.Layout)
+	if !ok {
+		layout, _ = layouts.Lookup("base")
+	}
+
+	return web.View(layout.View, page).
 		WithHeader("Cache-Control", "public, max-age=0, must-revalidate")
 }
 

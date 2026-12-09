@@ -6,8 +6,10 @@ import (
 	"go.laravel.com/routing"
 
 	"app/handlers/auth"
+	"app/handlers/layouts"
 	"app/handlers/pagepublications"
 	"app/handlers/pages"
+	"app/handlers/pagetypes"
 	"app/handlers/pageversions"
 	"app/handlers/sitedomains"
 	"app/handlers/sites"
@@ -31,6 +33,8 @@ func API(route *routing.Router, cfg *config.Config) {
 		auth.RequirePermission(models.PermissionAdminAccess),
 	)
 
+	api.Get("/v1/layouts", layouts.Index)
+
 	api.Get("/v1/sites", sites.Index)
 	api.Get("/v1/sites/{site}", sites.Show).Where("site", routing.UUID)
 
@@ -47,6 +51,20 @@ func API(route *routing.Router, cfg *config.Config) {
 	api.Get("/v1/sites/{site}/pages/{page}", pages.Show).
 		Where("site", routing.UUID).
 		Where("page", routing.UUID)
+
+	api.Get("/v1/sites/{site}/page-types", pagetypes.Index).Where("site", routing.UUID)
+	api.Get("/v1/sites/{site}/page-types/{type}", pagetypes.Show).
+		Where("site", routing.UUID).
+		Where("type", routing.UUID)
+
+	typeManager := api.Middleware(auth.RequirePermission(models.PermissionTypesManage))
+	typeManager.Post("/v1/sites/{site}/page-types", pagetypes.Store).Where("site", routing.UUID)
+	typeManager.Put("/v1/sites/{site}/page-types/{type}", pagetypes.Update).
+		Where("site", routing.UUID).
+		Where("type", routing.UUID)
+	typeManager.Delete("/v1/sites/{site}/page-types/{type}", pagetypes.Destroy).
+		Where("site", routing.UUID).
+		Where("type", routing.UUID)
 
 	api.Get("/v1/sites/{site}/pages/{page}/versions", pageversions.Index).
 		Where("site", routing.UUID).

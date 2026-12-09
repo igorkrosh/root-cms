@@ -34,7 +34,7 @@ Go code and tests also need the `golang-*` skills.
 
 The admin panel and its content domain: `users`, `roles`, `permissions`,
 `user_roles`, `role_permissions`, `sessions`, `sites`, `site_domains`,
-`memberships`, `pages` and `page_versions` are migrated. Login, logout, the
+`memberships`, `pages`, `page_versions` and `page_types` are migrated. Login, logout, the
 session and the dashboard work over the framework's session middleware with
 database-driven permissions, a rate limit and the first admin created by
 `./app admin:bootstrap`. The panel is Inertia + React + HeroUI v3 and follows
@@ -47,19 +47,23 @@ Inertia share, so the switcher and the breadcrumbs need no request of their own.
 `/sites` lists the sites the session can access, `/sites/{site}` manages a site
 and its domains through modals, and `/sites/{site}/pages` lists the site's pages
 in a table with pagination while the page view edits a version, forks it,
-publishes, hides and deletes it. Caddy's on-demand TLS ask
+publishes, hides and deletes it. A page pins a site-scoped type at
+`/sites/{site}/page-types`; a type names a code layout and its text variables,
+and the editor renders one field per variable. Caddy's on-demand TLS ask
 (`/api/internal/tls/allow`) allows only hosts in `site_domains`; it requires the
 shared `INTERNAL_API_SECRET` and compares it in constant time. Every screen and
 action is one handler with two
 faces: Inertia props for the panel and JSON for the API (`/api/v1/*`), with
 `api/openapi.yaml` as the contract.
 
-Page content variables and the new page template system are separate passes and
-are not implemented. A version currently stores its title, SEO and name only;
-the editor's Content tab says so, and Tokens, Users and
-Settings are “Soon”. Site hosts render a placeholder for a published page with
-its title and SEO; the blocks, preview links and the `theme/` component library
-are still not compiled on this branch.
+Page types and their text variables are implemented: a type stores a name, a
+registered layout and `{key,label}` variables, a page pins one (`pages.type_id`),
+and a version stores the values in `page_versions.variables`. A layout is a
+Laravel view under `resources/views/layouts/`, registered in `support/layouts`
+and listed by `GET /api/v1/layouts`; the public renderer renders the type's
+layout (or `base`) with the title, SEO and variables. Only text fields exist;
+blocks, preview links and the `theme/` renderer are not ported. Tokens, Users
+and Settings are “Soon”.
 
 The auth and content tables are a new baseline for this Go application, not an
 in-place upgrade of the SQL schema in `db/migrations`: a volume that already ran
@@ -83,24 +87,30 @@ The previous implementation is on `main` and in this branch's history.
   services.
 - `routes/` — `web.go`, `api.go`, `channels.go`.
 - `handlers/` — one package per resource (`sites`, `sitedomains`, `pages`,
-  `pageversions`, `pagepublications`, `tlsallow`, `public`, `auth`); each action
+  `pageversions`, `pagepublications`, `pagetypes`, `tlsallow`, `public`, `auth`);
+  each action
   serves the panel and the API, except `public`, which serves site hosts.
-- `actions/` — the multi-step domain operations (`sites.go`, `pages.go`) and
-  their SQL; every site-scoped query runs inside `support/tenant`.
+- `actions/` — the multi-step domain operations (`sites.go`, `pages.go`,
+  `page_types.go`) and their SQL; every site-scoped query runs inside
+  `support/tenant`.
 - `support/` — shared plumbing: `tenant` applies the RLS scope in a
-  transaction, `api` holds the JSON error body and the Inertia/API face check.
+  transaction, `api` holds the JSON error body and the Inertia/API face check,
+  `layouts` is the registry of page layout views.
 - `models/`, `jobs/`, `listeners/`, `events/`, `services/` — plain Go packages
   the framework discovers through `bootstrap`.
 - `database/` — migrations, factories, seeders, schema dumps.
 - `resources/` — `js/pages/` (Inertia pages: `Auth/Login`, `Dashboard`,
-  `Profile`, `Sites/Index`, `Sites/Show`, `Pages/Index`, `Pages/Show`, `Error`),
+  `Profile`, `Sites/Index`, `Sites/Show`, `Pages/Index`, `Pages/Show`,
+  `PageTypes/Index`, `Error`),
   `js/layouts/Admin.tsx`, `js/shared/` (`types.ts`, `paths.ts`,
   `ui/` — the sidebar, page header, site switcher, user menu, navigation and
   theme helpers it shares with the pages), `js/components/` (`FormError`,
   `Flash` shows the session `status` flash as a toast and mounts once per
-  layout, `sites/` and `pages/` hold the modal and table pieces), `js/app.tsx`,
+  layout, `sites/`, `pages/` and `page-types/` hold the modal and table
+  pieces), `js/app.tsx`,
   `css/app.css` (Tailwind v4 + HeroUI styles), `views/app.html` (root view and
-  the pre-paint theme script).
+  the pre-paint theme script), `views/layouts/` (public page layouts — Laravel
+  views) and `views/public/not_found.html`.
 - `tests/` — `tests.New(t)` sends a request through the real routes and
   middleware.
 
@@ -139,7 +149,9 @@ docker compose run --rm backend ./app admin:bootstrap
   the fields by name, and the compiler stops a user type that lacks one.
 - Permissions live in Postgres (`users` → `user_roles` → `role_permissions` →
   `permissions`) and are read on every request; the panel follows a revoked
-  permission without a re-login.
+  permission without a re-login. `types:manage` guards page-type writes and the
+  migration grants it to the `admin` role; choosing a type and filling its
+  variables stays with `content:write`.
 - `handlers/auth` owns both faces: `/api/auth/*` answers the JSON contract
   (400/401/403/429 shapes, `Cache-Control: no-store`), `/login` and `/logout`
   answer the panel (a redirect, or validation errors). One handler, two route

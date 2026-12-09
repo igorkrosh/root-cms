@@ -19,12 +19,13 @@ type pageJSON struct {
 }
 
 type versionJSON struct {
-	ID       string `json:"id"`
-	PageID   string `json:"page_id"`
-	Title    string `json:"title"`
-	Name     string `json:"name"`
-	Revision int64  `json:"revision"`
-	SEO      struct {
+	ID        string            `json:"id"`
+	PageID    string            `json:"page_id"`
+	Title     string            `json:"title"`
+	Name      string            `json:"name"`
+	Revision  int64             `json:"revision"`
+	Variables map[string]string `json:"variables"`
+	SEO       struct {
 		Title       string `json:"title"`
 		Description string `json:"description"`
 	} `json:"seo"`

@@ -2,18 +2,20 @@
 
 How a page is stored, edited and published. The current decisions are
 [ADR 0010](adr/0010-mutable-versions-and-page-status.md) for versions and
-publishing and [ADR 0013](adr/0013-page-templates.md) for page templates;
-they supersede the personal-draft model of
-[ADR 0009](adr/0009-personal-drafts-and-versions.md) and the pattern model of
-[ADR 0012](adr/0012-pinned-pattern-versions.md).
+publishing and [ADR 0015](adr/0015-page-types.md) for page types, which
+supersedes the page-template model of
+[ADR 0013](adr/0013-page-templates.md). Together they supersede the
+personal-draft model of [ADR 0009](adr/0009-personal-drafts-and-versions.md)
+and the pattern model of [ADR 0012](adr/0012-pinned-pattern-versions.md).
 The REST contract is [`api/openapi.yaml`](../api/openapi.yaml).
 
-> **Experiment branch.** The admin panel no longer stores blocks or page
-> templates. A page version currently holds its title, SEO and name; page
-> content variables and the new template system (Laravel Go views) are designed
-> as separate passes and are not implemented. The **Blocks**, **Page templates**
-> and related sections below describe the previous model on `main`; they are kept
-> as the reference for the passes that replace them.
+> **Experiment branch.** The admin panel stores page types and their text
+> variables. Blocks, page-template versions and rich content are not
+> implemented: the public renderer renders the type's layout with the title,
+> SEO and variables. The **Blocks**, **Page templates** and related sections
+> below describe
+> the previous model on `main`; they are kept as the reference and are
+> superseded by page types.
 
 ## A page
 
@@ -31,7 +33,7 @@ versions.
   "path": "/about",
   "title": "About",
   "status": "published",
-  "template_id": "5b4c…",
+  "type_id": "5b4c…",
   "published_version_id": "cbb7167e-…",
   "author": { "id": "ed3b2ca2-…", "email": "editor@example.com" },
   "created_at": "2026-12-03T10:00:00Z",
@@ -57,10 +59,9 @@ it anew.
 
 ## Versions
 
-A version is one mutable content document: title, SEO, the ordered block list,
-a name (`name`), the layout it renders through (`layout`), the pinned template
-version (`template_version_id`, null for a free-form page), the author,
-`actor_kind`, `forked_from_version_id`, a `revision` and timestamps.
+A version is one mutable content document: title, SEO, the text variables of
+the page type (`variables`, a map keyed by variable key), a name (`name`), the
+author, `actor_kind`, `forked_from_version_id`, a `revision` and timestamps.
 
 - The title and content belong to the version; the path belongs to the page.
 - `revision` is the optimistic lock. A save sends the revision it read; a stale
@@ -91,6 +92,51 @@ admin shows a warning; fork first to prepare changes off the live site.
 
 Publishing always names the version; there is no implicit "publish the draft"
 step. Publishing an older version is the rollback path.
+
+## Page types
+
+A page type is site-scoped data: a name, a code layout name and an ordered list
+of text variables. It tells the editor which fields a page of that type fills and
+which layout renders it:
+
+```json
+{
+  "id": "5b4c…",
+  "name": "News",
+  "layout": "base",
+  "variables": [
+    { "key": "lead", "label": "Lead" },
+    { "key": "body", "label": "Body" }
+  ]
+}
+```
+
+- The type is data, not code: nothing in the database is compiled or
+  interpreted. `layout` is one of the names `GET /api/v1/layouts` returns; each
+  name maps to a Laravel view under `resources/views/layouts/`, and `key` names a
+  variable that view reads.
+- `name` is unique within the site. `key` is unique within the type and matches
+  `^[a-z][a-z0-9_]*$`; `label` is the editor-facing name.
+- Only text variables exist today; a richer field kind is a later pass.
+- A page pins one type through `pages.type_id` (null for a free-form page). The
+  type is chosen in the page editor from the site's types and can be changed;
+  switching it hides values whose keys the new type does not declare, and
+  switching back shows them again until the version is saved.
+- Variable values belong to the version, not to the type or the page. Saving a
+  version accepts only the declared keys, fills the missing ones with an empty
+  string and answers `422` for a key the type does not declare.
+- Editing a type changes the field list for every page of that type at once.
+  Removing a field leaves the stored value in the version's `variables`; it is
+  not edited or rendered, and the next save under the same type drops it.
+- A type that any page pins cannot be deleted (`409 type_in_use`).
+- Creating, editing and deleting types requires `types:manage`, which the admin
+  role holds. Choosing a type and filling its variables requires
+  `content:write`.
+
+The REST contract is in [`api/openapi.yaml`](../api/openapi.yaml). Public
+rendering through the named layout is wired: the renderer reads the type's
+layout, passes the title, SEO and the ordered variables to that view and falls
+back to `base` for a page without a type or an unknown name.
 
 ## Blocks
 
@@ -263,8 +309,9 @@ arbitrary `<script>`, raw `<head>` or template. Per-site styling
 A request is resolved in order: `Host` → site (`site_domains`), path → page with
 status `published`, blocks → components. An unknown host, an unpublished path, a
 `draft` and a `hidden` page are all `404`; versions are never reachable by path.
-The response renders through the layout pinned on the version and carries the
-canonical URL and `Cache-Control: public, max-age=0, must-revalidate`.
+The renderer uses the layout the page type names (or `base`) and renders the
+title, SEO and text variables; the response carries
+`Cache-Control: public, max-age=0, must-revalidate`.
 
 Rendered HTML is not cached yet. When caching lands, the key must include the
 published version id **and its `revision`**, because a version is mutable;
@@ -274,10 +321,10 @@ publishing and editing switch keys without a purge.
 
 Reading a page requires membership in the site. Editing and creating versions
 requires `content:write`; publishing, hiding and deleting versions require
-`content:publish`. Every query runs in a transaction scoped to the site;
-`pages`, `page_versions`, `page_templates`, `page_template_versions` and
-`page_template_rollouts` are protected by RLS that matches nothing without the
-scope.
+`content:publish`; creating, editing and deleting page types require
+`types:manage`, which the admin role holds. Every query runs in a transaction
+scoped to the site; `pages`, `page_versions` and `page_types` are protected by
+RLS that matches nothing without the scope.
 
 ## Example
 

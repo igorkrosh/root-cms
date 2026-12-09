@@ -10,5 +10,11 @@
     <p>{{.SiteName}}</p>
     <h1>{{.Title}}</h1>
     <p>{{.Path}}</p>
+    {{range .Variables}}
+    <section>
+        <h2>{{.Label}}</h2>
+        <p>{{.Value}}</p>
+    </section>
+    {{end}}
 </body>
 </html>

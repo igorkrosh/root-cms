@@ -2,8 +2,8 @@
 
 > **Experiment branch.** `backend/` now holds a Laravel Go application that
 > replaces the Go API and the Next.js admin; the two containers are gone. It
-> serves the admin panel, the API and a placeholder public renderer for
-> published pages; the theme and the new page template system are still porting.
+> serves the admin panel, the API and a public renderer that renders page types
+> through Laravel view layouts; the `templ` theme and blocks are still porting.
 > Sections below describe the target behaviour.
 
 How Root CMS is put together: one entry point, one application with one binary,
@@ -16,17 +16,17 @@ and the admin panel: the Inertia sign-in page at `/login`, the dashboard at `/`
 behind `admin:access`, sites and their domains, pages with mutable versions and
 explicit publishing, and the session and site/page APIs (`/api/auth/*`,
 `/api/v1/*`) over framework sessions, bcrypt, database-driven permissions and a
-rate limit, with the first admin created by `./app admin:bootstrap`. Page
-content variables, the new template system, preview links, theme components and
-media are not ported yet; they are designed separately. A published page on a
-site host renders a placeholder with its title and SEO.
+rate limit, with the first admin created by `./app admin:bootstrap`. Page types,
+their text variables and view layouts are ported; blocks, rich text, preview
+links, theme components and media are not. A published page on a site host
+renders its type's layout (or `base`) with the title, SEO and variables.
 
 ## Containers
 
 | Container | Role | Status |
 |---|---|---|
 | `caddy` | The only exposed entry point: TLS and host routing | implemented |
-| `backend` | Laravel Go: REST API, host resolution, Inertia admin panel, pages and public renderer, queue worker | auth, the panel, sites, pages and a placeholder renderer implemented; the theme and template system are next |
+| `backend` | Laravel Go: REST API, host resolution, Inertia admin panel, pages and public renderer, queue worker | auth, the panel, sites, pages, page types and a view-based renderer implemented; the `templ` theme and blocks are next |
 | `frontend` | Admin panel (Next.js); replaced by Inertia pages inside `backend/` | removed on this branch |
 | `db` | Postgres 18, the source of truth | implemented |
 | `redis` | Rate limits now; rendered pages and invalidation planned | implemented |
@@ -130,7 +130,8 @@ domain cannot become a tenant.
 - The admin panel lists sites and opens one at `/sites/<id>`, where its name,
   domains and deletion are managed; all of it requires `site:manage`. Pages hang
   off the same route at `/sites/<id>/pages`, gated by membership and
-  `content:write` / `content:publish` for the actions that need them. The panel
+  `content:write` / `content:publish` for the actions that need them; page
+  types are managed at `/sites/<id>/page-types` and require `types:manage`. The panel
   shell is shared: the Inertia share sends the session's sites with every page,
   and the sidebar switcher and breadcrumbs read them without an extra request.
 
@@ -152,20 +153,22 @@ full model is in [content-model.md](content-model.md) and
 [ADR 0010](adr/0010-mutable-versions-and-page-status.md).
 
 - The admin calls the page API: list, create, edit a selected version, fork,
-  publish, roll back, hide and manage the path. A version currently carries its
-  title, SEO and name; page content variables and the template binding arrive
-  with their own system.
+  publish, roll back, hide and manage the path or the page type. A version
+  carries its title, SEO, name and the text variables of the page type; the type
+  is a site-scoped row naming a code layout and its variable keys
+  ([ADR 0015](adr/0015-page-types.md)).
 - The `templ` component library in `backend/theme/` is kept from `main` and is
-  not compiled on this branch. The new page template system is based on Laravel
-  Go views; there is no template or script editing through the API either way.
+  not compiled on this branch. Page layouts are Laravel Go views under
+  `resources/views/layouts/`, registered in `support/layouts`; there is no
+  template or script editing through the API either way.
 - Rich text is sanitized on write and again before rendering; `templ.Raw` is used
-  only there. The theme renderer is not ported yet.
+  only in the reference theme. The `templ` renderer is not ported.
 - The public renderer reads the selected version of a `published` page only and
-  answers `404` for `draft`, `hidden` and missing paths. The placeholder shows
-  the version title and the SEO title and description; rendering through the
-  theme and the page template system arrive with those systems.
+  answers `404` for `draft`, `hidden` and missing paths. It renders the layout
+  the page type names (or `base`) with the version title, SEO and the type's
+  text variables.
 - Site hosts answer from the public renderer; only the `APP_URL` host reaches
-  the panel. The placeholder resolves `Host` → site → published page on every
+  the panel. The renderer resolves `Host` → site → published page on every
   request.
 - Version preview uses a short-lived HMAC link (`/_preview/<token>`) on the site
   host. The renderer verifies the site, page and version, and responds with

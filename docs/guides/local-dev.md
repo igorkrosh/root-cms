@@ -1,8 +1,9 @@
 # Local development
 
 > **Experiment branch.** `backend/` is a Laravel Go application: it serves the
-> admin panel and the session API; sites, pages and a placeholder public renderer
-> are ported on top of it. The commands and endpoints below describe the target
+> admin panel and the session API; sites, pages, page types and a view-based
+> public renderer are ported on top of it. The commands and endpoints below
+> describe the target
 > behaviour and work again once the rest of the port lands; `main` has the
 > working setup.
 
@@ -145,7 +146,7 @@ curl -b /tmp/cms.txt -H 'Content-Type: application/json' -d '{"version_id":"'$VE
 # curl -b /tmp/cms.txt -X DELETE https://admin.root-cms.localhost/api/v1/sites/$SITE_ID
 curl -I http://site-a.localhost                        # 308 to https://site-a.localhost/...
 curl -o /dev/null -w '%{http_code}\n' https://admin.root-cms.localhost/api/internal/tls/allow  # 404
-curl https://site-a.localhost/about                     # the published page placeholder
+curl https://site-a.localhost/about                     # the published page with its type's fields
 curl -o /dev/null -w '%{http_code}\n' https://site-a.localhost/missing  # 404
 curl -o /dev/null -w '%{http_code}\n' https://site-a.localhost/assets/theme.css  # 404 until the theme lands
 curl https://site-a.localhost/api/v1/nope              # 404 {"code":"not_found",...}
@@ -155,7 +156,7 @@ docker compose exec db pg_isready -U root_cms -d root_cms
 
 The public page proves the whole chain: DNS → Caddy → on-demand certificate
 (asked from the backend) → host routing → Postgres → the published version's
-title and SEO. The certificate is issued by the internal CA, so a browser needs
+title, SEO and variables. The certificate is issued by the internal CA, so a browser needs
 the CA trusted.
 
 `admin.<APP_DOMAIN>` answers `/healthz` from Caddy itself; its `/` is the admin

@@ -14,6 +14,7 @@ const (
 	PermissionSiteManage     = "site:manage"
 	PermissionContentWrite   = "content:write"
 	PermissionContentPublish = "content:publish"
+	PermissionTypesManage    = "types:manage"
 )
 
 // RoleAdmin is the role that holds every admin permission.

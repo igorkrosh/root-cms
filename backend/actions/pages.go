@@ -40,7 +40,28 @@ var (
 	ErrVersionConflict = errors.New("page version revision conflict")
 	// ErrVersionInUse refuses to delete the version the page publishes.
 	ErrVersionInUse = errors.New("the version is selected by the page")
+	// ErrNothingToUpdate rejects a page update with no fields.
+	ErrNothingToUpdate = errors.New("nothing to update")
 )
+
+// maxVariableLength caps one text variable value.
+const maxVariableLength = 10000
+
+// VariableError names a version variable the page type rejects.
+type VariableError struct {
+	Key    string
+	Reason string
+}
+
+func (e *VariableError) Error() string {
+	return "invalid page variable " + e.Key + ": " + e.Reason
+}
+
+// TypeChange sets or clears the type of a page. Set false keeps it.
+type TypeChange struct {
+	Set bool
+	ID  *uuid.UUID
+}
 
 // SEO is the search metadata of a version.
 type SEO struct {
@@ -63,6 +84,7 @@ type Page struct {
 	Path               string
 	Title              string
 	Status             string
+	TypeID             *uuid.UUID
 	Author             *Author
 	PublishedVersionID *uuid.UUID
 	CreatedAt          time.Time
@@ -76,6 +98,7 @@ type Version struct {
 	PageID              uuid.UUID
 	Title               string
 	SEO                 SEO
+	Variables           map[string]string
 	Author              *Author
 	ActorKind           string
 	Name                string
@@ -113,7 +136,7 @@ func ListPages(ctx context.Context, viewer Viewer, siteID uuid.UUID, limit, offs
 		}
 
 		rows, err := db.Select[pageRow](ctx, `
-			SELECT p.id, p.site_id, p.path, p.status,
+			SELECT p.id, p.site_id, p.path, p.status, p.type_id,
 			       p.published_version_id, p.created_at, p.updated_at,
 			       COALESCE(
 			           (SELECT v.title FROM page_versions v WHERE v.id = p.published_version_id),
@@ -221,11 +244,25 @@ func CreatePage(ctx context.Context, actor Actor, siteID uuid.UUID, path, title 
 	return detail, created, nil
 }
 
-// UpdatePath changes the public URL of a page.
-func UpdatePath(ctx context.Context, actor Actor, siteID, pageID uuid.UUID, path string) (Page, error) {
-	path, err := NormalizePath(path)
-	if err != nil {
-		return Page{}, err
+// UpdatePage changes the path and/or the type of a page. A nil path keeps the
+// path; a TypeChange with Set false keeps the type.
+func UpdatePage(
+	ctx context.Context,
+	actor Actor,
+	siteID, pageID uuid.UUID,
+	path *string,
+	typeChange TypeChange,
+) (Page, error) {
+	if path == nil && !typeChange.Set {
+		return Page{}, ErrNothingToUpdate
+	}
+
+	if path != nil {
+		normalized, err := NormalizePath(*path)
+		if err != nil {
+			return Page{}, err
+		}
+		path = &normalized
 	}
 
 	return tenant.Value(ctx, pageScope(actor.Viewer(), siteID), func(ctx context.Context) (Page, error) {
@@ -233,9 +270,38 @@ func UpdatePath(ctx context.Context, actor Actor, siteID, pageID uuid.UUID, path
 			return Page{}, err
 		}
 
+		if typeChange.Set && typeChange.ID != nil {
+			var found uuid.UUID
+			err := db.SelectOneInto(ctx, &found,
+				`SELECT id FROM page_types WHERE id = ? AND site_id = ?`,
+				*typeChange.ID, siteID)
+			if db.IsNotFound(err) {
+				return Page{}, ErrPageTypeNotFound
+			}
+			if err != nil {
+				return Page{}, err
+			}
+		}
+
+		sets := []string{"updated_at = now()"}
+		args := make([]any, 0, 4)
+		if path != nil {
+			sets = append(sets, "path = ?")
+			args = append(args, *path)
+		}
+		if typeChange.Set {
+			sets = append(sets, "type_id = ?")
+			var typeID any
+			if typeChange.ID != nil {
+				typeID = *typeChange.ID
+			}
+			args = append(args, typeID)
+		}
+		args = append(args, pageID, siteID)
+
 		result, err := db.Exec(ctx, `
-			UPDATE pages SET path = ?, updated_at = now()
-			WHERE id = ? AND site_id = ?`, path, pageID, siteID)
+			UPDATE pages SET `+strings.Join(sets, ", ")+`
+			WHERE id = ? AND site_id = ?`, args...)
 		if err != nil {
 			if db.IsUniqueViolation(err) {
 				return Page{}, ErrPathTaken
@@ -297,7 +363,7 @@ func ListVersions(ctx context.Context, viewer Viewer, siteID, pageID uuid.UUID, 
 		}
 
 		rows, err := db.Select[versionRow](ctx, `
-			SELECT v.id, v.site_id, v.page_id, v.title, v.seo, v.actor_kind,
+			SELECT v.id, v.site_id, v.page_id, v.title, v.seo, v.variables, v.actor_kind,
 			       v.name, v.forked_from_version_id, v.revision,
 			       v.created_at, v.updated_at,
 			       u.id AS author_id, u.email AS author_email
@@ -374,6 +440,7 @@ func CreateVersion(
 			return err
 		}
 
+		variables := map[string]string{}
 		if fromVersionID != nil {
 			source, err := getVersion(ctx, siteID, pageID, *fromVersionID)
 			if err != nil {
@@ -381,6 +448,7 @@ func CreateVersion(
 			}
 
 			title, seo = source.Title, source.SEO
+			variables = source.Variables
 			if name == "" {
 				name = "Fork of " + source.Name
 				if source.Name == "" {
@@ -391,9 +459,9 @@ func CreateVersion(
 
 		_, err := db.Exec(ctx, `
 			INSERT INTO page_versions
-			    (id, site_id, page_id, title, seo, author_id, actor_kind, name, forked_from_version_id)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			versionID, siteID, pageID, title, db.NewJSON(normalizeSEO(seo)),
+			    (id, site_id, page_id, title, seo, variables, author_id, actor_kind, name, forked_from_version_id)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			versionID, siteID, pageID, title, db.NewJSON(normalizeSEO(seo)), db.NewJSON(variables),
 			actor.UserID, actor.Kind, name, fromVersionID)
 
 		return err
@@ -413,6 +481,7 @@ func SaveVersion(
 	title string,
 	seo SEO,
 	name *string,
+	variables map[string]string,
 	expectedRevision int64,
 ) (Version, error) {
 	title, err := normalizeTitle(title)
@@ -441,11 +510,19 @@ func SaveVersion(
 			}
 		}
 
+		nextVariables := current.Variables
+		if variables != nil {
+			nextVariables, err = cleanVariables(ctx, siteID, pageID, variables)
+			if err != nil {
+				return err
+			}
+		}
+
 		result, err := db.Exec(ctx, `
 			UPDATE page_versions
-			SET title = ?, seo = ?, name = ?, revision = revision + 1, updated_at = now()
+			SET title = ?, seo = ?, variables = ?, name = ?, revision = revision + 1, updated_at = now()
 			WHERE id = ? AND page_id = ? AND site_id = ? AND revision = ?`,
-			title, db.NewJSON(normalizeSEO(seo)), label,
+			title, db.NewJSON(normalizeSEO(seo)), db.NewJSON(nextVariables), label,
 			versionID, pageID, siteID, expectedRevision)
 		if err != nil {
 			return err
@@ -645,6 +722,7 @@ type pageRow struct {
 	SiteID             uuid.UUID
 	Path               string
 	Status             string
+	TypeID             *uuid.UUID
 	Title              string
 	PublishedVersionID *uuid.UUID
 	CreatedAt          time.Time
@@ -659,6 +737,7 @@ type versionRow struct {
 	PageID              uuid.UUID
 	Title               string
 	SEO                 db.JSON[SEO]
+	Variables           db.JSON[map[string]string]
 	ActorKind           string
 	Name                string
 	ForkedFromVersionID *uuid.UUID
@@ -674,6 +753,10 @@ type pageList struct {
 	Total int64
 }
 
+type pageTypeVariablesRow struct {
+	Variables db.JSON[[]PageTypeVariable]
+}
+
 type versionList struct {
 	Items []Version
 	Total int64
@@ -686,6 +769,7 @@ func pageFromRow(row pageRow) Page {
 		Path:               row.Path,
 		Title:              row.Title,
 		Status:             row.Status,
+		TypeID:             row.TypeID,
 		Author:             authorFromRow(row.AuthorID, row.AuthorEmail),
 		PublishedVersionID: row.PublishedVersionID,
 		CreatedAt:          row.CreatedAt,
@@ -694,12 +778,18 @@ func pageFromRow(row pageRow) Page {
 }
 
 func versionFromRow(row versionRow) Version {
+	variables := row.Variables.V
+	if variables == nil {
+		variables = map[string]string{}
+	}
+
 	return Version{
 		ID:                  row.ID,
 		SiteID:              row.SiteID,
 		PageID:              row.PageID,
 		Title:               row.Title,
 		SEO:                 row.SEO.V,
+		Variables:           variables,
 		Author:              authorFromRow(row.AuthorID, row.AuthorEmail),
 		ActorKind:           row.ActorKind,
 		Name:                row.Name,
@@ -720,7 +810,7 @@ func authorFromRow(id *uuid.UUID, email *string) *Author {
 
 func getPage(ctx context.Context, siteID, pageID uuid.UUID) (PageDetail, error) {
 	row, err := db.SelectOne[pageRow](ctx, `
-		SELECT p.id, p.site_id, p.path, p.status,
+		SELECT p.id, p.site_id, p.path, p.status, p.type_id,
 		       p.published_version_id, p.created_at, p.updated_at,
 		       COALESCE(
 		           (SELECT v.title FROM page_versions v WHERE v.id = p.published_version_id),
@@ -755,7 +845,7 @@ func getPage(ctx context.Context, siteID, pageID uuid.UUID) (PageDetail, error) 
 
 func getVersion(ctx context.Context, siteID, pageID, versionID uuid.UUID) (Version, error) {
 	row, err := db.SelectOne[versionRow](ctx, `
-		SELECT v.id, v.site_id, v.page_id, v.title, v.seo, v.actor_kind,
+		SELECT v.id, v.site_id, v.page_id, v.title, v.seo, v.variables, v.actor_kind,
 		       v.name, v.forked_from_version_id, v.revision,
 		       v.created_at, v.updated_at,
 		       u.id AS author_id, u.email AS author_email
@@ -771,6 +861,48 @@ func getVersion(ctx context.Context, siteID, pageID, versionID uuid.UUID) (Versi
 	}
 
 	return versionFromRow(row), nil
+}
+
+// cleanVariables keeps only the keys the page type declares, fills the missing
+// ones with an empty value and rejects unknown keys and oversized values. A
+// page without a type accepts no variables.
+func cleanVariables(ctx context.Context, siteID, pageID uuid.UUID, values map[string]string) (map[string]string, error) {
+	var declared []PageTypeVariable
+	row, err := db.SelectOne[pageTypeVariablesRow](ctx, `
+		SELECT t.variables
+		FROM pages p
+		JOIN page_types t ON t.id = p.type_id
+		WHERE p.id = ? AND p.site_id = ?`, pageID, siteID)
+	if db.IsNotFound(err) {
+		declared = nil
+	} else if err != nil {
+		return nil, err
+	} else {
+		declared = row.Variables.V
+	}
+
+	allowed := make(map[string]struct{}, len(declared))
+	for _, variable := range declared {
+		allowed[variable.Key] = struct{}{}
+	}
+
+	clean := make(map[string]string, len(declared))
+	for key, value := range values {
+		if _, ok := allowed[key]; !ok {
+			return nil, &VariableError{Key: key, Reason: "The page type does not declare this variable."}
+		}
+		if utf8.RuneCountInString(value) > maxVariableLength {
+			return nil, &VariableError{Key: key, Reason: "The value is too long."}
+		}
+		clean[key] = value
+	}
+	for _, variable := range declared {
+		if _, ok := clean[variable.Key]; !ok {
+			clean[variable.Key] = ""
+		}
+	}
+
+	return clean, nil
 }
 
 func requirePage(ctx context.Context, siteID, pageID uuid.UUID) error {

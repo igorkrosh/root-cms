@@ -17,8 +17,37 @@ tags:
     description: >
       Pages, their mutable versions and explicit publishing. A page's public
       output is defined by the version it rolls out.
+  - name: page-types
+    description: >
+      Site-scoped page types: the code layout and the text variables a page
+      renders through.
+  - name: layouts
+    description: >
+      The page layouts the code ships. A page type names one; a layout is a
+      Laravel view, never data from the database.
 
 paths:
+  /api/v1/layouts:
+    get:
+      operationId: listLayouts
+      tags: [layouts]
+      summary: Layouts the code ships
+      description: >
+        Requires `admin:access`. The list is compiled into the application; a
+        page type names one of these layouts.
+      responses:
+        "200":
+          description: The available layouts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LayoutList"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/v1/sites:
     get:
       operationId: listSites
@@ -507,8 +536,10 @@ paths:
     patch:
       operationId: updatePage
       tags: [pages]
-      summary: Change the path of a page
-      description: Requires `content:write`.
+      summary: Change the path or the type of a page
+      description: >
+        Requires `content:write`. Send `path`, `type_id` or both; a missing
+        field keeps its value and a null `type_id` clears the type.
       requestBody:
         required: true
         content:
@@ -523,7 +554,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Page"
         "400":
-          description: Missing or malformed path.
+          description: Missing or malformed path or type.
           content:
             application/json:
               schema:
@@ -922,6 +953,219 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/page-types:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listPageTypes
+      tags: [page-types]
+      summary: Page types of a site
+      description: Requires membership in the site. Types are listed by name.
+      responses:
+        "200":
+          description: The types of the site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageTypeList"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or the session is not a member of it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: createPageType
+      tags: [page-types]
+      summary: Create a page type
+      description: >
+        Requires `types:manage`. The name is unique within the site and the
+        layout names a code layout.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePageTypeRequest"
+      responses:
+        "201":
+          description: The created type.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageType"
+        "400":
+          description: Missing or malformed name or layout.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `types:manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or the session is not a member of it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: A type with this name already exists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Invalid input; see `problems`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/page-types/{typeID}:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: typeID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getPageType
+      tags: [page-types]
+      summary: One page type
+      description: Requires membership in the site.
+      responses:
+        "200":
+          description: The type.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageType"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such type in the site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      operationId: updatePageType
+      tags: [page-types]
+      summary: Replace a page type
+      description: Requires `types:manage`. Sends the full name, layout and variables.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePageTypeRequest"
+      responses:
+        "200":
+          description: The updated type.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageType"
+        "400":
+          description: Missing or malformed name or layout.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `types:manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such type in the site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: A type with this name already exists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Invalid input; see `problems`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: deletePageType
+      tags: [page-types]
+      summary: Delete a page type
+      description: >
+        Requires `types:manage`. A type any page uses cannot be deleted.
+      responses:
+        "204":
+          description: The type is gone.
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `types:manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such type in the site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: A page uses this type.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/auth/login:
     post:
       operationId: loginAdmin
@@ -1153,6 +1397,7 @@ components:
         - path
         - title
         - status
+        - type_id
         - created_at
         - updated_at
       properties:
@@ -1174,6 +1419,13 @@ components:
             `draft` is a page that has never been published, `published` rolls
             out a version at the public path, and `hidden` keeps the published
             version but answers 404 publicly.
+        type_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: >
+            The page type; it names the layout and the text variables the
+            versions fill. Null means a free-form page.
         published_version_id:
           type: string
           format: uuid
@@ -1198,6 +1450,100 @@ components:
             $ref: "#/components/schemas/Page"
         total:
           type: integer
+    Layout:
+      type: object
+      additionalProperties: false
+      required: [name, title]
+      properties:
+        name:
+          type: string
+          description: The name a page type stores.
+        title:
+          type: string
+          description: The editor-facing title.
+    LayoutList:
+      type: object
+      additionalProperties: false
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Layout"
+        total:
+          type: integer
+    PageTypeVariable:
+      type: object
+      additionalProperties: false
+      required: [key, label]
+      properties:
+        key:
+          type: string
+          maxLength: 64
+          pattern: "^[a-z][a-z0-9_]*$"
+          description: The template variable name; unique within the type.
+        label:
+          type: string
+          minLength: 1
+          maxLength: 100
+    PageType:
+      type: object
+      additionalProperties: false
+      required: [id, name, layout, variables, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Unique within the site.
+        layout:
+          type: string
+          description: >
+            One of the names from `GET /api/v1/layouts`; the code layout these
+            pages render through.
+        variables:
+          type: array
+          items:
+            $ref: "#/components/schemas/PageTypeVariable"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    PageTypeList:
+      type: object
+      additionalProperties: false
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PageType"
+        total:
+          type: integer
+    CreatePageTypeRequest:
+      type: object
+      additionalProperties: false
+      required: [name, layout]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        layout:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: >
+            One of the names from `GET /api/v1/layouts`; an unknown name is
+            rejected with 422.
+        variables:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/PageTypeVariable"
     PageVersion:
       type: object
       additionalProperties: false
@@ -1206,6 +1552,7 @@ components:
         - page_id
         - title
         - seo
+        - variables
         - actor_kind
         - name
         - revision
@@ -1222,6 +1569,13 @@ components:
           type: string
         seo:
           $ref: "#/components/schemas/PageSEO"
+        variables:
+          type: object
+          additionalProperties:
+            type: string
+          description: >
+            The text values of the page type's variables, keyed by variable
+            key. Keys the type no longer declares may remain stored.
         author:
           $ref: "#/components/schemas/User"
         actor_kind:
@@ -1284,10 +1638,16 @@ components:
     UpdatePageRequest:
       type: object
       additionalProperties: false
-      required: [path]
+      description: >
+        Send `path`, `type_id` or both. A missing field keeps its value; a null
+        `type_id` clears the type.
       properties:
         path:
           type: string
+        type_id:
+          type: string
+          format: uuid
+          nullable: true
     CreateVersionRequest:
       type: object
       additionalProperties: false
@@ -1304,6 +1664,13 @@ components:
           maxLength: 300
         seo:
           $ref: "#/components/schemas/PageSEO"
+        variables:
+          type: object
+          additionalProperties:
+            type: string
+          description: >
+            The text values of the page type's variables. Omit to keep the
+            stored values; unknown keys are rejected with 422.
         name:
           type: string
           maxLength: 500

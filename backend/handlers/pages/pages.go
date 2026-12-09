@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/handlers/pagetypes"
 	"app/models"
 	"app/support/api"
 )
@@ -38,6 +39,7 @@ type Page struct {
 	Path               string     `json:"path"`
 	Title              string     `json:"title"`
 	Status             string     `json:"status"`
+	TypeID             *uuid.UUID `json:"type_id"`
 	PublishedVersionID *uuid.UUID `json:"published_version_id"`
 	Author             *Author    `json:"author,omitempty"`
 	CreatedAt          time.Time  `json:"created_at"`
@@ -52,17 +54,18 @@ type PageList struct {
 
 // Version is the API shape of a version.
 type Version struct {
-	ID                  uuid.UUID  `json:"id"`
-	PageID              uuid.UUID  `json:"page_id"`
-	Title               string     `json:"title"`
-	SEO                 SEO        `json:"seo"`
-	Author              *Author    `json:"author,omitempty"`
-	ActorKind           string     `json:"actor_kind"`
-	Name                string     `json:"name"`
-	ForkedFromVersionID *uuid.UUID `json:"forked_from_version_id"`
-	Revision            int64      `json:"revision"`
-	CreatedAt           time.Time  `json:"created_at"`
-	UpdatedAt           time.Time  `json:"updated_at"`
+	ID                  uuid.UUID         `json:"id"`
+	PageID              uuid.UUID         `json:"page_id"`
+	Title               string            `json:"title"`
+	SEO                 SEO               `json:"seo"`
+	Variables           map[string]string `json:"variables"`
+	Author              *Author           `json:"author,omitempty"`
+	ActorKind           string            `json:"actor_kind"`
+	Name                string            `json:"name"`
+	ForkedFromVersionID *uuid.UUID        `json:"forked_from_version_id"`
+	Revision            int64             `json:"revision"`
+	CreatedAt           time.Time         `json:"created_at"`
+	UpdatedAt           time.Time         `json:"updated_at"`
 }
 
 // VersionList is a page of versions.
@@ -91,12 +94,14 @@ func (f *newPage) Rules() validation.Rules {
 }
 
 type updatePage struct {
-	Path string `json:"path"`
+	Path   validation.Sometimes[string]  `json:"path"`
+	TypeID validation.Sometimes[*string] `json:"type_id"`
 }
 
 func (f *updatePage) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Path, rule.Required),
+		rule.Field(&f.TypeID, rule.UUID),
 	)
 }
 
@@ -207,6 +212,11 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	types, err := actions.ListPageTypes(r, viewer, siteID)
+	if err != nil {
+		return Error(r, err)
+	}
+
 	head.Merge(r, head.Head{Title: detail.Page.Title})
 
 	return inertia.Render("Pages/Show", inertia.Props{
@@ -215,6 +225,7 @@ func Show(r *web.Request) *web.Response {
 		"publishedVersion": toVersionPtr(detail.PublishedVersion),
 		"versions":         VersionList{Items: toVersions(versions), Total: total},
 		"version":          toVersionPtr(selected),
+		"types":            pagetypes.PageTypeList{Items: pagetypes.ToPageTypes(types), Total: int64(len(types))},
 		"canWrite":         canWrite,
 		"canPublish":       canPublish,
 	})
@@ -249,7 +260,7 @@ func Store(r *web.Request) *web.Response {
 	return web.Redirect(pageURL(siteID, detail.Page.ID) + "?version=" + created.ID.String())
 }
 
-// Update changes the path of a page.
+// Update changes the path and/or the type of a page.
 func Update(r *web.Request) *web.Response {
 	siteID, err := siteID(r)
 	if err != nil {
@@ -270,7 +281,24 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	page, err := actions.UpdatePath(r, actor, siteID, pageID, form.Path)
+	var path *string
+	if form.Path.Present {
+		path = &form.Path.Value
+	}
+
+	change := actions.TypeChange{Set: form.TypeID.Present}
+	if form.TypeID.Present && form.TypeID.Value != nil && *form.TypeID.Value != "" {
+		parsed, parseErr := uuid.Parse(*form.TypeID.Value)
+		if parseErr != nil {
+			if api.Face(r) {
+				return api.Fail(http.StatusBadRequest, "invalid_request", "type_id is not a UUID")
+			}
+			return web.Invalid("type_id", "Choose a type from this site.")
+		}
+		change.ID = &parsed
+	}
+
+	page, err := actions.UpdatePage(r, actor, siteID, pageID, path, change)
 	if err != nil {
 		return Error(r, err)
 	}
@@ -416,6 +444,18 @@ func Error(r *web.Request, err error) *web.Response {
 			return api.Fail(http.StatusConflict, "version_in_use", "the page publishes this version")
 		}
 		return web.Invalid("version", "The page publishes this version; publish another one first.")
+	case errors.Is(err, actions.ErrNothingToUpdate):
+		if api.Face(r) {
+			return api.Fail(http.StatusUnprocessableEntity, "invalid_request", "nothing to update")
+		}
+		return web.Invalid("path", "Nothing to update.")
+	case errors.Is(err, actions.ErrPageTypeNotFound):
+		return api.NotFound(r, "no such page type")
+	}
+
+	var variableErr *actions.VariableError
+	if errors.As(err, &variableErr) {
+		return web.Invalid("variables."+variableErr.Key, variableErr.Reason)
 	}
 
 	return web.Fail(err)
@@ -427,6 +467,7 @@ func ToPage(page actions.Page) Page {
 		Path:               page.Path,
 		Title:              page.Title,
 		Status:             page.Status,
+		TypeID:             page.TypeID,
 		PublishedVersionID: page.PublishedVersionID,
 		Author:             toAuthor(page.Author),
 		CreatedAt:          page.CreatedAt,
@@ -449,6 +490,7 @@ func toVersion(version actions.Version) Version {
 		PageID:              version.PageID,
 		Title:               version.Title,
 		SEO:                 SEO(version.SEO),
+		Variables:           version.Variables,
 		Author:              toAuthor(version.Author),
 		ActorKind:           version.ActorKind,
 		Name:                version.Name,

@@ -9,21 +9,34 @@ import (
 	"app/support/tenant"
 )
 
-// PublicPage is what the public renderer needs: the site name and the title and
-// SEO of the version a published page rolls out. It never carries draft or
-// hidden content.
+// PublicVariable is one text value the page's layout renders.
+type PublicVariable struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	Value string `json:"value"`
+}
+
+// PublicPage is what the public renderer needs: the site name, the title and
+// SEO of the version a published page rolls out, the layout to render through
+// and the text values of the page type. It never carries draft or hidden
+// content.
 type PublicPage struct {
-	SiteName string `json:"site_name"`
-	Path     string `json:"path"`
-	Title    string `json:"title"`
-	SEO      SEO    `json:"seo"`
+	SiteName  string           `json:"site_name"`
+	Path      string           `json:"path"`
+	Title     string           `json:"title"`
+	SEO       SEO              `json:"seo"`
+	Layout    string           `json:"layout"`
+	Variables []PublicVariable `json:"variables"`
 }
 
 type publicPageRow struct {
-	SiteName string       `db:"site_name"`
-	Path     string       `db:"path"`
-	Title    string       `db:"title"`
-	SEO      db.JSON[SEO] `db:"seo"`
+	SiteName      string                      `db:"site_name"`
+	Path          string                      `db:"path"`
+	Title         string                      `db:"title"`
+	SEO           db.JSON[SEO]                `db:"seo"`
+	Layout        *string                     `db:"layout"`
+	TypeVariables db.JSON[[]PageTypeVariable] `db:"type_variables"`
+	Variables     db.JSON[map[string]string]  `db:"variables"`
 }
 
 // SiteByHost resolves a public host to its site. It runs with only app.host
@@ -43,15 +56,18 @@ func SiteByHost(ctx context.Context, host string) (Site, error) {
 	})
 }
 
-// PublishedPageByPath returns the version a published page rolls out. Draft and
+// PublishedPageByPath returns the version a published page rolls out, the
+// layout its type names and the text values that layout renders. Draft and
 // hidden pages are not visible; the caller answers 404.
 func PublishedPageByPath(ctx context.Context, siteID uuid.UUID, path string) (PublicPage, error) {
 	return tenant.Value(ctx, tenant.Scope{SiteID: siteID}, func(ctx context.Context) (PublicPage, error) {
 		row, err := db.SelectOne[publicPageRow](ctx, `
-			SELECT s.name AS site_name, p.path, v.title, v.seo
+			SELECT s.name AS site_name, p.path, v.title, v.seo,
+			       t.layout, COALESCE(t.variables, '[]'::jsonb) AS type_variables, v.variables
 			FROM pages p
 			JOIN page_versions v ON v.id = p.published_version_id
 			JOIN sites s ON s.id = p.site_id
+			LEFT JOIN page_types t ON t.id = p.type_id
 			WHERE p.site_id = ? AND p.path = ? AND p.status = 'published'`,
 			siteID, path)
 		if db.IsNotFound(err) {
@@ -61,11 +77,27 @@ func PublishedPageByPath(ctx context.Context, siteID uuid.UUID, path string) (Pu
 			return PublicPage{}, err
 		}
 
+		layout := ""
+		if row.Layout != nil {
+			layout = *row.Layout
+		}
+
+		variables := make([]PublicVariable, 0, len(row.TypeVariables.V))
+		for _, defined := range row.TypeVariables.V {
+			variables = append(variables, PublicVariable{
+				Key:   defined.Key,
+				Label: defined.Label,
+				Value: row.Variables.V[defined.Key],
+			})
+		}
+
 		return PublicPage{
-			SiteName: row.SiteName,
-			Path:     row.Path,
-			Title:    row.Title,
-			SEO:      row.SEO.V,
+			SiteName:  row.SiteName,
+			Path:      row.Path,
+			Title:     row.Title,
+			SEO:       row.SEO.V,
+			Layout:    layout,
+			Variables: variables,
 		}, nil
 	})
 }
