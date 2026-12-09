@@ -16,8 +16,31 @@ export interface Page {
     path: string;
     title: string;
     status: 'draft' | 'published' | 'hidden';
+    type_id: string | null;
     published_version_id: string | null;
     author?: Author;
+    created_at: string;
+    updated_at: string;
+}
+
+/** One text field a page type asks the editor to fill. */
+export interface PageTypeVariable {
+    key: string;
+    label: string;
+}
+
+/** One layout the code ships; a page type renders through it. */
+export interface PageTypeLayout {
+    name: string;
+    title: string;
+}
+
+/** The site-scoped structure of a page. */
+export interface PageType {
+    id: string;
+    name: string;
+    layout: string;
+    variables: PageTypeVariable[];
     created_at: string;
     updated_at: string;
 }
@@ -38,6 +61,7 @@ export interface Version {
     page_id: string;
     title: string;
     seo: SEO;
+    variables: Record<string, string>;
     author?: Author;
     actor_kind: string;
     name: string;

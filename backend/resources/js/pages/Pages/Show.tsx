@@ -1,5 +1,5 @@
 import { Form, Link, useForm, usePage } from '@inertiajs/react';
-import { Button, Card, Input, Label, Tabs, TextArea, TextField } from '@heroui/react';
+import { Button, Card, Input, Label, ListBox, Select, Tabs, TextArea, TextField } from '@heroui/react';
 import { ExternalLink, Eye, EyeOff, Save, Upload } from 'lucide-react';
 import type { FormEvent } from 'react';
 
@@ -7,7 +7,7 @@ import CreateVersionButton from '@/components/pages/CreateVersionButton';
 import DeletePageButton from '@/components/pages/DeletePageButton';
 import VersionList from '@/components/pages/VersionList';
 import FormError from '@/components/FormError';
-import type { List, Page, SharedProps, Version } from '@/shared/types';
+import type { List, Page, PageType, SharedProps, Version } from '@/shared/types';
 
 interface Props {
     siteID: string;
@@ -15,11 +15,21 @@ interface Props {
     publishedVersion: Version | null;
     versions: List<Version>;
     version: Version | null;
+    types: List<PageType>;
     canWrite: boolean;
     canPublish: boolean;
 }
 
-export default function Show({ siteID, page, publishedVersion, versions, version, canWrite, canPublish }: Props) {
+export default function Show({
+    siteID,
+    page,
+    publishedVersion,
+    versions,
+    version,
+    types,
+    canWrite,
+    canPublish,
+}: Props) {
     const { panelSites } = usePage<SharedProps>().props;
     const site = panelSites?.find((item) => item.id === siteID);
 
@@ -62,6 +72,7 @@ export default function Show({ siteID, page, publishedVersion, versions, version
             publishedVersion={publishedVersion}
             publicHost={site?.host}
             siteID={siteID}
+            types={types}
             version={version}
             versions={versions}
         />
@@ -74,6 +85,7 @@ function VersionEditor({
     publishedVersion,
     versions,
     version,
+    types,
     canWrite,
     canPublish,
     publicHost,
@@ -83,17 +95,21 @@ function VersionEditor({
     publishedVersion: Version | null;
     versions: List<Version>;
     version: Version;
+    types: List<PageType>;
     canWrite: boolean;
     canPublish: boolean;
     publicHost?: string;
 }) {
+    const pageType = types.items.find((item) => item.id === page.type_id) ?? null;
     const form = useForm({
         title: version.title,
         seo: { ...version.seo },
+        variables: { ...version.variables },
         name: version.name,
         revision: version.revision,
     });
     const pathForm = useForm({ path: page.path });
+    const typeForm = useForm<{ type_id: string | null }>({ type_id: page.type_id });
 
     const isPointer = page.published_version_id === version.id;
     const isLive = page.status === 'published' && isPointer;
@@ -101,7 +117,19 @@ function VersionEditor({
 
     function save(event?: FormEvent<HTMLFormElement>) {
         event?.preventDefault();
+        form.transform((data) => ({
+            ...data,
+            variables: pageType
+                ? Object.fromEntries(
+                      pageType.variables.map((variable) => [variable.key, data.variables[variable.key] ?? '']),
+                  )
+                : {},
+        }));
         form.put(`/sites/${siteID}/pages/${page.id}/versions/${version.id}`, { preserveScroll: true });
+    }
+
+    function saveType() {
+        typeForm.patch(`/sites/${siteID}/pages/${page.id}`, { preserveScroll: true });
     }
 
     function renamePath(event: FormEvent<HTMLFormElement>) {
@@ -128,6 +156,7 @@ function VersionEditor({
                             </span>
                         ) : null}
                         <span>· {page.path}</span>
+                        <span>· {pageType ? `Type: ${pageType.name}` : 'No type'}</span>
                     </div>
                 </div>
 
@@ -204,6 +233,84 @@ function VersionEditor({
                 <Tabs.Panel className="pt-4" id="general">
                     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
                         <div className="flex min-w-0 flex-col gap-6">
+                            <Card>
+                                <Card.Header>
+                                    <Card.Title>Page type</Card.Title>
+                                    <Card.Description>
+                                        The type names the layout and the content fields the Content tab shows.
+                                    </Card.Description>
+                                </Card.Header>
+                                <Card.Content className="flex flex-col gap-3">
+                                    <Select
+                                        isDisabled={!canWrite || typeForm.processing}
+                                        placeholder="No type"
+                                        value={typeForm.data.type_id ?? 'none'}
+                                        variant="secondary"
+                                        onChange={(value) =>
+                                            typeForm.setData(
+                                                'type_id',
+                                                value === null || value === 'none' ? null : String(value),
+                                            )
+                                        }
+                                    >
+                                        <Label>Type</Label>
+                                        <Select.Trigger>
+                                            <Select.Value />
+                                            <Select.Indicator />
+                                        </Select.Trigger>
+                                        <Select.Popover>
+                                            <ListBox>
+                                                <ListBox.Item id="none" textValue="No type">
+                                                    No type
+                                                    <ListBox.ItemIndicator />
+                                                </ListBox.Item>
+                                                {types.items.map((type) => (
+                                                    <ListBox.Item key={type.id} id={type.id} textValue={type.name}>
+                                                        {type.name}
+                                                        <ListBox.ItemIndicator />
+                                                    </ListBox.Item>
+                                                ))}
+                                            </ListBox>
+                                        </Select.Popover>
+                                    </Select>
+                                    <FormError>{typeForm.errors.type_id}</FormError>
+                                    {canWrite && typeForm.isDirty ? (
+                                        <div className="flex items-center gap-2">
+                                            <Button
+                                                isDisabled={typeForm.processing}
+                                                size="sm"
+                                                onPress={() => saveType()}
+                                            >
+                                                {typeForm.processing ? 'Saving…' : 'Save type'}
+                                            </Button>
+                                            <Button
+                                                size="sm"
+                                                type="button"
+                                                variant="ghost"
+                                                onPress={() => {
+                                                    typeForm.setData('type_id', page.type_id);
+                                                    typeForm.clearErrors();
+                                                }}
+                                            >
+                                                Reset
+                                            </Button>
+                                        </div>
+                                    ) : null}
+                                    {types.items.length === 0 ? (
+                                        <p className="text-sm text-muted">
+                                            No types yet.{' '}
+                                            <Link
+                                                className="text-foreground underline"
+                                                href={`/sites/${siteID}/page-types`}
+                                            >
+                                                Create one
+                                            </Link>{' '}
+                                            to add content fields.
+                                        </p>
+                                    ) : null}
+                                </Card.Content>
+                            </Card>
+
                             <Card>
                                 <Card.Header>
                                     <Card.Title>Version</Card.Title>
@@ -381,15 +488,50 @@ function VersionEditor({
                 </Tabs.Panel>
 
                 <Tabs.Panel className="pt-4" id="content">
-                    <Card>
-                        <Card.Header>
-                            <Card.Title>Content</Card.Title>
-                            <Card.Description>
-                                Block editing arrives with the page template system. This version keeps its title and
-                                SEO until then.
-                            </Card.Description>
-                        </Card.Header>
-                    </Card>
+                    {pageType ? (
+                        <Card>
+                            <Card.Header>
+                                <Card.Title>{pageType.name} content</Card.Title>
+                                <Card.Description>
+                                    These text fields belong to this version and render through the{' '}
+                                    <code className="text-foreground">{pageType.layout}</code> layout.
+                                </Card.Description>
+                            </Card.Header>
+                            <Card.Content className="flex flex-col gap-4">
+                                {pageType.variables.length === 0 ? (
+                                    <p className="text-sm text-muted">This type defines no text fields.</p>
+                                ) : (
+                                    pageType.variables.map((variable) => (
+                                        <TextField
+                                            isDisabled={!canWrite}
+                                            key={variable.key}
+                                            value={form.data.variables[variable.key] ?? ''}
+                                            variant="secondary"
+                                            onChange={(value) =>
+                                                form.setData('variables', {
+                                                    ...form.data.variables,
+                                                    [variable.key]: value,
+                                                })
+                                            }
+                                        >
+                                            <Label>{variable.label}</Label>
+                                            <Input placeholder={variable.label} />
+                                            <FormError>{form.errors[`variables.${variable.key}`]}</FormError>
+                                        </TextField>
+                                    ))
+                                )}
+                            </Card.Content>
+                        </Card>
+                    ) : (
+                        <Card>
+                            <Card.Header>
+                                <Card.Title>No page type</Card.Title>
+                                <Card.Description>
+                                    Pick a type in the General tab to get its text fields here.
+                                </Card.Description>
+                            </Card.Header>
+                        </Card>
+                    )}
                 </Tabs.Panel>
 
                 <Tabs.Panel className="flex flex-col gap-6 pt-4" id="versions">
