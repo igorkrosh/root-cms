@@ -109,6 +109,9 @@ type versionFilter struct {
 	Version string `json:"version"`
 }
 
+// panelPageSize is the pages table size; the API keeps the shared default.
+const panelPageSize = 20
+
 // Index lists the pages of a site, by path.
 func Index(r *web.Request) *web.Response {
 	siteID, err := siteID(r)
@@ -124,6 +127,10 @@ func Index(r *web.Request) *web.Response {
 	params, err := r.Query[pagination]()
 	if err != nil {
 		return web.Fail(err)
+	}
+
+	if !api.Face(r) && (params.Limit <= 0 || params.Limit > panelPageSize) {
+		params.Limit = panelPageSize
 	}
 
 	found, total, err := actions.ListPages(r, viewer, siteID, params.Limit, params.Offset)
@@ -146,9 +153,20 @@ func Index(r *web.Request) *web.Response {
 	return inertia.Render("Pages/Index", inertia.Props{
 		"siteID":     siteID,
 		"pages":      list,
+		"page":       pageNumber(params.Limit, params.Offset),
+		"pageSize":   params.Limit,
 		"canWrite":   canWrite,
 		"canPublish": canPublish,
 	})
+}
+
+// pageNumber turns an offset into the 1-based page the table shows.
+func pageNumber(limit, offset int) int {
+	if limit <= 0 || offset < 0 {
+		return 1
+	}
+
+	return offset/limit + 1
 }
 
 // Show renders one page with its versions and the selected version.
@@ -176,6 +194,8 @@ func Show(r *web.Request) *web.Response {
 		return web.JSON(toDetail(detail))
 	}
 
+	// shortcut: the editor loads up to 100 versions without paging; add query
+	// paging when a site grows past that.
 	versions, total, err := actions.ListVersions(r, viewer, siteID, pageID, 100, 0)
 	if err != nil {
 		return Error(r, err)
