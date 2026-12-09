@@ -8,6 +8,13 @@ they supersede the personal-draft model of
 [ADR 0012](adr/0012-pinned-pattern-versions.md).
 The REST contract is [`api/openapi.yaml`](../api/openapi.yaml).
 
+> **Experiment branch.** The admin panel no longer stores blocks or page
+> templates. A page version currently holds its title, SEO and name; page
+> content variables and the new template system (Laravel Go views) are designed
+> as separate passes and are not implemented. The **Blocks**, **Page templates**
+> and related sections below describe the previous model on `main`; they are kept
+> as the reference for the passes that replace them.
+
 ## A page
 
 A page belongs to one site and has one public path. The path is absolute,
@@ -15,8 +22,8 @@ normalized to lowercase, without a trailing slash; it is unique within the site.
 `/api`, `/assets`, `/_`, `/healthz`, `/sitemap.xml` and `/robots.txt` are
 reserved. Locale and translated paths are not part of the model yet.
 
-The page row is identity, the template binding, status and the published
-pointer. The content lives in versions.
+The page row is identity, status and the published pointer. The content lives in
+versions.
 
 ```json
 {

@@ -32,25 +32,36 @@ Go code and tests also need the `golang-*` skills.
 
 ## Status
 
-The admin user domain and its pages: `users`, `roles`, `permissions`,
-`user_roles`, `role_permissions` and `sessions` are migrated; login, logout, the
+The admin panel and its content domain: `users`, `roles`, `permissions`,
+`user_roles`, `role_permissions`, `sessions`, `sites`, `site_domains`,
+`memberships`, `pages` and `page_versions` are migrated. Login, logout, the
 session and the dashboard work over the framework's session middleware with
 database-driven permissions, a rate limit and the first admin created by
 `./app admin:bootstrap`. The panel is Inertia + React + HeroUI v3: `/login`
-renders the sign-in page, `/` is the dashboard behind `admin:access`, and a
-guest is redirected to the login page. The site list, pages and templates are
-next.
+renders the sign-in page, `/` is the dashboard behind `admin:access`, `/sites`
+lists the sites the session can access, `/sites/{site}` manages a site and its
+domains, and `/sites/{site}/pages` lists the site's pages while the page view
+edits a version, forks it, publishes and hides it. Every screen and action is
+one handler with two faces: Inertia props for the panel and JSON for the API
+(`/api/v1/*`), with `api/openapi.yaml` as the contract.
 
-The auth tables are a new baseline for this Go application, not an in-place
-upgrade of the SQL schema in `db/migrations`: a volume that already ran `main`
-has `users.password_hash` and the old `sessions`, so recreate the volume (or
-write a bridge migration) before running this branch against it.
+Page content variables and the new page template system are separate passes and
+are not implemented. A version currently stores its title, SEO and name only.
+The public renderer, preview links and the `theme/` component library are also
+not compiled on this branch.
+
+The auth and content tables are a new baseline for this Go application, not an
+in-place upgrade of the SQL schema in `db/migrations`: a volume that already ran
+`main` has the old tables (`users.password_hash`, `sessions`, `sites`, `pages`),
+so recreate the volume (or write a bridge migration) before running this branch
+against it.
 
 Kept from `main`, not compiled:
 
-- `theme/` — the `templ` component library; ported with the renderer.
-- `db/migrations/` — the schema and its RLS policies; the auth tables are
-  ported, the rest is next.
+- `theme/` — the `templ` component library; the new template system replaces it
+  when it lands.
+- `db/migrations/` — the SQL schema and its RLS policies; the tables the panel
+  uses are ported, the rest is the reference for the next passes.
 
 The previous implementation is on `main` and in this branch's history.
 
@@ -60,12 +71,20 @@ The previous implementation is on `main` and in this branch's history.
 - `bootstrap/app.go` — routes, middleware, drivers, migrations, commands,
   services.
 - `routes/` — `web.go`, `api.go`, `channels.go`.
-- `handlers/`, `models/`, `jobs/`, `listeners/`, `events/`, `services/` — plain
-  Go packages the framework discovers through `bootstrap`.
+- `handlers/` — one package per resource (`sites`, `sitedomains`, `pages`,
+  `pageversions`, `pagepublications`, `auth`); each action serves the panel and
+  the API.
+- `actions/` — the multi-step domain operations (`sites.go`, `pages.go`) and
+  their SQL; every site-scoped query runs inside `support/tenant`.
+- `support/` — shared plumbing: `tenant` applies the RLS scope in a
+  transaction, `api` holds the JSON error body and the Inertia/API face check.
+- `models/`, `jobs/`, `listeners/`, `events/`, `services/` — plain Go packages
+  the framework discovers through `bootstrap`.
 - `database/` — migrations, factories, seeders, schema dumps.
 - `resources/` — `js/pages/` (Inertia pages: `Auth/Login`, `Dashboard`,
-  `Error`), `js/app.tsx`, `css/app.css` (Tailwind v4 + HeroUI styles),
-  `views/app.html` (root view).
+  `Sites/Index`, `Sites/Show`, `Pages/Index`, `Pages/Show`, `Error`),
+  `js/layouts/Admin.tsx`, `js/components/`, `js/app.tsx`, `css/app.css`
+  (Tailwind v4 + HeroUI styles), `views/app.html` (root view).
 - `tests/` — `tests.New(t)` sends a request through the real routes and
   middleware.
 

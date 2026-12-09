@@ -24,15 +24,14 @@ Monorepo: backend, admin frontend, infrastructure, documentation.
 
 Status: this is the Laravel Go migration branch. The previous backend and the
 admin panel are removed. `backend/` now holds a Laravel Go application that
-serves the admin panel — `/login` and the dashboard at `/` as Inertia + React +
-HeroUI pages — and the session API under `/api/auth/*` with database-driven
-permissions; sites, pages, the renderer and the rest of the panel are ported on
-top of it. `caddy`, `db`, `redis` and `backend` run; sessions live in Postgres
-and the cache in Redis, while the queue is inline until the roll-out port. The
-component library (`backend/theme/`) and the remaining schema
-(`backend/db/migrations/`) are the source for the port. `main` remains the
-working system and the fallback. Each container file keeps its own `Status`
-section up to date once something runs.
+serves the Inertia admin panel (sign-in, dashboard, sites and domains, pages and
+versions with explicit publishing) and the API under `/api/auth/*` and
+`/api/v1/*` with database-driven permissions. `caddy`, `db`, `redis` and
+`backend` run; sessions live in Postgres and the cache in Redis, while the queue
+is inline. The page template system and page content variables are the next
+step and are designed separately; the public renderer is not ported yet. `main`
+remains the working system and the fallback. Each container file keeps its own
+`Status` section up to date once something runs.
 
 ## Invariants
 

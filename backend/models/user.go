@@ -7,8 +7,14 @@ import (
 	"go.laravel.com/auth"
 )
 
-// PermissionAdminAccess is the permission required to enter the admin panel.
-const PermissionAdminAccess = "admin:access"
+// The permissions the admin panel checks. They are rows in `permissions` and
+// are read on every request, so a revoked permission takes effect immediately.
+const (
+	PermissionAdminAccess    = "admin:access"
+	PermissionSiteManage     = "site:manage"
+	PermissionContentWrite   = "content:write"
+	PermissionContentPublish = "content:publish"
+)
 
 // RoleAdmin is the role that holds every admin permission.
 const RoleAdmin = "admin"

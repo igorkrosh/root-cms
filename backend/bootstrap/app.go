@@ -78,10 +78,25 @@ func Options() laravel.Options {
 }
 
 func share(r *web.Request) (inertia.Props, error) {
-	return inertia.Props{
+	props := inertia.Props{
 		"name":   config.From(r).App.Name,
 		"status": r.Session().Get("status"),
-	}, nil
+	}
+
+	user := models.CurrentUser(r)
+	if user == nil {
+		return props, nil
+	}
+
+	permissions, err := models.Permissions(r, user.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	props["auth.user"] = map[string]string{"id": user.ID, "email": user.Email}
+	props["auth.permissions"] = permissions
+
+	return props, nil
 }
 
 // noStoreForUsers keeps browsers and proxies from storing a page or API answer

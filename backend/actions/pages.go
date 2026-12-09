@@ -1,0 +1,808 @@
+package actions
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+	"uuid"
+
+	"go.laravel.com/db"
+
+	"app/support/tenant"
+)
+
+const (
+	maxPathLength  = 512
+	maxTitleLength = 300
+	maxNameLength  = 500
+
+	// ActorHuman is the attribution kind of a signed-in panel user.
+	ActorHuman = "human"
+)
+
+var (
+	// ErrPageNotFound answers 404 for an unknown page of the site.
+	ErrPageNotFound = errors.New("page not found")
+	// ErrInvalidPath rejects a path that is empty, reserved or malformed.
+	ErrInvalidPath = errors.New("invalid page path")
+	// ErrInvalidTitle rejects an empty or too long title.
+	ErrInvalidTitle = errors.New("invalid page title")
+	// ErrInvalidName rejects a version name that is too long.
+	ErrInvalidVersionName = errors.New("invalid version name")
+	// ErrPathTaken rejects a path that already exists in the site.
+	ErrPathTaken = errors.New("page path already exists")
+	// ErrVersionNotFound answers 404 for an unknown version.
+	ErrVersionNotFound = errors.New("page version not found")
+	// ErrVersionConflict rejects a save with a stale revision.
+	ErrVersionConflict = errors.New("page version revision conflict")
+	// ErrVersionInUse refuses to delete the version the page publishes.
+	ErrVersionInUse = errors.New("the version is selected by the page")
+)
+
+// SEO is the search metadata of a version.
+type SEO struct {
+	Title       string `json:"title"`
+	Description string `json:"description"`
+}
+
+// Author is the user a page or version records.
+type Author struct {
+	ID    uuid.UUID
+	Email string
+}
+
+// Page is the identity of a page, its status and the version it rolls out.
+// Title is derived: the published version, then the most recently updated
+// version, then the path.
+type Page struct {
+	ID                 uuid.UUID
+	SiteID             uuid.UUID
+	Path               string
+	Title              string
+	Status             string
+	Author             *Author
+	PublishedVersionID *uuid.UUID
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
+// Version is one mutable content document of a page.
+type Version struct {
+	ID                  uuid.UUID
+	SiteID              uuid.UUID
+	PageID              uuid.UUID
+	Title               string
+	SEO                 SEO
+	Author              *Author
+	ActorKind           string
+	Name                string
+	ForkedFromVersionID *uuid.UUID
+	Revision            int64
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+}
+
+// PageDetail is a page with the version it publishes, if any.
+type PageDetail struct {
+	Page             Page
+	PublishedVersion *Version
+}
+
+// Actor is the caller of a write; Kind is recorded on versions.
+type Actor struct {
+	UserID    string
+	Workspace bool
+	Kind      string
+}
+
+// Viewer projects the actor to the read scope.
+func (a Actor) Viewer() Viewer {
+	return Viewer{UserID: a.UserID, Workspace: a.Workspace}
+}
+
+// ListPages returns a page of the site's pages, by path, and the total count.
+func ListPages(ctx context.Context, viewer Viewer, siteID uuid.UUID, limit, offset int) ([]Page, int64, error) {
+	limit, offset = pageBounds(limit, offset)
+
+	result, err := tenant.Value(ctx, pageScope(viewer, siteID), func(ctx context.Context) (pageList, error) {
+		if err := ensureSite(ctx, viewer, siteID); err != nil {
+			return pageList{}, err
+		}
+
+		rows, err := db.Select[pageRow](ctx, `
+			SELECT p.id, p.site_id, p.path, p.status,
+			       p.published_version_id, p.created_at, p.updated_at,
+			       COALESCE(
+			           (SELECT v.title FROM page_versions v WHERE v.id = p.published_version_id),
+			           (SELECT v.title FROM page_versions v WHERE v.page_id = p.id
+			            ORDER BY v.updated_at DESC, v.id LIMIT 1),
+			           p.path
+			       ) AS title,
+			       u.id AS author_id, u.email AS author_email
+			FROM pages p
+			LEFT JOIN users u ON u.id = p.created_by
+			WHERE p.site_id = ?
+			ORDER BY p.path
+			LIMIT ? OFFSET ?`, siteID, limit, offset)
+		if err != nil {
+			return pageList{}, err
+		}
+
+		total, err := db.SelectOne[int64](ctx,
+			`SELECT count(*) FROM pages WHERE site_id = ?`, siteID)
+		if err != nil {
+			return pageList{}, err
+		}
+
+		pages := make([]Page, 0, len(rows))
+		for _, row := range rows {
+			pages = append(pages, pageFromRow(row))
+		}
+
+		return pageList{Items: pages, Total: total}, nil
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+
+	return result.Items, result.Total, nil
+}
+
+// GetPage returns one page with the version it publishes, if any.
+func GetPage(ctx context.Context, viewer Viewer, siteID, pageID uuid.UUID) (PageDetail, error) {
+	return tenant.Value(ctx, pageScope(viewer, siteID), func(ctx context.Context) (PageDetail, error) {
+		if err := ensureSite(ctx, viewer, siteID); err != nil {
+			return PageDetail{}, err
+		}
+
+		return getPage(ctx, siteID, pageID)
+	})
+}
+
+// CreatePage writes a draft page and its first version in one transaction.
+func CreatePage(ctx context.Context, actor Actor, siteID uuid.UUID, path, title string, seo SEO) (PageDetail, Version, error) {
+	path, err := NormalizePath(path)
+	if err != nil {
+		return PageDetail{}, Version{}, err
+	}
+	title, err = normalizeTitle(title)
+	if err != nil {
+		return PageDetail{}, Version{}, err
+	}
+
+	pageID, versionID := uuid.NewV7(), uuid.NewV7()
+	err = tenant.Run(ctx, pageScope(actor.Viewer(), siteID), func(ctx context.Context) error {
+		if err := ensureSite(ctx, actor.Viewer(), siteID); err != nil {
+			return err
+		}
+
+		if _, err := db.Exec(ctx, `
+			INSERT INTO pages (id, site_id, path, created_by)
+			VALUES (?, ?, ?, ?)`, pageID, siteID, path, actor.UserID); err != nil {
+			if db.IsUniqueViolation(err) {
+				return ErrPathTaken
+			}
+
+			return err
+		}
+
+		if _, err := db.Exec(ctx, `
+			INSERT INTO page_versions
+			    (id, site_id, page_id, title, seo, author_id, actor_kind, name)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			versionID, siteID, pageID, title, db.NewJSON(normalizeSEO(seo)),
+			actor.UserID, actor.Kind, "Initial version"); err != nil {
+			return err
+		}
+
+		return nil
+	})
+	if err != nil {
+		return PageDetail{}, Version{}, err
+	}
+
+	detail, err := tenant.Value(ctx, pageScope(actor.Viewer(), siteID), func(ctx context.Context) (PageDetail, error) {
+		return getPage(ctx, siteID, pageID)
+	})
+	if err != nil {
+		return PageDetail{}, Version{}, err
+	}
+
+	created, err := tenant.Value(ctx, pageScope(actor.Viewer(), siteID), func(ctx context.Context) (Version, error) {
+		return getVersion(ctx, siteID, pageID, versionID)
+	})
+	if err != nil {
+		return PageDetail{}, Version{}, err
+	}
+
+	return detail, created, nil
+}
+
+// UpdatePath changes the public URL of a page.
+func UpdatePath(ctx context.Context, actor Actor, siteID, pageID uuid.UUID, path string) (Page, error) {
+	path, err := NormalizePath(path)
+	if err != nil {
+		return Page{}, err
+	}
+
+	return tenant.Value(ctx, pageScope(actor.Viewer(), siteID), func(ctx context.Context) (Page, error) {
+		if err := ensureSite(ctx, actor.Viewer(), siteID); err != nil {
+			return Page{}, err
+		}
+
+		result, err := db.Exec(ctx, `
+			UPDATE pages SET path = ?, updated_at = now()
+			WHERE id = ? AND site_id = ?`, path, pageID, siteID)
+		if err != nil {
+			if db.IsUniqueViolation(err) {
+				return Page{}, ErrPathTaken
+			}
+
+			return Page{}, err
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return Page{}, err
+		}
+		if affected == 0 {
+			return Page{}, ErrPageNotFound
+		}
+
+		detail, err := getPage(ctx, siteID, pageID)
+		if err != nil {
+			return Page{}, err
+		}
+
+		return detail.Page, nil
+	})
+}
+
+// DeletePage removes the page and, by cascade, its versions.
+func DeletePage(ctx context.Context, actor Actor, siteID, pageID uuid.UUID) error {
+	return tenant.Run(ctx, pageScope(actor.Viewer(), siteID), func(ctx context.Context) error {
+		if err := ensureSite(ctx, actor.Viewer(), siteID); err != nil {
+			return err
+		}
+
+		result, err := db.Exec(ctx,
+			`DELETE FROM pages WHERE id = ? AND site_id = ?`, pageID, siteID)
+		if err != nil {
+			return err
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			return ErrPageNotFound
+		}
+
+		return nil
+	})
+}
+
+// ListVersions returns the page's versions, most recently updated first.
+func ListVersions(ctx context.Context, viewer Viewer, siteID, pageID uuid.UUID, limit, offset int) ([]Version, int64, error) {
+	limit, offset = pageBounds(limit, offset)
+
+	result, err := tenant.Value(ctx, pageScope(viewer, siteID), func(ctx context.Context) (versionList, error) {
+		if err := ensureSite(ctx, viewer, siteID); err != nil {
+			return versionList{}, err
+		}
+		if err := requirePage(ctx, siteID, pageID); err != nil {
+			return versionList{}, err
+		}
+
+		rows, err := db.Select[versionRow](ctx, `
+			SELECT v.id, v.site_id, v.page_id, v.title, v.seo, v.actor_kind,
+			       v.name, v.forked_from_version_id, v.revision,
+			       v.created_at, v.updated_at,
+			       u.id AS author_id, u.email AS author_email
+			FROM page_versions v
+			LEFT JOIN users u ON u.id = v.author_id
+			WHERE v.site_id = ? AND v.page_id = ?
+			ORDER BY v.updated_at DESC, v.id
+			LIMIT ? OFFSET ?`, siteID, pageID, limit, offset)
+		if err != nil {
+			return versionList{}, err
+		}
+
+		total, err := db.SelectOne[int64](ctx,
+			`SELECT count(*) FROM page_versions WHERE site_id = ? AND page_id = ?`,
+			siteID, pageID)
+		if err != nil {
+			return versionList{}, err
+		}
+
+		versions := make([]Version, 0, len(rows))
+		for _, row := range rows {
+			versions = append(versions, versionFromRow(row))
+		}
+
+		return versionList{Items: versions, Total: total}, nil
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+
+	return result.Items, result.Total, nil
+}
+
+// GetVersion returns one version of a page.
+func GetVersion(ctx context.Context, viewer Viewer, siteID, pageID, versionID uuid.UUID) (Version, error) {
+	return tenant.Value(ctx, pageScope(viewer, siteID), func(ctx context.Context) (Version, error) {
+		if err := ensureSite(ctx, viewer, siteID); err != nil {
+			return Version{}, err
+		}
+
+		return getVersion(ctx, siteID, pageID, versionID)
+	})
+}
+
+// CreateVersion writes a new version. With a source version the content is
+// copied; otherwise the caller supplies the title and SEO.
+func CreateVersion(
+	ctx context.Context,
+	actor Actor,
+	siteID, pageID uuid.UUID,
+	fromVersionID *uuid.UUID,
+	title string,
+	seo SEO,
+	name string,
+) (Version, error) {
+	if fromVersionID == nil {
+		var err error
+		title, err = normalizeTitle(title)
+		if err != nil {
+			return Version{}, err
+		}
+	}
+	name, err := normalizeVersionName(name)
+	if err != nil {
+		return Version{}, err
+	}
+
+	versionID := uuid.NewV7()
+	err = tenant.Run(ctx, pageScope(actor.Viewer(), siteID), func(ctx context.Context) error {
+		if err := ensureSite(ctx, actor.Viewer(), siteID); err != nil {
+			return err
+		}
+		if err := requirePage(ctx, siteID, pageID); err != nil {
+			return err
+		}
+
+		if fromVersionID != nil {
+			source, err := getVersion(ctx, siteID, pageID, *fromVersionID)
+			if err != nil {
+				return err
+			}
+
+			title, seo = source.Title, source.SEO
+			if name == "" {
+				name = "Fork of " + source.Name
+				if source.Name == "" {
+					name = "Fork of " + source.Title
+				}
+			}
+		}
+
+		_, err := db.Exec(ctx, `
+			INSERT INTO page_versions
+			    (id, site_id, page_id, title, seo, author_id, actor_kind, name, forked_from_version_id)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			versionID, siteID, pageID, title, db.NewJSON(normalizeSEO(seo)),
+			actor.UserID, actor.Kind, name, fromVersionID)
+
+		return err
+	})
+	if err != nil {
+		return Version{}, err
+	}
+
+	return GetVersion(ctx, actor.Viewer(), siteID, pageID, versionID)
+}
+
+// SaveVersion writes a version in place. A stale revision is a conflict.
+func SaveVersion(
+	ctx context.Context,
+	actor Actor,
+	siteID, pageID, versionID uuid.UUID,
+	title string,
+	seo SEO,
+	name *string,
+	expectedRevision int64,
+) (Version, error) {
+	title, err := normalizeTitle(title)
+	if err != nil {
+		return Version{}, err
+	}
+	if expectedRevision < 1 {
+		return Version{}, ErrVersionConflict
+	}
+
+	err = tenant.Run(ctx, pageScope(actor.Viewer(), siteID), func(ctx context.Context) error {
+		if err := ensureSite(ctx, actor.Viewer(), siteID); err != nil {
+			return err
+		}
+
+		current, err := getVersion(ctx, siteID, pageID, versionID)
+		if err != nil {
+			return err
+		}
+
+		label := current.Name
+		if name != nil {
+			label, err = normalizeVersionName(*name)
+			if err != nil {
+				return err
+			}
+		}
+
+		result, err := db.Exec(ctx, `
+			UPDATE page_versions
+			SET title = ?, seo = ?, name = ?, revision = revision + 1, updated_at = now()
+			WHERE id = ? AND page_id = ? AND site_id = ? AND revision = ?`,
+			title, db.NewJSON(normalizeSEO(seo)), label,
+			versionID, pageID, siteID, expectedRevision)
+		if err != nil {
+			return err
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			return ErrVersionConflict
+		}
+
+		return nil
+	})
+	if err != nil {
+		return Version{}, err
+	}
+
+	return GetVersion(ctx, actor.Viewer(), siteID, pageID, versionID)
+}
+
+// DeleteVersion removes a version unless the page selects it.
+func DeleteVersion(ctx context.Context, actor Actor, siteID, pageID, versionID uuid.UUID) error {
+	return tenant.Run(ctx, pageScope(actor.Viewer(), siteID), func(ctx context.Context) error {
+		if err := ensureSite(ctx, actor.Viewer(), siteID); err != nil {
+			return err
+		}
+
+		page, err := getPage(ctx, siteID, pageID)
+		if err != nil {
+			return err
+		}
+		if page.Page.PublishedVersionID != nil && *page.Page.PublishedVersionID == versionID {
+			return ErrVersionInUse
+		}
+
+		result, err := db.Exec(ctx, `
+			DELETE FROM page_versions
+			WHERE id = ? AND page_id = ? AND site_id = ?`, versionID, pageID, siteID)
+		if err != nil {
+			return err
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			return ErrVersionNotFound
+		}
+
+		return nil
+	})
+}
+
+// Publish rolls out one version at the public path.
+func Publish(ctx context.Context, actor Actor, siteID, pageID, versionID uuid.UUID) (Page, error) {
+	return tenant.Value(ctx, pageScope(actor.Viewer(), siteID), func(ctx context.Context) (Page, error) {
+		if err := ensureSite(ctx, actor.Viewer(), siteID); err != nil {
+			return Page{}, err
+		}
+		if err := requirePage(ctx, siteID, pageID); err != nil {
+			return Page{}, err
+		}
+
+		var found uuid.UUID
+		err := db.SelectOneInto(ctx, &found, `
+			SELECT id FROM page_versions
+			WHERE id = ? AND page_id = ? AND site_id = ?`,
+			versionID, pageID, siteID)
+		if db.IsNotFound(err) {
+			return Page{}, ErrVersionNotFound
+		}
+		if err != nil {
+			return Page{}, err
+		}
+
+		if _, err := db.Exec(ctx, `
+			UPDATE pages
+			SET status = 'published', published_version_id = ?, updated_at = now()
+			WHERE id = ? AND site_id = ?`, versionID, pageID, siteID); err != nil {
+			return Page{}, err
+		}
+
+		detail, err := getPage(ctx, siteID, pageID)
+		if err != nil {
+			return Page{}, err
+		}
+
+		return detail.Page, nil
+	})
+}
+
+// Hide hides a page and keeps its published version. A draft has nothing to
+// hide, so it stays a draft.
+func Hide(ctx context.Context, actor Actor, siteID, pageID uuid.UUID) (Page, error) {
+	return tenant.Value(ctx, pageScope(actor.Viewer(), siteID), func(ctx context.Context) (Page, error) {
+		if err := ensureSite(ctx, actor.Viewer(), siteID); err != nil {
+			return Page{}, err
+		}
+
+		detail, err := getPage(ctx, siteID, pageID)
+		if err != nil {
+			return Page{}, err
+		}
+
+		if detail.Page.Status != "draft" {
+			if _, err := db.Exec(ctx, `
+				UPDATE pages SET status = 'hidden', updated_at = now()
+				WHERE id = ? AND site_id = ?`, pageID, siteID); err != nil {
+				return Page{}, err
+			}
+		}
+
+		detail, err = getPage(ctx, siteID, pageID)
+		if err != nil {
+			return Page{}, err
+		}
+
+		return detail.Page, nil
+	})
+}
+
+// NormalizePath lowercases and normalizes a path, and rejects the reserved
+// prefixes of the public site.
+func NormalizePath(value string) (string, error) {
+	path := strings.ToLower(strings.TrimSpace(value))
+	if path == "" {
+		return "", ErrInvalidPath
+	}
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	for len(path) > 1 && strings.HasSuffix(path, "/") {
+		path = strings.TrimSuffix(path, "/")
+	}
+	if len(path) > maxPathLength || strings.Contains(path, "//") {
+		return "", ErrInvalidPath
+	}
+	for _, r := range path {
+		if unicode.IsSpace(r) || unicode.IsControl(r) || r == '?' || r == '#' || r == '\\' {
+			return "", ErrInvalidPath
+		}
+	}
+	for _, segment := range strings.Split(path, "/") {
+		if segment == "." || segment == ".." {
+			return "", ErrInvalidPath
+		}
+	}
+	if reservedPath(path) {
+		return "", ErrInvalidPath
+	}
+
+	return path, nil
+}
+
+func reservedPath(path string) bool {
+	switch path {
+	case "/api", "/assets", "/healthz", "/sitemap.xml", "/robots.txt":
+		return true
+	}
+	for _, prefix := range []string{"/api/", "/assets/", "/_"} {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func normalizeTitle(title string) (string, error) {
+	title = strings.TrimSpace(title)
+	if title == "" || utf8.RuneCountInString(title) > maxTitleLength {
+		return "", ErrInvalidTitle
+	}
+
+	return title, nil
+}
+
+func normalizeVersionName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if utf8.RuneCountInString(name) > maxNameLength {
+		return "", ErrInvalidVersionName
+	}
+
+	return name, nil
+}
+
+func normalizeSEO(seo SEO) SEO {
+	return SEO{
+		Title:       strings.TrimSpace(seo.Title),
+		Description: strings.TrimSpace(seo.Description),
+	}
+}
+
+type pageRow struct {
+	ID                 uuid.UUID
+	SiteID             uuid.UUID
+	Path               string
+	Status             string
+	Title              string
+	PublishedVersionID *uuid.UUID
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	AuthorID           *uuid.UUID
+	AuthorEmail        *string
+}
+
+type versionRow struct {
+	ID                  uuid.UUID
+	SiteID              uuid.UUID
+	PageID              uuid.UUID
+	Title               string
+	SEO                 db.JSON[SEO]
+	ActorKind           string
+	Name                string
+	ForkedFromVersionID *uuid.UUID
+	Revision            int64
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	AuthorID            *uuid.UUID
+	AuthorEmail         *string
+}
+
+type pageList struct {
+	Items []Page
+	Total int64
+}
+
+type versionList struct {
+	Items []Version
+	Total int64
+}
+
+func pageFromRow(row pageRow) Page {
+	return Page{
+		ID:                 row.ID,
+		SiteID:             row.SiteID,
+		Path:               row.Path,
+		Title:              row.Title,
+		Status:             row.Status,
+		Author:             authorFromRow(row.AuthorID, row.AuthorEmail),
+		PublishedVersionID: row.PublishedVersionID,
+		CreatedAt:          row.CreatedAt,
+		UpdatedAt:          row.UpdatedAt,
+	}
+}
+
+func versionFromRow(row versionRow) Version {
+	return Version{
+		ID:                  row.ID,
+		SiteID:              row.SiteID,
+		PageID:              row.PageID,
+		Title:               row.Title,
+		SEO:                 row.SEO.V,
+		Author:              authorFromRow(row.AuthorID, row.AuthorEmail),
+		ActorKind:           row.ActorKind,
+		Name:                row.Name,
+		ForkedFromVersionID: row.ForkedFromVersionID,
+		Revision:            row.Revision,
+		CreatedAt:           row.CreatedAt,
+		UpdatedAt:           row.UpdatedAt,
+	}
+}
+
+func authorFromRow(id *uuid.UUID, email *string) *Author {
+	if id == nil || email == nil {
+		return nil
+	}
+
+	return &Author{ID: *id, Email: *email}
+}
+
+func getPage(ctx context.Context, siteID, pageID uuid.UUID) (PageDetail, error) {
+	row, err := db.SelectOne[pageRow](ctx, `
+		SELECT p.id, p.site_id, p.path, p.status,
+		       p.published_version_id, p.created_at, p.updated_at,
+		       COALESCE(
+		           (SELECT v.title FROM page_versions v WHERE v.id = p.published_version_id),
+		           (SELECT v.title FROM page_versions v WHERE v.page_id = p.id
+		            ORDER BY v.updated_at DESC, v.id LIMIT 1),
+		           p.path
+		       ) AS title,
+		       u.id AS author_id, u.email AS author_email
+		FROM pages p
+		LEFT JOIN users u ON u.id = p.created_by
+		WHERE p.id = ? AND p.site_id = ?`, pageID, siteID)
+	if db.IsNotFound(err) {
+		return PageDetail{}, ErrPageNotFound
+	}
+	if err != nil {
+		return PageDetail{}, err
+	}
+
+	detail := PageDetail{Page: pageFromRow(row)}
+	if row.PublishedVersionID != nil {
+		version, err := getVersion(ctx, siteID, pageID, *row.PublishedVersionID)
+		if err != nil && !errors.Is(err, ErrVersionNotFound) {
+			return PageDetail{}, err
+		}
+		if err == nil {
+			detail.PublishedVersion = &version
+		}
+	}
+
+	return detail, nil
+}
+
+func getVersion(ctx context.Context, siteID, pageID, versionID uuid.UUID) (Version, error) {
+	row, err := db.SelectOne[versionRow](ctx, `
+		SELECT v.id, v.site_id, v.page_id, v.title, v.seo, v.actor_kind,
+		       v.name, v.forked_from_version_id, v.revision,
+		       v.created_at, v.updated_at,
+		       u.id AS author_id, u.email AS author_email
+		FROM page_versions v
+		LEFT JOIN users u ON u.id = v.author_id
+		WHERE v.id = ? AND v.page_id = ? AND v.site_id = ?`,
+		versionID, pageID, siteID)
+	if db.IsNotFound(err) {
+		return Version{}, ErrVersionNotFound
+	}
+	if err != nil {
+		return Version{}, err
+	}
+
+	return versionFromRow(row), nil
+}
+
+func requirePage(ctx context.Context, siteID, pageID uuid.UUID) error {
+	var found uuid.UUID
+	err := db.SelectOneInto(ctx, &found,
+		`SELECT id FROM pages WHERE id = ? AND site_id = ?`, pageID, siteID)
+	if db.IsNotFound(err) {
+		return ErrPageNotFound
+	}
+
+	return err
+}
+
+func ensureSite(ctx context.Context, viewer Viewer, siteID uuid.UUID) error {
+	var found uuid.UUID
+	err := db.SelectOneInto(ctx, &found, `
+		SELECT id FROM sites
+		WHERE id = ? AND (?::boolean OR EXISTS (
+		    SELECT 1 FROM memberships m
+		    WHERE m.site_id = sites.id AND m.user_id = ?
+		))`, siteID, viewer.Workspace, viewer.UserID)
+	if db.IsNotFound(err) {
+		return ErrSiteNotFound
+	}
+
+	return err
+}
+
+func pageScope(viewer Viewer, siteID uuid.UUID) tenant.Scope {
+	return tenant.Scope{
+		SiteID:    siteID,
+		UserID:    viewer.UserID,
+		Workspace: viewer.Workspace,
+	}
+}

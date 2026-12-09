@@ -2,6 +2,7 @@ package models
 
 import (
 	"context"
+	"slices"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
@@ -53,4 +54,21 @@ func Permissions(ctx context.Context, userID string) ([]string, error) {
 	}
 
 	return permissions, rows.Err()
+}
+
+// Can reports whether the signed-in user holds a permission. A guest holds
+// none. Handlers use it for the props the panel reads to show or hide an
+// action; authorization itself stays in the route middleware.
+func Can(ctx context.Context, permission string) (bool, error) {
+	user := CurrentUser(ctx)
+	if user == nil {
+		return false, nil
+	}
+
+	permissions, err := Permissions(ctx, user.ID)
+	if err != nil {
+		return false, err
+	}
+
+	return slices.Contains(permissions, permission), nil
 }

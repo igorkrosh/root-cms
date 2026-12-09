@@ -9,6 +9,11 @@ import (
 	"go.laravel.com/web"
 
 	"app/handlers/auth"
+	"app/handlers/pagepublications"
+	"app/handlers/pages"
+	"app/handlers/pageversions"
+	"app/handlers/sitedomains"
+	"app/handlers/sites"
 	"app/models"
 )
 
@@ -18,10 +23,72 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	route.Post("/logout", auth.Logout).Middleware(goauth.Authenticate{})
 
-	route.Get("/", auth.Dashboard).Name("dashboard").Middleware(
+	panel := route.Middleware(
 		goauth.Authenticate{},
 		auth.RequirePermission(models.PermissionAdminAccess),
 	)
+	panel.Get("/", auth.Dashboard).Name("dashboard")
+
+	panel.Get("/sites", sites.Index).Name("sites.index")
+	panel.Get("/sites/{site}", sites.Show).Name("sites.show").Where("site", routing.UUID)
+
+	manage := panel.Middleware(auth.RequirePermission(models.PermissionSiteManage))
+	manage.Post("/sites", sites.Store).Name("sites.store")
+	manage.Patch("/sites/{site}", sites.Update).Name("sites.update").Where("site", routing.UUID)
+	manage.Delete("/sites/{site}", sites.Destroy).Name("sites.destroy").Where("site", routing.UUID)
+
+	manage.Post("/sites/{site}/domains", sitedomains.Store).
+		Name("sites.domains.store").
+		Where("site", routing.UUID)
+	manage.Delete("/sites/{site}/domains/{host}", sitedomains.Destroy).
+		Name("sites.domains.destroy").
+		Where("site", routing.UUID)
+
+	panel.Get("/sites/{site}/pages", pages.Index).
+		Name("sites.pages.index").
+		Where("site", routing.UUID)
+	panel.Get("/sites/{site}/pages/{page}", pages.Show).
+		Name("sites.pages.show").
+		Where("site", routing.UUID).
+		Where("page", routing.UUID)
+
+	writer := panel.Middleware(auth.RequirePermission(models.PermissionContentWrite))
+	writer.Post("/sites/{site}/pages", pages.Store).
+		Name("sites.pages.store").
+		Where("site", routing.UUID)
+	writer.Patch("/sites/{site}/pages/{page}", pages.Update).
+		Name("sites.pages.update").
+		Where("site", routing.UUID).
+		Where("page", routing.UUID)
+	writer.Delete("/sites/{site}/pages/{page}", pages.Destroy).
+		Name("sites.pages.destroy").
+		Where("site", routing.UUID).
+		Where("page", routing.UUID)
+
+	writer.Post("/sites/{site}/pages/{page}/versions", pageversions.Store).
+		Name("sites.pages.versions.store").
+		Where("site", routing.UUID).
+		Where("page", routing.UUID)
+	writer.Put("/sites/{site}/pages/{page}/versions/{version}", pageversions.Update).
+		Name("sites.pages.versions.update").
+		Where("site", routing.UUID).
+		Where("page", routing.UUID).
+		Where("version", routing.UUID)
+	writer.Delete("/sites/{site}/pages/{page}/versions/{version}", pageversions.Destroy).
+		Name("sites.pages.versions.destroy").
+		Where("site", routing.UUID).
+		Where("page", routing.UUID).
+		Where("version", routing.UUID)
+
+	publisher := panel.Middleware(auth.RequirePermission(models.PermissionContentPublish))
+	publisher.Post("/sites/{site}/pages/{page}/publish", pagepublications.Store).
+		Name("sites.pages.publish").
+		Where("site", routing.UUID).
+		Where("page", routing.UUID)
+	publisher.Post("/sites/{site}/pages/{page}/hide", pagepublications.Destroy).
+		Name("sites.pages.hide").
+		Where("site", routing.UUID).
+		Where("page", routing.UUID)
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)

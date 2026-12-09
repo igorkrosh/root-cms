@@ -1,5 +1,5 @@
-import { Form } from '@inertiajs/react';
-import { Button, Card } from '@heroui/react';
+import { Link } from '@inertiajs/react';
+import { Card } from '@heroui/react';
 
 interface Props {
     user: {
@@ -9,25 +9,20 @@ interface Props {
 
 export default function Dashboard({ user }: Props) {
     return (
-        <main className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-background p-6">
-            <Card className="w-full max-w-md gap-4 p-6">
-                <Card.Header>
-                    <Card.Title>Root CMS</Card.Title>
-                    <Card.Description>Signed in as {user.email}</Card.Description>
-                </Card.Header>
-                <Card.Content>
-                    <p className="text-sm text-muted">The site list arrives next.</p>
-                </Card.Content>
-                <Card.Footer>
-                    <Form action="/logout" method="post">
-                        {({ processing }) => (
-                            <Button isDisabled={processing} type="submit" variant="tertiary">
-                                Sign out
-                            </Button>
-                        )}
-                    </Form>
-                </Card.Footer>
-            </Card>
-        </main>
+        <div className="flex flex-col gap-6">
+            <div className="space-y-1">
+                <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
+                <p className="text-sm text-muted">Signed in as {user.email}</p>
+            </div>
+
+            <Link className="block" href="/sites">
+                <Card className="transition-colors hover:bg-surface-secondary">
+                    <Card.Header>
+                        <Card.Title>Sites</Card.Title>
+                        <Card.Description>Every site has its own pages, media and domains.</Card.Description>
+                    </Card.Header>
+                </Card>
+            </Link>
+        </div>
     );
 }

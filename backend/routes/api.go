@@ -6,6 +6,12 @@ import (
 	"go.laravel.com/routing"
 
 	"app/handlers/auth"
+	"app/handlers/pagepublications"
+	"app/handlers/pages"
+	"app/handlers/pageversions"
+	"app/handlers/sitedomains"
+	"app/handlers/sites"
+	"app/models"
 )
 
 func API(route *routing.Router, cfg *config.Config) {
@@ -15,4 +21,63 @@ func API(route *routing.Router, cfg *config.Config) {
 	// logout into a 401, which the API contract does not document.
 	route.Post("/auth/logout", auth.Logout)
 	route.Get("/auth/me", auth.Me).Middleware(goauth.Authenticate{})
+
+	api := route.Middleware(
+		goauth.Authenticate{},
+		auth.RequirePermission(models.PermissionAdminAccess),
+	)
+
+	api.Get("/v1/sites", sites.Index)
+	api.Get("/v1/sites/{site}", sites.Show).Where("site", routing.UUID)
+
+	manage := api.Middleware(auth.RequirePermission(models.PermissionSiteManage))
+	manage.Post("/v1/sites", sites.Store)
+	manage.Patch("/v1/sites/{site}", sites.Update).Where("site", routing.UUID)
+	manage.Delete("/v1/sites/{site}", sites.Destroy).Where("site", routing.UUID)
+
+	manage.Get("/v1/sites/{site}/domains", sitedomains.Index).Where("site", routing.UUID)
+	manage.Post("/v1/sites/{site}/domains", sitedomains.Store).Where("site", routing.UUID)
+	manage.Delete("/v1/sites/{site}/domains/{host}", sitedomains.Destroy).Where("site", routing.UUID)
+
+	api.Get("/v1/sites/{site}/pages", pages.Index).Where("site", routing.UUID)
+	api.Get("/v1/sites/{site}/pages/{page}", pages.Show).
+		Where("site", routing.UUID).
+		Where("page", routing.UUID)
+
+	api.Get("/v1/sites/{site}/pages/{page}/versions", pageversions.Index).
+		Where("site", routing.UUID).
+		Where("page", routing.UUID)
+	api.Get("/v1/sites/{site}/pages/{page}/versions/{version}", pageversions.Show).
+		Where("site", routing.UUID).
+		Where("page", routing.UUID).
+		Where("version", routing.UUID)
+
+	writer := api.Middleware(auth.RequirePermission(models.PermissionContentWrite))
+	writer.Post("/v1/sites/{site}/pages", pages.Store).Where("site", routing.UUID)
+	writer.Patch("/v1/sites/{site}/pages/{page}", pages.Update).
+		Where("site", routing.UUID).
+		Where("page", routing.UUID)
+	writer.Delete("/v1/sites/{site}/pages/{page}", pages.Destroy).
+		Where("site", routing.UUID).
+		Where("page", routing.UUID)
+
+	writer.Post("/v1/sites/{site}/pages/{page}/versions", pageversions.Store).
+		Where("site", routing.UUID).
+		Where("page", routing.UUID)
+	writer.Put("/v1/sites/{site}/pages/{page}/versions/{version}", pageversions.Update).
+		Where("site", routing.UUID).
+		Where("page", routing.UUID).
+		Where("version", routing.UUID)
+	writer.Delete("/v1/sites/{site}/pages/{page}/versions/{version}", pageversions.Destroy).
+		Where("site", routing.UUID).
+		Where("page", routing.UUID).
+		Where("version", routing.UUID)
+
+	publisher := api.Middleware(auth.RequirePermission(models.PermissionContentPublish))
+	publisher.Post("/v1/sites/{site}/pages/{page}/publish", pagepublications.Store).
+		Where("site", routing.UUID).
+		Where("page", routing.UUID)
+	publisher.Post("/v1/sites/{site}/pages/{page}/hide", pagepublications.Destroy).
+		Where("site", routing.UUID).
+		Where("page", routing.UUID)
 }

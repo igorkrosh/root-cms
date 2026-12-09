@@ -2,8 +2,9 @@
 
 > **Experiment branch.** `backend/` now holds a Laravel Go application that
 > replaces the Go API and the Next.js admin; the two containers are gone. It
-> serves the admin panel and the session API; sites, pages and the public
-> renderer return with the port. Sections below describe the target behaviour.
+> serves the admin panel and the API; the public renderer and the new page
+> template system are still porting. Sections below describe the target
+> behaviour.
 
 How Root CMS is put together: one entry point, one application with one binary,
 Postgres as the source of truth. The content model is in
@@ -12,20 +13,19 @@ decisions and their reasoning live in [adr/](adr/).
 
 Status: Caddy, Postgres and Redis run; the Laravel Go application serves `/up`
 and the admin panel: the Inertia sign-in page at `/login`, the dashboard at `/`
-behind `admin:access`, and the session API (`/api/auth/login`, `/logout`, `/me`)
-over framework sessions, bcrypt, database-driven permissions and a rate limit,
-with the first admin created by `./app admin:bootstrap`. The rest of the
-behaviour below is what `main` has and this branch is porting: sites and public
-host resolution, pages with mutable versions and explicit publishing, preview
-links, page templates with roll-out, the public renderer and the Inertia admin
-panel. The agent API and media are still planned.
+behind `admin:access`, sites and their domains, pages with mutable versions and
+explicit publishing, and the session and site/page APIs (`/api/auth/*`,
+`/api/v1/*`) over framework sessions, bcrypt, database-driven permissions and a
+rate limit, with the first admin created by `./app admin:bootstrap`. Page
+content variables, the new template system, preview links, the public renderer
+and media are not ported yet; they are designed separately.
 
 ## Containers
 
 | Container | Role | Status |
 |---|---|---|
 | `caddy` | The only exposed entry point: TLS and host routing | implemented |
-| `backend` | Laravel Go: REST API, host resolution, Inertia admin panel, pages and public renderer, queue worker | auth and the admin panel implemented; sites, pages and the renderer are next |
+| `backend` | Laravel Go: REST API, host resolution, Inertia admin panel, pages and public renderer, queue worker | auth, the panel, sites and pages implemented; the template system and the renderer are next |
 | `frontend` | Admin panel (Next.js); replaced by Inertia pages inside `backend/` | removed on this branch |
 | `db` | Postgres 18, the source of truth | implemented |
 | `redis` | Rate limits now; rendered pages and invalidation planned | implemented |
@@ -149,17 +149,17 @@ full model is in [content-model.md](content-model.md) and
 [ADR 0010](adr/0010-mutable-versions-and-page-status.md).
 
 - The admin calls the page API: list, create, edit a selected version, fork,
-  publish, roll back, hide and manage the path. Blocks are validated against
-  the JSON Schema derived from the component's Go props struct; every problem is
-  returned with a JSON Pointer.
-- Components live in `backend/theme/` as Go + `templ` and are listed explicitly
-  in `theme/registry.go`. There is no template or script editing through the API.
+  publish, roll back, hide and manage the path. A version currently carries its
+  title, SEO and name; page content variables and the template binding arrive
+  with their own system.
+- The `templ` component library in `backend/theme/` is kept from `main` and is
+  not compiled on this branch. The new page template system is based on Laravel
+  Go views; there is no template or script editing through the API either way.
 - Rich text is sanitized on write and again before rendering; `templ.Raw` is used
-  only there.
-- The public renderer reads the selected version of a `published` page only. It
-  renders the blocks through the theme registry inside `theme/layouts`, sets the
-  title, meta description and canonical URL, and returns `404` for `draft`,
-  `hidden` and missing paths.
+  only there. The renderer is not ported yet.
+- The public renderer will read the selected version of a `published` page only,
+  render it through the new template system, set the title, meta description and
+  canonical URL, and answer `404` for `draft`, `hidden` and missing paths.
 - Version preview uses a short-lived HMAC link (`/_preview/<token>`) on the site
   host. The renderer verifies the site, page and version, and responds with
   `no-store`, `noindex` and `no-referrer`. It never enters the public path or
