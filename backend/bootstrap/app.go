@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"net/url"
 	"slices"
 
 	laravel "go.laravel.com"
@@ -17,6 +18,7 @@ import (
 	"app/database/migrations"
 	"app/database/schema"
 	"app/database/seeders"
+	"app/handlers/public"
 	"app/jobs"
 	"app/listeners"
 	"app/models"
@@ -34,6 +36,11 @@ func Options() laravel.Options {
 			Health:   "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			// Public hosts answer from the renderer; the panel and its API live
+			// only on the APP_URL host. This runs before routing, so a panel
+			// path on a site host never reaches the panel.
+			m.Global.Append(public.Dispatch{AdminHost: adminHost(cfg)})
+
 			// Only Caddy reaches the application, on the internal network, so
 			// every X-Forwarded-* header comes from it. Without this, absolute
 			// URLs are http and every request shares Caddy's address as its IP:
@@ -122,4 +129,19 @@ func noStoreForUsers(r *web.Request, next web.Next) *web.Response {
 	}
 
 	return res
+}
+
+// adminHost is the host of APP_URL, where the panel and its API are served.
+func adminHost(cfg *config.Config) string {
+	parsed, err := url.Parse(cfg.App.URL)
+	if err != nil {
+		return ""
+	}
+
+	host, ok := actions.NormalizeHost(parsed.Host)
+	if !ok {
+		return ""
+	}
+
+	return host
 }

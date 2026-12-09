@@ -29,7 +29,9 @@ versions with explicit publishing) and the API under `/api/auth/*` and
 `/api/v1/*` with database-driven permissions. `caddy`, `db`, `redis` and
 `backend` run; sessions live in Postgres and the cache in Redis, while the queue
 is inline. The page template system and page content variables are the next
-step and are designed separately; the public renderer is not ported yet. `main`
+step and are designed separately; a placeholder public renderer now shows a
+published page's title and SEO on site hosts, while blocks, preview links and
+media are not ported yet. `main`
 remains the working system and the fallback. Each container file keeps its own
 `Status` section up to date once something runs.
 

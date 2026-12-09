@@ -1,9 +1,10 @@
 # Local development
 
 > **Experiment branch.** `backend/` is a Laravel Go application: it serves the
-> admin panel and the session API; sites, pages and the public renderer are
-> ported on top of it. The commands and endpoints below describe the target
-> behaviour and work again once the port lands; `main` has the working setup.
+> admin panel and the session API; sites, pages and a placeholder public renderer
+> are ported on top of it. The commands and endpoints below describe the target
+> behaviour and work again once the rest of the port lands; `main` has the
+> working setup.
 
 Runs the compose environment on a development machine: `caddy`, `db`, `redis`
 and the backend. The panel asks for a login; the first admin comes from `.env`
@@ -144,18 +145,18 @@ curl -b /tmp/cms.txt -H 'Content-Type: application/json' -d '{"version_id":"'$VE
 # curl -b /tmp/cms.txt -X DELETE https://admin.root-cms.localhost/api/v1/sites/$SITE_ID
 curl -I http://site-a.localhost                        # 308 to https://site-a.localhost/...
 curl -o /dev/null -w '%{http_code}\n' https://admin.root-cms.localhost/api/internal/tls/allow  # 404
-curl https://site-a.localhost/about                     # the published page at /about
+curl https://site-a.localhost/about                     # the published page placeholder
 curl -o /dev/null -w '%{http_code}\n' https://site-a.localhost/missing  # 404
-curl https://site-a.localhost/assets/theme.css          # the built-in theme stylesheet
+curl -o /dev/null -w '%{http_code}\n' https://site-a.localhost/assets/theme.css  # 404 until the theme lands
 curl https://site-a.localhost/api/v1/nope              # 404 {"code":"not_found",...}
 docker compose exec redis redis-cli ping               # PONG
 docker compose exec db pg_isready -U root_cms -d root_cms
 ```
 
 The public page proves the whole chain: DNS → Caddy → on-demand certificate
-(asked from the backend) → host routing → Postgres → the published version and
-the theme. The certificate is issued by the internal CA, so a browser needs the
-CA trusted.
+(asked from the backend) → host routing → Postgres → the published version's
+title and SEO. The certificate is issued by the internal CA, so a browser needs
+the CA trusted.
 
 `admin.<APP_DOMAIN>` answers `/healthz` from Caddy itself; its `/` is the admin
 panel behind the login cookie. Public hosts are served by the backend renderer

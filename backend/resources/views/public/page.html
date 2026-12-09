@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{if .SEO.Title}}{{.SEO.Title}}{{else}}{{.Title}}{{end}}</title>
+    {{if .SEO.Description}}<meta name="description" content="{{.SEO.Description}}">{{end}}
+</head>
+<body style="font-family: system-ui, sans-serif; max-width: 40rem; margin: 4rem auto; padding: 0 1rem">
+    <p>{{.SiteName}}</p>
+    <h1>{{.Title}}</h1>
+    <p>{{.Path}}</p>
+</body>
+</html>

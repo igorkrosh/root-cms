@@ -57,8 +57,9 @@ faces: Inertia props for the panel and JSON for the API (`/api/v1/*`), with
 Page content variables and the new page template system are separate passes and
 are not implemented. A version currently stores its title, SEO and name only;
 the editor's Content tab says so, and Templates, Media, Tokens, Users and
-Settings are “Soon”. The public renderer, preview links and the `theme/`
-component library are also not compiled on this branch.
+Settings are “Soon”. Site hosts render a placeholder for a published page with
+its title and SEO; the blocks, preview links and the `theme/` component library
+are still not compiled on this branch.
 
 The auth and content tables are a new baseline for this Go application, not an
 in-place upgrade of the SQL schema in `db/migrations`: a volume that already ran
@@ -82,8 +83,8 @@ The previous implementation is on `main` and in this branch's history.
   services.
 - `routes/` — `web.go`, `api.go`, `channels.go`.
 - `handlers/` — one package per resource (`sites`, `sitedomains`, `pages`,
-  `pageversions`, `pagepublications`, `tlsallow`, `auth`); each action serves the
-  panel and the API.
+  `pageversions`, `pagepublications`, `tlsallow`, `public`, `auth`); each action
+  serves the panel and the API, except `public`, which serves site hosts.
 - `actions/` — the multi-step domain operations (`sites.go`, `pages.go`) and
   their SQL; every site-scoped query runs inside `support/tenant`.
 - `support/` — shared plumbing: `tenant` applies the RLS scope in a

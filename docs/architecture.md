@@ -2,9 +2,9 @@
 
 > **Experiment branch.** `backend/` now holds a Laravel Go application that
 > replaces the Go API and the Next.js admin; the two containers are gone. It
-> serves the admin panel and the API; the public renderer and the new page
-> template system are still porting. Sections below describe the target
-> behaviour.
+> serves the admin panel, the API and a placeholder public renderer for
+> published pages; the theme and the new page template system are still porting.
+> Sections below describe the target behaviour.
 
 How Root CMS is put together: one entry point, one application with one binary,
 Postgres as the source of truth. The content model is in
@@ -17,15 +17,16 @@ behind `admin:access`, sites and their domains, pages with mutable versions and
 explicit publishing, and the session and site/page APIs (`/api/auth/*`,
 `/api/v1/*`) over framework sessions, bcrypt, database-driven permissions and a
 rate limit, with the first admin created by `./app admin:bootstrap`. Page
-content variables, the new template system, preview links, the public renderer
-and media are not ported yet; they are designed separately.
+content variables, the new template system, preview links, theme components and
+media are not ported yet; they are designed separately. A published page on a
+site host renders a placeholder with its title and SEO.
 
 ## Containers
 
 | Container | Role | Status |
 |---|---|---|
 | `caddy` | The only exposed entry point: TLS and host routing | implemented |
-| `backend` | Laravel Go: REST API, host resolution, Inertia admin panel, pages and public renderer, queue worker | auth, the panel, sites and pages implemented; the template system and the renderer are next |
+| `backend` | Laravel Go: REST API, host resolution, Inertia admin panel, pages and public renderer, queue worker | auth, the panel, sites, pages and a placeholder renderer implemented; the theme and template system are next |
 | `frontend` | Admin panel (Next.js); replaced by Inertia pages inside `backend/` | removed on this branch |
 | `db` | Postgres 18, the source of truth | implemented |
 | `redis` | Rate limits now; rendered pages and invalidation planned | implemented |
@@ -158,10 +159,14 @@ full model is in [content-model.md](content-model.md) and
   not compiled on this branch. The new page template system is based on Laravel
   Go views; there is no template or script editing through the API either way.
 - Rich text is sanitized on write and again before rendering; `templ.Raw` is used
-  only there. The renderer is not ported yet.
-- The public renderer will read the selected version of a `published` page only,
-  render it through the new template system, set the title, meta description and
-  canonical URL, and answer `404` for `draft`, `hidden` and missing paths.
+  only there. The theme renderer is not ported yet.
+- The public renderer reads the selected version of a `published` page only and
+  answers `404` for `draft`, `hidden` and missing paths. The placeholder shows
+  the version title and the SEO title and description; rendering through the
+  theme and the page template system arrive with those systems.
+- Site hosts answer from the public renderer; only the `APP_URL` host reaches
+  the panel. The placeholder resolves `Host` → site → published page on every
+  request.
 - Version preview uses a short-lived HMAC link (`/_preview/<token>`) on the site
   host. The renderer verifies the site, page and version, and responds with
   `no-store`, `noindex` and `no-referrer`. It never enters the public path or
