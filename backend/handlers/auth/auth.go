@@ -224,11 +224,13 @@ func ShowLogin(r *web.Request) *web.Response {
 
 // Dashboard renders the panel's landing page, the first authenticated page.
 func Dashboard(r *web.Request) *web.Response {
-	user := models.CurrentUser(r)
+	return inertia.Render("Dashboard", inertia.Props{})
+}
 
-	return inertia.Render("Dashboard", inertia.Props{
-		"user": map[string]string{"email": user.Email},
-	})
+// Profile renders the account placeholder; the menu links to it today and the
+// settings arrive later.
+func Profile(r *web.Request) *web.Response {
+	return inertia.Render("Profile", inertia.Props{})
 }
 
 // RequirePermission allows the request only when the session holds the named

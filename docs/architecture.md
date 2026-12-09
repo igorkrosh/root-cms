@@ -129,7 +129,9 @@ domain cannot become a tenant.
 - The admin panel lists sites and opens one at `/sites/<id>`, where its name,
   domains and deletion are managed; all of it requires `site:manage`. Pages hang
   off the same route at `/sites/<id>/pages`, gated by membership and
-  `content:write` / `content:publish` for the actions that need them.
+  `content:write` / `content:publish` for the actions that need them. The panel
+  shell is shared: the Inertia share sends the session's sites with every page,
+  and the sidebar switcher and breadcrumbs read them without an extra request.
 
 ## Host resolution
 

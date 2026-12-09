@@ -1,84 +1,65 @@
-import { Form, Link, usePage } from '@inertiajs/react';
-import { Button } from '@heroui/react';
-import { Globe, LayoutDashboard } from 'lucide-react';
+import { usePage } from '@inertiajs/react';
+import { Drawer, useOverlayState } from '@heroui/react';
 import type { ReactNode } from 'react';
 
-import Flash from '../components/Flash';
-
-interface SharedProps {
-    [key: string]: unknown;
-    auth?: {
-        user?: { id: string; email: string };
-        permissions?: string[];
-    };
-}
-
-const navItems = [
-    { href: '/', label: 'Dashboard', icon: LayoutDashboard, exact: true },
-    { href: '/sites', label: 'Sites', icon: Globe, exact: false },
-];
-
-function isActive(pathname: string, href: string, exact: boolean) {
-    return pathname === href || (!exact && pathname.startsWith(`${href}/`));
-}
+import Flash from '@/components/Flash';
+import { pageIDFromPath, pathnameOf, siteIDFromPath } from '@/shared/paths';
+import type { Page, SharedProps } from '@/shared/types';
+import PageHeader from '@/shared/ui/PageHeader';
+import Sidebar, { SidebarContent } from '@/shared/ui/Sidebar';
+import SiteSwitcher from '@/shared/ui/SiteSwitcher';
 
 export default function Admin({ children }: { children: ReactNode }) {
     const page = usePage<SharedProps>();
-    const pathname = page.url.split('?')[0] ?? '/';
-    const user = page.props.auth?.user;
+    const menu = useOverlayState();
+    const pathname = pathnameOf(page.url);
+    const siteID = siteIDFromPath(pathname);
+    const pageID = pageIDFromPath(pathname);
+    const sites = page.props.panelSites ?? [];
+
+    // Outside a site route the switcher falls back to the first site, so the
+    // site menu works from the workspace screens too.
+    const activeSiteID = siteID ?? sites[0]?.id ?? '';
+
+    // Labels the URL cannot provide: the site name and the page title. Both
+    // come from props the screen already has, so the header costs no request.
+    const labels: Record<string, string> = {};
+    if (siteID) {
+        labels[`/sites/${siteID}`] = sites.find((site) => site.id === siteID)?.name ?? 'Site';
+    }
+    const current = page.props.page as Page | undefined;
+    if (siteID && pageID && current?.title) {
+        labels[`/sites/${siteID}/pages/${pageID}`] = current.title;
+    }
+
+    const basePath = activeSiteID ? `/sites/${activeSiteID}` : '';
 
     return (
         <div className="flex min-h-dvh bg-background">
-            <aside className="flex w-60 shrink-0 flex-col border-r border-border bg-surface">
-                <div className="flex h-14 items-center border-b border-border px-4">
-                    <Link className="font-semibold tracking-tight" href="/">
-                        Root CMS
-                    </Link>
-                </div>
+            <Sidebar basePath={basePath} switcher={<SiteSwitcher />} />
+            <div className="flex min-w-0 flex-1 flex-col">
+                <PageHeader labels={labels} onOpenMenu={() => menu.open()} />
+                <main className="w-full flex-1 p-6">{children}</main>
+            </div>
 
-                <nav className="flex flex-1 flex-col gap-1 p-3">
-                    {navItems.map((item) => {
-                        const Icon = item.icon;
-                        const active = isActive(pathname, item.href, item.exact);
-
-                        return (
-                            <Link
-                                key={item.href}
-                                className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-sm ${
-                                    active
-                                        ? 'bg-surface-secondary font-medium text-foreground'
-                                        : 'text-muted hover:bg-surface-secondary hover:text-foreground'
-                                }`}
-                                href={item.href}
-                            >
-                                <Icon aria-hidden className="size-4" />
-                                {item.label}
-                            </Link>
-                        );
-                    })}
-                </nav>
-
-                <div className="border-t border-border p-3">
-                    <p className="truncate px-3 pb-2 text-xs text-muted">{user?.email}</p>
-                    <Form action="/logout" method="post">
-                        {({ processing }) => (
-                            <Button
-                                className="w-full justify-start"
-                                isDisabled={processing}
-                                size="sm"
-                                type="submit"
-                                variant="tertiary"
-                            >
-                                Sign out
-                            </Button>
-                        )}
-                    </Form>
-                </div>
-            </aside>
-
-            <main className="min-w-0 flex-1 p-6">
-                <div className="mx-auto w-full max-w-3xl">{children}</div>
-            </main>
+            <Drawer state={menu}>
+                <Drawer.Backdrop>
+                    <Drawer.Content className="w-[300px]" placement="left">
+                        <Drawer.Dialog aria-label="Navigation">
+                            <Drawer.Header className="flex items-center justify-end px-3 py-2">
+                                <Drawer.CloseTrigger />
+                            </Drawer.Header>
+                            <Drawer.Body className="p-0">
+                                <SidebarContent
+                                    basePath={basePath}
+                                    onNavigate={() => menu.close()}
+                                    switcher={<SiteSwitcher />}
+                                />
+                            </Drawer.Body>
+                        </Drawer.Dialog>
+                    </Drawer.Content>
+                </Drawer.Backdrop>
+            </Drawer>
 
             <Flash />
         </div>

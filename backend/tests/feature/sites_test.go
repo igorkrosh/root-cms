@@ -39,6 +39,8 @@ func TestAnAdminCreatesASite(t *testing.T) {
 		AssertProp("sites.total", 1).
 		AssertProp("sites.items.0.name", "Site A").
 		AssertProp("sites.items.0.host", "site-a.localhost").
+		AssertProp("panelSites.0.name", "Site A").
+		AssertProp("panelSites.0.host", "site-a.localhost").
 		AssertProp("canManage", true)
 }
 
@@ -118,6 +120,7 @@ func TestAMemberSeesOnlyTheirSites(t *testing.T) {
 		AssertInertia("Sites/Index").
 		AssertProp("sites.total", 1).
 		AssertProp("sites.items.0.id", mine).
+		AssertProp("panelSites.0.id", mine).
 		AssertProp("canManage", false)
 
 	client.GetJSON("/api/v1/sites").

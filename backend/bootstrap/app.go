@@ -1,6 +1,8 @@
 package bootstrap
 
 import (
+	"slices"
+
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -10,6 +12,7 @@ import (
 	"go.laravel.com/middleware"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/commands"
 	"app/database/migrations"
 	"app/database/schema"
@@ -95,6 +98,17 @@ func share(r *web.Request) (inertia.Props, error) {
 
 	props["auth.user"] = map[string]string{"id": user.ID, "email": user.Email}
 	props["auth.permissions"] = permissions
+
+	// The sidebar switcher and the breadcrumbs label every panel page, so the
+	// visible sites travel with every Inertia response.
+	sites, _, err := actions.List(r, actions.Viewer{
+		UserID:    user.ID,
+		Workspace: slices.Contains(permissions, models.PermissionSiteManage),
+	}, 100, 0)
+	if err != nil {
+		return nil, err
+	}
+	props["panelSites"] = sites
 
 	return props, nil
 }

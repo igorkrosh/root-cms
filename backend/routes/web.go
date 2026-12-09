@@ -28,6 +28,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 		auth.RequirePermission(models.PermissionAdminAccess),
 	)
 	panel.Get("/", auth.Dashboard).Name("dashboard")
+	panel.Get("/profile", auth.Profile).Name("profile")
 
 	panel.Get("/sites", sites.Index).Name("sites.index")
 	panel.Get("/sites/{site}", sites.Show).Name("sites.show").Where("site", routing.UUID)

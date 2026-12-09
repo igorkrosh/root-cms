@@ -220,7 +220,11 @@ Rules:
   English, lowercase, no trailing period.
 - Types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`,
   `chore`.
-- Scope is the container: `backend`, `frontend`, `infra`, `docs`.
+- Scope is the container: `backend`, `frontend`, `infra`, `docs`, plus `panel`
+  on this branch. `panel` covers the Inertia admin panel and its wiring
+  (`backend/resources/**`, shared panel props); `backend` stays for the API,
+  handlers, schema, actions and background work. `frontend` belongs to the
+  Next.js container that exists on `main`, not on this branch.
   Example: `feat(backend): add page versions`.
 - `docs` is used only when documentation is the entire change (a rule fix, a
   broken link, a guide with no code) — never as a follow-up commit for a change

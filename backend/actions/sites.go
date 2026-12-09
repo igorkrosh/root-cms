@@ -47,9 +47,9 @@ type Viewer struct {
 // Site is the API shape of a site: the identity, the name and the primary
 // domain.
 type Site struct {
-	ID   uuid.UUID
-	Name string
-	Host string
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+	Host string    `json:"host"`
 }
 
 // Domain is one host of a site.

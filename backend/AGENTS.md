@@ -37,18 +37,25 @@ The admin panel and its content domain: `users`, `roles`, `permissions`,
 `memberships`, `pages` and `page_versions` are migrated. Login, logout, the
 session and the dashboard work over the framework's session middleware with
 database-driven permissions, a rate limit and the first admin created by
-`./app admin:bootstrap`. The panel is Inertia + React + HeroUI v3: `/login`
-renders the sign-in page, `/` is the dashboard behind `admin:access`, `/sites`
-lists the sites the session can access, `/sites/{site}` manages a site and its
-domains, and `/sites/{site}/pages` lists the site's pages while the page view
-edits a version, forks it, publishes and hides it. Every screen and action is
-one handler with two faces: Inertia props for the panel and JSON for the API
-(`/api/v1/*`), with `api/openapi.yaml` as the contract.
+`./app admin:bootstrap`. The panel is Inertia + React + HeroUI v3 and follows
+the main branch's chrome: a 300px sidebar with the site switcher, grouped
+navigation (unported entries marked “Soon”), scrollable content with breadcrumbs
+and a mobile drawer, a user menu with the light/dark/system theme and sign-out,
+and a `/profile` placeholder. The sites prop travels with every page from the
+Inertia share, so the switcher and the breadcrumbs need no request of their own.
+`/login` renders the sign-in page, `/` is the dashboard behind `admin:access`,
+`/sites` lists the sites the session can access, `/sites/{site}` manages a site
+and its domains through modals, and `/sites/{site}/pages` lists the site's pages
+in a table with pagination while the page view edits a version, forks it,
+publishes, hides and deletes it. Every screen and action is one handler with two
+faces: Inertia props for the panel and JSON for the API (`/api/v1/*`), with
+`api/openapi.yaml` as the contract.
 
 Page content variables and the new page template system are separate passes and
-are not implemented. A version currently stores its title, SEO and name only.
-The public renderer, preview links and the `theme/` component library are also
-not compiled on this branch.
+are not implemented. A version currently stores its title, SEO and name only;
+the editor's Content tab says so, and Templates, Media, Tokens, Users and
+Settings are “Soon”. The public renderer, preview links and the `theme/`
+component library are also not compiled on this branch.
 
 The auth and content tables are a new baseline for this Go application, not an
 in-place upgrade of the SQL schema in `db/migrations`: a volume that already ran
@@ -82,10 +89,14 @@ The previous implementation is on `main` and in this branch's history.
   the framework discovers through `bootstrap`.
 - `database/` — migrations, factories, seeders, schema dumps.
 - `resources/` — `js/pages/` (Inertia pages: `Auth/Login`, `Dashboard`,
-  `Sites/Index`, `Sites/Show`, `Pages/Index`, `Pages/Show`, `Error`),
-  `js/layouts/Admin.tsx`, `js/components/` (`FormError`; `Flash` shows the
-  session `status` flash as a toast and mounts once per layout), `js/app.tsx`,
-  `css/app.css` (Tailwind v4 + HeroUI styles), `views/app.html` (root view).
+  `Profile`, `Sites/Index`, `Sites/Show`, `Pages/Index`, `Pages/Show`, `Error`),
+  `js/layouts/Admin.tsx`, `js/shared/` (`types.ts`, `paths.ts`,
+  `ui/` — the sidebar, page header, site switcher, user menu, navigation and
+  theme helpers it shares with the pages), `js/components/` (`FormError`,
+  `Flash` shows the session `status` flash as a toast and mounts once per
+  layout, `sites/` and `pages/` hold the modal and table pieces), `js/app.tsx`,
+  `css/app.css` (Tailwind v4 + HeroUI styles), `views/app.html` (root view and
+  the pre-paint theme script).
 - `tests/` — `tests.New(t)` sends a request through the real routes and
   middleware.
 

@@ -34,7 +34,15 @@ func TestAnAdminSignsInThroughTheForm(t *testing.T) {
 	client.Get("/").
 		AssertOK().
 		AssertInertia("Dashboard").
-		AssertProp("user.email", "admin@example.com")
+		AssertProp("auth.user.email", "admin@example.com")
+}
+
+func TestTheProfilePageRenders(t *testing.T) {
+	client := tests.New(t)
+	admin := newUser(t, client, "admin@example.com", true, models.RoleAdmin)
+	client = client.ActingAs(admin)
+
+	client.Get("/profile").AssertOK().AssertInertia("Profile")
 }
 
 func TestAPanelPageForASignedInUserIsNotStored(t *testing.T) {
