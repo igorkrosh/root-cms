@@ -56,7 +56,7 @@ faces: Inertia props for the panel and JSON for the API (`/api/v1/*`), with
 
 Page content variables and the new page template system are separate passes and
 are not implemented. A version currently stores its title, SEO and name only;
-the editor's Content tab says so, and Templates, Media, Tokens, Users and
+the editor's Content tab says so, and Tokens, Users and
 Settings are “Soon”. Site hosts render a placeholder for a published page with
 its title and SEO; the blocks, preview links and the `theme/` component library
 are still not compiled on this branch.

@@ -1,10 +1,8 @@
 import {
     FileText,
     Globe,
-    Image,
     KeyRound,
     LayoutDashboard,
-    LayoutTemplate,
     Settings,
     Users,
     type LucideIcon,
@@ -24,8 +22,6 @@ export interface NavItem {
 export const SITE_NAV_ITEMS: NavItem[] = [
     { label: 'Dashboard', href: '/', icon: LayoutDashboard, exact: true },
     { label: 'Pages', href: '/pages', icon: FileText },
-    { label: 'Templates', href: '/templates', icon: LayoutTemplate, soon: true },
-    { label: 'Media', href: '/media', icon: Image, soon: true },
     { label: 'Tokens', href: '/tokens', icon: KeyRound, soon: true },
 ];
 
