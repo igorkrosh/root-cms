@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"go.laravel.com/middleware"
 	"go.laravel.com/web"
 )
 
@@ -21,6 +22,19 @@ type apiProblem struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	Pointer string `json:"pointer"`
+}
+
+// renderError sends the panel back to its form when the CSRF token no longer
+// matches, and hands every other error to renderAPIError. Matching the error
+// rather than the status keeps an authorization 403 on the framework's page.
+func renderError(r *web.Request, err error) *web.Response {
+	if errors.Is(err, middleware.ErrCSRFTokenMismatch) && r.Header.Get("X-Inertia") != "" {
+		return web.Back().
+			WithStatus(http.StatusSeeOther).
+			With("status", "The page expired. Please try again.")
+	}
+
+	return renderAPIError(r, err)
 }
 
 // renderAPIError keeps every /api error on the contract: framework errors such

@@ -59,7 +59,7 @@ func Options() laravel.Options {
 				ErrorPage: "Error",
 			})
 		},
-		Errors: web.Errors{Render: renderAPIError},
+		Errors: web.Errors{Render: renderError},
 		Views:  resources.Views,
 
 		Users: []laravel.UserProvider{laravel.Users[models.User](models.Users{})},

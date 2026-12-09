@@ -118,6 +118,9 @@ docker compose run --rm backend ./app admin:bootstrap
   web-only, as on main, where the JSON API never carried a token).
 - `models.Users` embeds `auth.ModelUsers` and hides inactive accounts; the
   framework's password hashing (bcrypt) writes `users.password`.
+  `models.User` implements `auth.Authenticatable` (`AuthIdentifier`,
+  `AuthPassword`, `AuthRememberToken`): the framework reads those methods, not
+  the fields by name, and the compiler stops a user type that lacks one.
 - Permissions live in Postgres (`users` → `user_roles` → `role_permissions` →
   `permissions`) and are read on every request; the panel follows a revoked
   permission without a re-login.
@@ -128,12 +131,16 @@ docker compose run --rm backend ./app admin:bootstrap
 - `bootstrap/errors.go` renders every `/api` error as `{code, message}` (and
   validation `problems`), including framework errors such as
   `auth.Authenticate`, the API 404 fallback and body parsing. Web and Inertia
-  errors keep the framework's rendering.
+  errors keep the framework's rendering, except a CSRF token mismatch on an
+  Inertia request: that is matched by error (`ErrCSRFTokenMismatch`, never by
+  status) and sent back to the form with a `status` flash.
 - Inertia posts a JSON body with `Accept: application/json`, so `ExpectsJSON`
   alone would send the panel to the API face. The face is `jsonFace`:
-  `ExpectsJSON && X-Inertia == ""` — the same header the framework checks for
-  its 419 handling. The body is parsed by content type, never by face: the panel
-  posts JSON through Inertia.
+  `ExpectsJSON && X-Inertia == ""` — the same header the framework checks before
+  it reroutes a CSRF mismatch. A CSRF mismatch answers `403` with
+  `X-CSRF-Error: token-mismatch` (there is no `419` in the framework), and a
+  same-origin submit passes without a token. The body is parsed by content type,
+  never by face: the panel posts JSON through Inertia.
 - A failed login through Inertia answers `422` with `errors`, which the client
   shows on the form; a plain (non-Inertia) form post gets a redirect back with
   the same errors. A successful one redirects to `/`.

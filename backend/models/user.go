@@ -20,8 +20,8 @@ const (
 const RoleAdmin = "admin"
 
 // User is a platform account; the auth.Session middleware loads it from the
-// session on every request. The field names Password and RememberToken are
-// read by the framework's auth, so they stay.
+// session on every request. The Auth* methods below keep the framework from
+// reading the fields by name.
 type User struct {
 	ID            string    `json:"id"`
 	Email         string    `json:"email"`
@@ -30,6 +30,25 @@ type User struct {
 	IsActive      bool      `json:"is_active"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+// AuthIdentifier is the stable text the session stores to find the user again.
+func (u User) AuthIdentifier() string {
+	return u.ID
+}
+
+// AuthPassword is the hash a login is verified against.
+func (u User) AuthPassword() string {
+	return u.Password
+}
+
+// AuthRememberToken is the "remember me" token, empty when the user has none.
+func (u User) AuthRememberToken() string {
+	if u.RememberToken == nil {
+		return ""
+	}
+
+	return *u.RememberToken
 }
 
 // CurrentUser returns the authenticated user of the request, or nil.
