@@ -102,6 +102,8 @@ services:
       APP_KEY: ${APP_KEY:?set APP_KEY in .env}
       APP_DEBUG: ${APP_DEBUG:-true}
       APP_URL: https://admin.${APP_DOMAIN:-root-cms.localhost}
+      # Caddy's shared secret for the on-demand TLS ask endpoint.
+      INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:?set INTERNAL_API_SECRET in .env}
       # Creates the first admin in `./app admin:bootstrap`; changing them later
       # has no effect while an active admin exists.
       ADMIN_EMAIL: ${ADMIN_EMAIL:?set ADMIN_EMAIL in .env}
