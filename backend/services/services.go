@@ -7,10 +7,13 @@ import (
 	"go.laravel.com/config"
 )
 
-type Services struct{}
+type Services struct {
+	// InternalAPISecret is Caddy's shared secret for the on-demand TLS ask.
+	InternalAPISecret string
+}
 
 func New(env *config.Env, app *laravel.App) Services {
-	return Services{}
+	return Services{InternalAPISecret: env.Require("INTERNAL_API_SECRET")}
 }
 
 func From(ctx context.Context) *Services {

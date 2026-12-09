@@ -11,10 +11,14 @@ import (
 	"app/handlers/pageversions"
 	"app/handlers/sitedomains"
 	"app/handlers/sites"
+	"app/handlers/tlsallow"
 	"app/models"
 )
 
 func API(route *routing.Router, cfg *config.Config) {
+	// Caddy only: public routes answer /api/internal/* with 404.
+	route.Get("/internal/tls/allow", tlsallow.Show)
+
 	route.Post("/auth/login", auth.Login)
 	// Logout is idempotent: the handler ends a session when there is one and
 	// answers 204 either way. Requiring Authenticate here turned a second

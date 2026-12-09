@@ -47,7 +47,10 @@ Inertia share, so the switcher and the breadcrumbs need no request of their own.
 `/sites` lists the sites the session can access, `/sites/{site}` manages a site
 and its domains through modals, and `/sites/{site}/pages` lists the site's pages
 in a table with pagination while the page view edits a version, forks it,
-publishes, hides and deletes it. Every screen and action is one handler with two
+publishes, hides and deletes it. Caddy's on-demand TLS ask
+(`/api/internal/tls/allow`) allows only hosts in `site_domains`; it requires the
+shared `INTERNAL_API_SECRET` and compares it in constant time. Every screen and
+action is one handler with two
 faces: Inertia props for the panel and JSON for the API (`/api/v1/*`), with
 `api/openapi.yaml` as the contract.
 
@@ -79,8 +82,8 @@ The previous implementation is on `main` and in this branch's history.
   services.
 - `routes/` — `web.go`, `api.go`, `channels.go`.
 - `handlers/` — one package per resource (`sites`, `sitedomains`, `pages`,
-  `pageversions`, `pagepublications`, `auth`); each action serves the panel and
-  the API.
+  `pageversions`, `pagepublications`, `tlsallow`, `auth`); each action serves the
+  panel and the API.
 - `actions/` — the multi-step domain operations (`sites.go`, `pages.go`) and
   their SQL; every site-scoped query runs inside `support/tenant`.
 - `support/` — shared plumbing: `tenant` applies the RLS scope in a
