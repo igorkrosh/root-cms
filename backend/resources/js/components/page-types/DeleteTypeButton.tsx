@@ -31,7 +31,12 @@ export default function DeleteTypeButton({
                     <Trash2 aria-hidden className="size-4" />
                 </Button>
             ) : (
-                <Button size="sm" variant="ghost" onPress={() => state.open()}>
+                <Button
+                    className="border border-danger/40 bg-danger/10 text-danger hover:bg-danger/15"
+                    size="sm"
+                    variant="secondary"
+                    onPress={() => state.open()}
+                >
                     <Trash2 aria-hidden className="size-4" />
                     Delete
                 </Button>

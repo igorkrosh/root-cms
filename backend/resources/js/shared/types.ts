@@ -27,6 +27,7 @@ export interface Page {
 export interface PageTypeVariable {
     key: string;
     label: string;
+    type: 'text';
 }
 
 /** One layout the code ships; a page type renders through it. */
