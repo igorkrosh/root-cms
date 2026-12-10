@@ -3,8 +3,8 @@ import { Drawer, useOverlayState } from '@heroui/react';
 import type { ReactNode } from 'react';
 
 import Flash from '@/components/Flash';
-import { pageIDFromPath, pathnameOf, siteIDFromPath } from '@/shared/paths';
-import type { Page, SharedProps } from '@/shared/types';
+import { pageIDFromPath, pathnameOf, siteIDFromPath, typeIDFromPath } from '@/shared/paths';
+import type { Page, PageType, SharedProps } from '@/shared/types';
 import PageHeader from '@/shared/ui/PageHeader';
 import Sidebar, { SidebarContent } from '@/shared/ui/Sidebar';
 import SiteSwitcher from '@/shared/ui/SiteSwitcher';
@@ -15,6 +15,7 @@ export default function Admin({ children }: { children: ReactNode }) {
     const pathname = pathnameOf(page.url);
     const siteID = siteIDFromPath(pathname);
     const pageID = pageIDFromPath(pathname);
+    const typeID = typeIDFromPath(pathname);
     const sites = page.props.panelSites ?? [];
 
     // Outside a site route the switcher falls back to the first site, so the
@@ -30,6 +31,10 @@ export default function Admin({ children }: { children: ReactNode }) {
     const current = page.props.page as Page | undefined;
     if (siteID && pageID && current?.title) {
         labels[`/sites/${siteID}/pages/${pageID}`] = current.title;
+    }
+    const currentType = page.props.type as PageType | undefined;
+    if (siteID && typeID && currentType?.name) {
+        labels[`/sites/${siteID}/page-types/${typeID}`] = currentType.name;
     }
 
     const basePath = activeSiteID ? `/sites/${activeSiteID}` : '';

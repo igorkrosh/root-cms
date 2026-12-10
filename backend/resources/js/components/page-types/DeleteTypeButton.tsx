@@ -6,15 +6,36 @@ import FormError from '@/components/FormError';
 import type { PageType } from '@/shared/types';
 
 /** Deletes a page type no page uses. */
-export default function DeleteTypeButton({ siteID, type }: { siteID: string; type: PageType }) {
+export default function DeleteTypeButton({
+    siteID,
+    type,
+    iconOnly = false,
+}: {
+    siteID: string;
+    type: PageType;
+    iconOnly?: boolean;
+}) {
     const state = useOverlayState();
 
     return (
         <>
-            <Button size="sm" variant="ghost" onPress={() => state.open()}>
-                <Trash2 aria-hidden className="size-4" />
-                Delete
-            </Button>
+            {iconOnly ? (
+                <Button
+                    isIconOnly
+                    aria-label={`Delete ${type.name}`}
+                    className="text-danger"
+                    size="sm"
+                    variant="ghost"
+                    onPress={() => state.open()}
+                >
+                    <Trash2 aria-hidden className="size-4" />
+                </Button>
+            ) : (
+                <Button size="sm" variant="ghost" onPress={() => state.open()}>
+                    <Trash2 aria-hidden className="size-4" />
+                    Delete
+                </Button>
+            )}
 
             <Modal.Backdrop isOpen={state.isOpen} onOpenChange={(open) => state.setOpen(open)}>
                 <Modal.Container>

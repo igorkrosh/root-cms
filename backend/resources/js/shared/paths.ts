@@ -12,6 +12,13 @@ export function pageIDFromPath(pathname: string): string | null {
     return match ? match[1] : null;
 }
 
+/** The type id from `/sites/{site}/page-types/{type}/...`, or null. */
+export function typeIDFromPath(pathname: string): string | null {
+    const match = /^\/sites\/[^/]+\/page-types\/([^/]+)/.exec(pathname);
+
+    return match ? match[1] : null;
+}
+
 /** The pathname of an Inertia URL, without the query string or the hash. */
 export function pathnameOf(url: string): string {
     return url.split(/[?#]/)[0] || '/';

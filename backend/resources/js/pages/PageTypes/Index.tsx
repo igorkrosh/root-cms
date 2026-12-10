@@ -1,7 +1,10 @@
-import { Card } from '@heroui/react';
+import { Link, router } from '@inertiajs/react';
+import { Card, Pagination, Table } from '@heroui/react';
+import { Pencil } from 'lucide-react';
 
 import DeleteTypeButton from '@/components/page-types/DeleteTypeButton';
 import TypeFormButton from '@/components/page-types/TypeFormButton';
+import { pageNumbers } from '@/shared/paths';
 import type { List, PageType, PageTypeLayout } from '@/shared/types';
 
 interface Props {
@@ -9,11 +12,46 @@ interface Props {
     types: List<PageType>;
     layouts: List<PageTypeLayout>;
     canManage: boolean;
+    page: number;
+    pageSize: number;
 }
 
-export default function Index({ siteID, types, layouts, canManage }: Props) {
+const dateFormat = new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+});
+
+const iconClass =
+    'inline-flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-secondary hover:text-foreground';
+
+function formatDate(value: string): string {
+    return dateFormat.format(new Date(value));
+}
+
+function fieldCount(variables: PageType['variables']): string {
+    if (variables.length === 0) {
+        return '—';
+    }
+
+    return variables.length === 1 ? '1 text field' : `${variables.length} text fields`;
+}
+
+export default function Index({ siteID, types, layouts, canManage, page, pageSize }: Props) {
+    const total = types.total;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const first = total === 0 ? 0 : (page - 1) * pageSize + 1;
+    const last = Math.min(page * pageSize, total);
+
+    function goTo(next: number) {
+        router.get(
+            `/sites/${siteID}/page-types`,
+            { offset: (next - 1) * pageSize },
+            { preserveScroll: true, preserveState: true },
+        );
+    }
+
     return (
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+        <div className="flex w-full flex-col gap-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="space-y-1">
                     <h1 className="text-2xl font-semibold tracking-tight">Types</h1>
@@ -35,50 +73,97 @@ export default function Index({ siteID, types, layouts, canManage }: Props) {
                         </Card.Description>
                     </Card.Header>
                 </Card>
-            ) : null}
+            ) : (
+                <Card className="p-0">
+                    <Table>
+                        <Table.ScrollContainer>
+                            <Table.Content aria-label="Types" className="min-w-[820px]">
+                                <Table.Header>
+                                    <Table.Column isRowHeader>Type</Table.Column>
+                                    <Table.Column className="w-[180px]">Layout</Table.Column>
+                                    <Table.Column className="w-[140px]">Text fields</Table.Column>
+                                    <Table.Column className="w-[180px]">Updated</Table.Column>
+                                    <Table.Column className="w-[100px]">
+                                        <span className="sr-only">Actions</span>
+                                    </Table.Column>
+                                </Table.Header>
+                                <Table.Body>
+                                    {types.items.map((type) => (
+                                        <Table.Row key={type.id}>
+                                            <Table.Cell>
+                                                <span className="font-medium text-foreground">{type.name}</span>
+                                            </Table.Cell>
+                                            <Table.Cell className="w-[180px]">
+                                                <code className="text-sm text-muted">{type.layout}</code>
+                                            </Table.Cell>
+                                            <Table.Cell className="w-[140px]">
+                                                <span className="text-sm text-muted">{fieldCount(type.variables)}</span>
+                                            </Table.Cell>
+                                            <Table.Cell className="w-[180px]">
+                                                <span className="whitespace-nowrap text-sm text-muted">
+                                                    {formatDate(type.updated_at)}
+                                                </span>
+                                            </Table.Cell>
+                                            <Table.Cell className="w-[100px]">
+                                                {canManage ? (
+                                                    <div className="flex items-center justify-end gap-1">
+                                                        <Link
+                                                            aria-label={`Edit ${type.name}`}
+                                                            className={iconClass}
+                                                            href={`/sites/${siteID}/page-types/${type.id}`}
+                                                            title="Edit"
+                                                        >
+                                                            <Pencil aria-hidden className="size-4" />
+                                                        </Link>
+                                                        <DeleteTypeButton iconOnly siteID={siteID} type={type} />
+                                                    </div>
+                                                ) : null}
+                                            </Table.Cell>
+                                        </Table.Row>
+                                    ))}
+                                </Table.Body>
+                            </Table.Content>
+                        </Table.ScrollContainer>
+                    </Table>
+                </Card>
+            )}
 
-            <ul className="flex flex-col gap-3">
-                {types.items.map((type) => (
-                    <li key={type.id}>
-                        <Card>
-                            <Card.Header>
-                                <div className="flex flex-wrap items-start justify-between gap-3">
-                                    <div className="min-w-0 space-y-1">
-                                        <Card.Title>{type.name}</Card.Title>
-                                        <Card.Description>
-                                            Layout <code className="text-foreground">{type.layout}</code> ·{' '}
-                                            {type.variables.length === 1
-                                                ? '1 text field'
-                                                : `${type.variables.length} text fields`}
-                                        </Card.Description>
-                                    </div>
-                                    {canManage ? (
-                                        <div className="flex items-center gap-2">
-                                            <TypeFormButton layouts={layouts} siteID={siteID} type={type} />
-                                            <DeleteTypeButton siteID={siteID} type={type} />
-                                        </div>
-                                    ) : null}
-                                </div>
-                            </Card.Header>
-                            {type.variables.length > 0 ? (
-                                <Card.Content>
-                                    <ul className="flex flex-wrap gap-2">
-                                        {type.variables.map((variable) => (
-                                            <li
-                                                className="rounded-full bg-default px-2 py-0.5 text-xs text-muted"
-                                                key={variable.key}
-                                            >
-                                                <span className="text-foreground">{variable.label}</span> ·{' '}
-                                                {variable.key}
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </Card.Content>
-                            ) : null}
-                        </Card>
-                    </li>
-                ))}
-            </ul>
+            {totalPages > 1 ? (
+                <Pagination>
+                    <Pagination.Summary>
+                        Showing {first}–{last} of {total} types
+                    </Pagination.Summary>
+                    <Pagination.Content>
+                        <Pagination.Item>
+                            <Pagination.Previous isDisabled={page === 1} onPress={() => goTo(page - 1)}>
+                                <Pagination.PreviousIcon />
+                                <span>Previous</span>
+                            </Pagination.Previous>
+                        </Pagination.Item>
+
+                        {pageNumbers(page, totalPages).map((value, index) =>
+                            value === 'ellipsis' ? (
+                                <Pagination.Item key={`ellipsis-${index}`}>
+                                    <Pagination.Ellipsis />
+                                </Pagination.Item>
+                            ) : (
+                                <Pagination.Item key={value}>
+                                    <Pagination.Link isActive={value === page} onPress={() => goTo(value)}>
+                                        {value}
+                                    </Pagination.Link>
+                                </Pagination.Item>
+                            ),
+                        )}
+
+                        <Pagination.Item>
+                            <Pagination.Next isDisabled={page === totalPages} onPress={() => goTo(page + 1)}>
+                                <span>Next</span>
+                                <Pagination.NextIcon />
+                            </Pagination.Next>
+                        </Pagination.Item>
+                    </Pagination.Content>
+                </Pagination>
+            ) : null}
         </div>
     );
 }

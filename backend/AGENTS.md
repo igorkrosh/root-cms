@@ -49,7 +49,8 @@ and its domains through modals, and `/sites/{site}/pages` lists the site's pages
 in a table with pagination while the page view edits a version, forks it,
 publishes, hides and deletes it. A page pins a site-scoped type at
 `/sites/{site}/page-types`; a type names a code layout and its text variables,
-and the editor renders one field per variable. Caddy's on-demand TLS ask
+the list creates one by name, and `/sites/{site}/page-types/{type}` holds the
+editor where the layout and the text fields are set. Caddy's on-demand TLS ask
 (`/api/internal/tls/allow`) allows only hosts in `site_domains`; it requires the
 shared `INTERNAL_API_SECRET` and compares it in constant time. Every screen and
 action is one handler with two
@@ -103,13 +104,13 @@ The previous implementation is on `main` and in this branch's history.
 - `database/` — migrations, factories, seeders, schema dumps.
 - `resources/` — `js/pages/` (Inertia pages: `Auth/Login`, `Dashboard`,
   `Profile`, `Sites/Index`, `Sites/Show`, `Pages/Index`, `Pages/Show`,
-  `PageTypes/Index`, `Error`),
+  `PageTypes/Index`, `PageTypes/Show`, `Error`),
   `js/layouts/Admin.tsx`, `js/shared/` (`types.ts`, `paths.ts`,
   `ui/` — the sidebar, page header, site switcher, user menu, navigation and
   theme helpers it shares with the pages), `js/components/` (`FormError`,
   `Flash` shows the session `status` flash as a toast and mounts once per
-  layout, `sites/`, `pages/` and `page-types/` hold the modal and table
-  pieces), `js/app.tsx`,
+  layout, `sites/`, `pages/` and `page-types/` hold the table, the type editor
+  and the create modal), `js/app.tsx`,
   `css/app.css` (Tailwind v4 + HeroUI styles), `views/app.html` (root view and
   the pre-paint theme script), `views/layouts/` (public page layouts — Laravel
   views) and `views/public/not_found.html`.
