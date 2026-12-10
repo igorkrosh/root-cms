@@ -54,6 +54,65 @@ func TestAnAdminCreatesAPageType(t *testing.T) {
 		AssertProp("canManage", true)
 }
 
+func TestPageTypesArePaged(t *testing.T) {
+	client := tests.New(t)
+	admin := newUser(t, client, "admin@example.com", true, models.RoleAdmin)
+	client = client.ActingAs(admin)
+	site := createSite(t, client, "Site A", "site-a.localhost")
+	base := "/api/v1/sites/" + site + "/page-types"
+
+	for _, name := range []string{"Alpha", "Beta", "Gamma"} {
+		client.PostJSON(base, map[string]string{"name": name, "layout": "base"}).AssertStatus(201)
+	}
+
+	client.GetJSON(base+"?limit=1&offset=1").
+		AssertOK().
+		AssertJSONPath("total", 3).
+		AssertJSONPath("items.0.name", "Beta")
+
+	client.Get("/sites/"+site+"/page-types?offset=20").
+		AssertOK().
+		AssertInertia("PageTypes/Index").
+		AssertProp("types.total", 3).
+		AssertProp("page", 2).
+		AssertProp("pageSize", 20)
+}
+
+func TestAPageTypeIsEditedOnItsPage(t *testing.T) {
+	client := tests.New(t)
+	admin := newUser(t, client, "admin@example.com", true, models.RoleAdmin)
+	client = client.ActingAs(admin)
+	site := createSite(t, client, "Site A", "site-a.localhost")
+
+	created := client.PostJSON("/api/v1/sites/"+site+"/page-types", map[string]string{
+		"name": "News", "layout": "base",
+	}).AssertStatus(201).JSON[pageTypeJSON]()
+
+	show := "/sites/" + site + "/page-types/" + created.ID
+
+	client.Get(show).
+		AssertOK().
+		AssertInertia("PageTypes/Show").
+		AssertProp("type.name", "News").
+		AssertProp("canManage", true)
+
+	client.From(show).Put(show, url.Values{
+		"name":   {"Article"},
+		"layout": {"base"},
+	}).AssertRedirect(show)
+
+	client.GetJSON("/api/v1/sites/"+site+"/page-types/"+created.ID).
+		AssertOK().
+		AssertJSONPath("name", "Article")
+
+	member := newMember(t, client, "member@example.com")
+	grantMembership(t, client, site, member.ID)
+	client.ActingAs(member).Get(show).
+		AssertOK().
+		AssertInertia("PageTypes/Show").
+		AssertProp("canManage", false)
+}
+
 func TestAPageTypeIsValidatedAndUnique(t *testing.T) {
 	client := tests.New(t)
 	admin := newUser(t, client, "admin@example.com", true, models.RoleAdmin)

@@ -212,7 +212,9 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	types, err := actions.ListPageTypes(r, viewer, siteID)
+	// shortcut: the editor loads up to 100 types without paging; add selector
+	// paging when a site grows past that.
+	types, typeTotal, err := actions.ListPageTypes(r, viewer, siteID, 100, 0)
 	if err != nil {
 		return Error(r, err)
 	}
@@ -225,7 +227,7 @@ func Show(r *web.Request) *web.Response {
 		"publishedVersion": toVersionPtr(detail.PublishedVersion),
 		"versions":         VersionList{Items: toVersions(versions), Total: total},
 		"version":          toVersionPtr(selected),
-		"types":            pagetypes.PageTypeList{Items: pagetypes.ToPageTypes(types), Total: int64(len(types))},
+		"types":            pagetypes.PageTypeList{Items: pagetypes.ToPageTypes(types), Total: typeTotal},
 		"canWrite":         canWrite,
 		"canPublish":       canPublish,
 	})

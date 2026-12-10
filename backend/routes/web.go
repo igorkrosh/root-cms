@@ -49,6 +49,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 	panel.Get("/sites/{site}/page-types", pagetypes.Index).
 		Name("sites.page-types.index").
 		Where("site", routing.UUID)
+	panel.Get("/sites/{site}/page-types/{type}", pagetypes.Show).
+		Name("sites.page-types.show").
+		Where("site", routing.UUID).
+		Where("type", routing.UUID)
 
 	typeManager := panel.Middleware(auth.RequirePermission(models.PermissionTypesManage))
 	typeManager.Post("/sites/{site}/page-types", pagetypes.Store).

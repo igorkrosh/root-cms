@@ -49,21 +49,39 @@ type pageTypeRow struct {
 	UpdatedAt time.Time
 }
 
-// ListPageTypes returns the site's types by name. A site has few types, so the
-// list is not paged.
-func ListPageTypes(ctx context.Context, viewer Viewer, siteID uuid.UUID) ([]PageType, error) {
-	return tenant.Value(ctx, pageScope(viewer, siteID), func(ctx context.Context) ([]PageType, error) {
+type pageTypeList struct {
+	Items []PageType
+	Total int64
+}
+
+// ListPageTypes returns one page of the site's types by name, and the total.
+func ListPageTypes(
+	ctx context.Context,
+	viewer Viewer,
+	siteID uuid.UUID,
+	limit, offset int,
+) ([]PageType, int64, error) {
+	limit, offset = pageBounds(limit, offset)
+
+	result, err := tenant.Value(ctx, pageScope(viewer, siteID), func(ctx context.Context) (pageTypeList, error) {
 		if err := ensureSite(ctx, viewer, siteID); err != nil {
-			return nil, err
+			return pageTypeList{}, err
 		}
 
 		rows, err := db.Select[pageTypeRow](ctx, `
 			SELECT id, site_id, name, layout, variables, created_at, updated_at
 			FROM page_types
 			WHERE site_id = ?
-			ORDER BY lower(name), id`, siteID)
+			ORDER BY lower(name), id
+			LIMIT ? OFFSET ?`, siteID, limit, offset)
 		if err != nil {
-			return nil, err
+			return pageTypeList{}, err
+		}
+
+		total, err := db.SelectOne[int64](ctx,
+			`SELECT count(*) FROM page_types WHERE site_id = ?`, siteID)
+		if err != nil {
+			return pageTypeList{}, err
 		}
 
 		types := make([]PageType, 0, len(rows))
@@ -71,8 +89,13 @@ func ListPageTypes(ctx context.Context, viewer Viewer, siteID uuid.UUID) ([]Page
 			types = append(types, pageTypeFromRow(row))
 		}
 
-		return types, nil
+		return pageTypeList{Items: types, Total: total}, nil
 	})
+	if err != nil {
+		return nil, 0, err
+	}
+
+	return result.Items, result.Total, nil
 }
 
 // GetPageType returns one type of the site.

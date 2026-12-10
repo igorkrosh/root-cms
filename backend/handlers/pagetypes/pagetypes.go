@@ -70,6 +70,14 @@ func (f *typeInput) Rules() validation.Rules {
 	)
 }
 
+type pagination struct {
+	Limit  int `json:"limit"`
+	Offset int `json:"offset"`
+}
+
+// panelPageSize is the types table size; the API keeps the shared default.
+const panelPageSize = 20
+
 // Index lists the site's types by name.
 func Index(r *web.Request) *web.Response {
 	siteID, err := siteID(r)
@@ -82,12 +90,21 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	found, err := actions.ListPageTypes(r, viewer, siteID)
+	params, err := r.Query[pagination]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if !api.Face(r) && (params.Limit <= 0 || params.Limit > panelPageSize) {
+		params.Limit = panelPageSize
+	}
+
+	found, total, err := actions.ListPageTypes(r, viewer, siteID, params.Limit, params.Offset)
 	if err != nil {
 		return Error(r, err)
 	}
 
-	list := PageTypeList{Items: ToPageTypes(found), Total: int64(len(found))}
+	list := PageTypeList{Items: ToPageTypes(found), Total: total}
 	if api.Face(r) {
 		return web.JSON(list)
 	}
@@ -104,10 +121,21 @@ func Index(r *web.Request) *web.Response {
 		"types":     list,
 		"layouts":   layouts.Available(),
 		"canManage": canManage,
+		"page":      pageNumber(params.Limit, params.Offset),
+		"pageSize":  params.Limit,
 	})
 }
 
-// Show answers one type.
+// pageNumber turns an offset into the 1-based page the table shows.
+func pageNumber(limit, offset int) int {
+	if limit <= 0 || offset < 0 {
+		return 1
+	}
+
+	return offset/limit + 1
+}
+
+// Show answers one type: JSON for the API, the editor page for the panel.
 func Show(r *web.Request) *web.Response {
 	siteID, typeID, viewer, err := scope(r)
 	if err != nil {
@@ -119,7 +147,23 @@ func Show(r *web.Request) *web.Response {
 		return Error(r, err)
 	}
 
-	return web.JSON(ToPageType(found))
+	if api.Face(r) {
+		return web.JSON(ToPageType(found))
+	}
+
+	canManage, err := models.Can(r, models.PermissionTypesManage)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	head.Merge(r, head.Head{Title: found.Name})
+
+	return inertia.Render("PageTypes/Show", inertia.Props{
+		"siteID":    siteID,
+		"type":      ToPageType(found),
+		"layouts":   layouts.Available(),
+		"canManage": canManage,
+	})
 }
 
 // Store creates a type.
@@ -148,7 +192,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Created(ToPageType(found))
 	}
 
-	return web.Redirect(typesURL(siteID))
+	return web.Redirect(typeURL(siteID, found.ID))
 }
 
 // Update replaces a type.
@@ -172,7 +216,7 @@ func Update(r *web.Request) *web.Response {
 		return web.JSON(ToPageType(found))
 	}
 
-	return web.Redirect(typesURL(siteID))
+	return web.Redirect(typeURL(siteID, typeID))
 }
 
 // Destroy deletes a type no page uses.
@@ -308,6 +352,10 @@ func typeID(r *web.Request) (uuid.UUID, error) {
 
 func typesURL(siteID uuid.UUID) string {
 	return "/sites/" + siteID.String() + "/page-types"
+}
+
+func typeURL(siteID, typeID uuid.UUID) string {
+	return typesURL(siteID) + "/" + typeID.String()
 }
 
 func ToPageType(found actions.PageType) PageType {
