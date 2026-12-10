@@ -105,8 +105,8 @@ which layout renders it:
   "name": "News",
   "layout": "base",
   "variables": [
-    { "key": "lead", "label": "Lead" },
-    { "key": "body", "label": "Body" }
+    { "key": "lead", "label": "Lead", "type": "text" },
+    { "key": "body", "label": "Body", "type": "text" }
   ]
 }
 ```
@@ -121,7 +121,9 @@ which layout renders it:
   name is title-cased (`news-article` becomes "News Article").
 - `name` is unique within the site. `key` is unique within the type and matches
   `^[a-z][a-z0-9_]*$`; `label` is the editor-facing name.
-- Only text variables exist today; a richer field kind is a later pass.
+- Every variable carries a `type`; `text` is the only kind today and an omitted
+  or empty value reads as `text`. A richer field kind is a later pass; an unknown
+  kind is rejected with `422`.
 - A page pins one type through `pages.type_id` (null for a free-form page). The
   type is chosen in the page editor from the site's types and can be changed;
   switching it hides values whose keys the new type does not declare, and

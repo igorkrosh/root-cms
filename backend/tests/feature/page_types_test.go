@@ -17,6 +17,7 @@ type pageTypeJSON struct {
 	Variables []struct {
 		Key   string `json:"key"`
 		Label string `json:"label"`
+		Type  string `json:"type"`
 	} `json:"variables"`
 }
 
@@ -37,6 +38,9 @@ func TestAnAdminCreatesAPageType(t *testing.T) {
 
 	if len(created.Variables) != 2 || created.Variables[0].Key != "lead" {
 		t.Fatalf("variables = %+v, want lead and body", created.Variables)
+	}
+	if created.Variables[0].Type != "text" {
+		t.Fatalf("variable type = %q, want text", created.Variables[0].Type)
 	}
 
 	client.AssertDatabaseHas("page_types", db.Values{"site_id": site, "name": "News", "layout": "base"})
@@ -129,6 +133,11 @@ func TestAPageTypeIsValidatedAndUnique(t *testing.T) {
 	client.PostJSON(base, map[string]any{
 		"name": "Article", "layout": "base",
 		"variables": []map[string]string{{"key": "Bad Key", "label": "Bad"}},
+	}).AssertStatus(422)
+
+	client.PostJSON(base, map[string]any{
+		"name": "Article", "layout": "base",
+		"variables": []map[string]string{{"key": "lead", "label": "Lead", "type": "image"}},
 	}).AssertStatus(422)
 
 	client.PostJSON(base, map[string]any{

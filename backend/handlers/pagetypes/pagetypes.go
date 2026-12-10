@@ -26,6 +26,7 @@ import (
 type Variable struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
+	Type  string `json:"type"`
 }
 
 // PageType is the API shape of a page type.
@@ -47,6 +48,7 @@ type PageTypeList struct {
 type variable struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
+	Type  string `json:"type"`
 }
 
 func (f *variable) Rules() validation.Rules {
@@ -265,9 +267,18 @@ func input(r *web.Request) (string, string, []actions.PageTypeVariable, *web.Res
 		}
 		seen[key] = struct{}{}
 
+		kind := strings.TrimSpace(item.Type)
+		if kind == "" {
+			kind = "text"
+		}
+		if kind != "text" {
+			return "", "", nil, web.Invalid("variables", "Only text variables exist.")
+		}
+
 		variables = append(variables, actions.PageTypeVariable{
 			Key:   key,
 			Label: strings.TrimSpace(item.Label),
+			Type:  kind,
 		})
 	}
 
@@ -361,7 +372,7 @@ func typeURL(siteID, typeID uuid.UUID) string {
 func ToPageType(found actions.PageType) PageType {
 	variables := make([]Variable, 0, len(found.Variables))
 	for _, variable := range found.Variables {
-		variables = append(variables, Variable{Key: variable.Key, Label: variable.Label})
+		variables = append(variables, Variable{Key: variable.Key, Label: variable.Label, Type: variable.Type})
 	}
 
 	return PageType{

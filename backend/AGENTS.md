@@ -50,7 +50,8 @@ in a table with pagination while the page view edits a version, forks it,
 publishes, hides and deletes it. A page pins a site-scoped type at
 `/sites/{site}/page-types`; a type names a code layout and its text variables,
 the list creates one by name, and `/sites/{site}/page-types/{type}` holds the
-editor where the layout and the text fields are set. Caddy's on-demand TLS ask
+editor: a settings card for the name and layout and a table of typed variables
+with reordering. Caddy's on-demand TLS ask
 (`/api/internal/tls/allow`) allows only hosts in `site_domains`; it requires the
 shared `INTERNAL_API_SECRET` and compares it in constant time. Every screen and
 action is one handler with two
@@ -58,14 +59,16 @@ faces: Inertia props for the panel and JSON for the API (`/api/v1/*`), with
 `api/openapi.yaml` as the contract.
 
 Page types and their text variables are implemented: a type stores a name, a
-registered layout and `{key,label}` variables, a page pins one (`pages.type_id`),
-and a version stores the values in `page_versions.variables`. A layout is any
+registered layout and `{key,label,type}` variables, a page pins one
+(`pages.type_id`), and a version stores the values in
+`page_versions.variables`. A layout is any
 top-level Laravel view under `resources/views/layouts/`; `support/layouts`
 discovers them (a `_` file name is a hidden partial, an optional
 `{{/* title: … */}}` comment localizes the panel name) and `GET
 /api/v1/layouts` lists them; the public renderer renders the type's
-layout (or `base`) with the title, SEO and variables. Only text fields exist;
-blocks, preview links and the `theme/` renderer are not ported. Tokens, Users
+layout (or `base`) with the title, SEO and variables. Every variable carries
+`type: text` today; blocks, preview links and the `theme/` renderer are not
+ported. Tokens, Users
 and Settings are “Soon”.
 
 The auth and content tables are a new baseline for this Go application, not an

@@ -1503,6 +1503,14 @@ components:
           type: string
           minLength: 1
           maxLength: 100
+        type:
+          type: string
+          enum: [text]
+          default: text
+          description: >
+            The kind of field. Only `text` exists today. Always present in
+            responses; an omitted or empty value on input means `text`, and an
+            unknown kind is rejected with 422.
     PageType:
       type: object
       additionalProperties: false

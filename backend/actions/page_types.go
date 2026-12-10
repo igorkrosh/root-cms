@@ -16,6 +16,7 @@ import (
 type PageTypeVariable struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
+	Type  string `json:"type"`
 }
 
 // PageType is the site-scoped structure of a page: the code layout it renders
@@ -244,6 +245,11 @@ func pageTypeFromRow(row pageTypeRow) PageType {
 	variables := row.Variables.V
 	if variables == nil {
 		variables = []PageTypeVariable{}
+	}
+	for index := range variables {
+		if variables[index].Type == "" {
+			variables[index].Type = "text"
+		}
 	}
 
 	return PageType{
