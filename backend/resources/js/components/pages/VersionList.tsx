@@ -109,6 +109,14 @@ export default function VersionList({
                                                         ) : null}
                                                     </div>
                                                     <span className="truncate text-xs text-muted">{version.title}</span>
+                                                    {version.comment ? (
+                                                        <span
+                                                            className="truncate text-xs text-muted"
+                                                            title={version.comment}
+                                                        >
+                                                            {version.comment}
+                                                        </span>
+                                                    ) : null}
                                                 </div>
                                             </Table.Cell>
                                             <Table.Cell>

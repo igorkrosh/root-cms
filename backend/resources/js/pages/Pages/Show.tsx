@@ -7,7 +7,16 @@ import CreateVersionButton from '@/components/pages/CreateVersionButton';
 import DeletePageButton from '@/components/pages/DeletePageButton';
 import VersionList from '@/components/pages/VersionList';
 import FormError from '@/components/FormError';
-import type { List, Page, PageType, SharedProps, Version } from '@/shared/types';
+import type { List, Page, PageType, PageTypeVersion, SharedProps, Version } from '@/shared/types';
+
+const dateFormat = new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+});
+
+function formatDate(value: string): string {
+    return dateFormat.format(new Date(value));
+}
 
 interface Props {
     siteID: string;
@@ -16,6 +25,8 @@ interface Props {
     versions: List<Version>;
     version: Version | null;
     types: List<PageType>;
+    typeVersions: List<PageTypeVersion>;
+    typeVersion: PageTypeVersion | null;
     canWrite: boolean;
     canPublish: boolean;
 }
@@ -27,6 +38,8 @@ export default function Show({
     versions,
     version,
     types,
+    typeVersions,
+    typeVersion,
     canWrite,
     canPublish,
 }: Props) {
@@ -73,6 +86,8 @@ export default function Show({
             publicHost={site?.host}
             siteID={siteID}
             types={types}
+            typeVersion={typeVersion}
+            typeVersions={typeVersions}
             version={version}
             versions={versions}
         />
@@ -86,6 +101,8 @@ function VersionEditor({
     versions,
     version,
     types,
+    typeVersions,
+    typeVersion,
     canWrite,
     canPublish,
     publicHost,
@@ -96,6 +113,8 @@ function VersionEditor({
     versions: List<Version>;
     version: Version;
     types: List<PageType>;
+    typeVersions: List<PageTypeVersion>;
+    typeVersion: PageTypeVersion | null;
     canWrite: boolean;
     canPublish: boolean;
     publicHost?: string;
@@ -106,10 +125,16 @@ function VersionEditor({
         seo: { ...version.seo },
         variables: { ...version.variables },
         name: version.name,
+        comment: version.comment,
         revision: version.revision,
     });
     const pathForm = useForm({ path: page.path });
-    const typeForm = useForm<{ type_id: string | null }>({ type_id: page.type_id });
+    const typeForm = useForm<{ type_id: string | null; type_version_id: string | null }>({
+        type_id: page.type_id,
+        type_version_id: page.type_version_id,
+    });
+
+    const typeChanged = typeForm.data.type_id !== page.type_id;
 
     const isPointer = page.published_version_id === version.id;
     const isLive = page.status === 'published' && isPointer;
@@ -119,9 +144,9 @@ function VersionEditor({
         event?.preventDefault();
         form.transform((data) => ({
             ...data,
-            variables: pageType
+            variables: typeVersion
                 ? Object.fromEntries(
-                      pageType.variables.map((variable) => [variable.key, data.variables[variable.key] ?? '']),
+                      typeVersion.variables.map((variable) => [variable.key, data.variables[variable.key] ?? '']),
                   )
                 : {},
         }));
@@ -246,12 +271,13 @@ function VersionEditor({
                                         placeholder="No type"
                                         value={typeForm.data.type_id ?? 'none'}
                                         variant="secondary"
-                                        onChange={(value) =>
-                                            typeForm.setData(
-                                                'type_id',
-                                                value === null || value === 'none' ? null : String(value),
-                                            )
-                                        }
+                                        onChange={(value) => {
+                                            const typeID = value === null || value === 'none' ? null : String(value);
+                                            typeForm.setData({
+                                                type_id: typeID,
+                                                type_version_id: null,
+                                            });
+                                        }}
                                     >
                                         <Label>Type</Label>
                                         <Select.Trigger>
@@ -274,6 +300,58 @@ function VersionEditor({
                                         </Select.Popover>
                                     </Select>
                                     <FormError>{typeForm.errors.type_id}</FormError>
+
+                                    {typeForm.data.type_id && !typeChanged && typeVersions.items.length > 0 ? (
+                                        <>
+                                            <Select
+                                                isDisabled={!canWrite || typeForm.processing}
+                                                placeholder="Follow active"
+                                                value={typeForm.data.type_version_id ?? 'active'}
+                                                variant="secondary"
+                                                onChange={(value) =>
+                                                    typeForm.setData(
+                                                        'type_version_id',
+                                                        value === null || value === 'active' ? null : String(value),
+                                                    )
+                                                }
+                                            >
+                                                <Label>Type version</Label>
+                                                <Select.Trigger>
+                                                    <Select.Value />
+                                                    <Select.Indicator />
+                                                </Select.Trigger>
+                                                <Select.Popover>
+                                                    <ListBox>
+                                                        <ListBox.Item id="active" textValue="Follow active">
+                                                            Follow active
+                                                            <ListBox.ItemIndicator />
+                                                        </ListBox.Item>
+                                                        {typeVersions.items.map((item) => (
+                                                            <ListBox.Item
+                                                                key={item.id}
+                                                                id={item.id}
+                                                                textValue={`Version of ${formatDate(item.created_at)}`}
+                                                            >
+                                                                {formatDate(item.created_at)}
+                                                                {item.id === pageType?.active_version_id
+                                                                    ? ' · active'
+                                                                    : ''}
+                                                                <ListBox.ItemIndicator />
+                                                            </ListBox.Item>
+                                                        ))}
+                                                    </ListBox>
+                                                </Select.Popover>
+                                            </Select>
+                                            <FormError>{typeForm.errors.type_version_id}</FormError>
+                                        </>
+                                    ) : null}
+
+                                    {typeChanged ? (
+                                        <p className="text-sm text-muted">
+                                            Save the new type first, then choose one of its versions.
+                                        </p>
+                                    ) : null}
+
                                     {canWrite && typeForm.isDirty ? (
                                         <div className="flex items-center gap-2">
                                             <Button
@@ -288,7 +366,10 @@ function VersionEditor({
                                                 type="button"
                                                 variant="ghost"
                                                 onPress={() => {
-                                                    typeForm.setData('type_id', page.type_id);
+                                                    typeForm.setData({
+                                                        type_id: page.type_id,
+                                                        type_version_id: page.type_version_id,
+                                                    });
                                                     typeForm.clearErrors();
                                                 }}
                                             >
@@ -342,6 +423,17 @@ function VersionEditor({
                                             <Label>Title</Label>
                                             <Input placeholder="About us" />
                                             <FormError>{form.errors.title}</FormError>
+                                        </TextField>
+
+                                        <TextField
+                                            isDisabled={!canWrite}
+                                            value={form.data.comment}
+                                            variant="secondary"
+                                            onChange={(comment) => form.setData('comment', comment)}
+                                        >
+                                            <Label>Comment</Label>
+                                            <TextArea rows={2} placeholder="What changed and why" />
+                                            <FormError>{form.errors.comment}</FormError>
                                         </TextField>
                                     </form>
 
@@ -488,20 +580,23 @@ function VersionEditor({
                 </Tabs.Panel>
 
                 <Tabs.Panel className="pt-4" id="content">
-                    {pageType ? (
+                    {typeVersion ? (
                         <Card>
                             <Card.Header>
-                                <Card.Title>{pageType.name} content</Card.Title>
+                                <Card.Title>{pageType?.name ?? 'Page'} content</Card.Title>
                                 <Card.Description>
                                     These text fields belong to this version and render through the{' '}
-                                    <code className="text-foreground">{pageType.layout}</code> layout.
+                                    <code className="text-foreground">{typeVersion.layout}</code> layout
+                                    {page.type_version_id
+                                        ? ' of a pinned type version.'
+                                        : ' of the active type version.'}
                                 </Card.Description>
                             </Card.Header>
                             <Card.Content className="flex flex-col gap-4">
-                                {pageType.variables.length === 0 ? (
+                                {typeVersion.variables.length === 0 ? (
                                     <p className="text-sm text-muted">This type defines no text fields.</p>
                                 ) : (
-                                    pageType.variables.map((variable) => (
+                                    typeVersion.variables.map((variable) => (
                                         <TextField
                                             isDisabled={!canWrite}
                                             key={variable.key}

@@ -9,8 +9,11 @@ import type { List, PageTypeLayout, PageTypeVariable } from '@/shared/types';
 
 export interface TypeFormData {
     name: string;
+    versionName: string;
+    comment: string;
     layout: string;
     variables: PageTypeVariable[];
+    revision: number;
 }
 
 interface Draft {
@@ -32,12 +35,14 @@ export default function TypeForm({
     layouts,
     updatedAt,
     canManage,
+    canRename,
     onSubmit,
 }: {
     form: InertiaFormProps<TypeFormData>;
     layouts: List<PageTypeLayout>;
     updatedAt: string;
     canManage: boolean;
+    canRename: boolean;
     onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
     const [draft, setDraft] = useState<Draft | null>(null);
@@ -100,6 +105,8 @@ export default function TypeForm({
 
     return (
         <form className="flex flex-col gap-6" onSubmit={onSubmit}>
+            <FormError>{form.errors.revision}</FormError>
+
             <Card>
                 <Card.Header>
                     <Card.Title>Settings</Card.Title>
@@ -109,15 +116,18 @@ export default function TypeForm({
                 </Card.Header>
                 <Card.Content className="grid gap-4 sm:grid-cols-2">
                     <TextField
-                        isDisabled={!canManage}
+                        isDisabled={!canManage || !canRename}
                         isRequired
                         value={form.data.name}
                         variant="secondary"
                         onChange={(name) => form.setData('name', name)}
                     >
-                        <Label>Name</Label>
+                        <Label>Type name</Label>
                         <Input placeholder="News" />
-                        <FormError>{form.errors.name}</FormError>
+                        {canRename ? <FormError>{form.errors.name}</FormError> : null}
+                        {canRename ? null : (
+                            <p className="text-xs text-muted">The type name is edited on the active version.</p>
+                        )}
                     </TextField>
 
                     <div>

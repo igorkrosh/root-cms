@@ -1,5 +1,5 @@
 import { Form } from '@inertiajs/react';
-import { Button, Input, Label, Modal, TextField, useOverlayState } from '@heroui/react';
+import { Button, Input, Label, Modal, TextArea, TextField, useOverlayState } from '@heroui/react';
 import { GitBranch, GitCommitHorizontal } from 'lucide-react';
 
 import FormError from '@/components/FormError';
@@ -91,6 +91,11 @@ export default function CreateVersionButton({
                                                 }
                                             />
                                             <FormError>{errors.name}</FormError>
+                                        </TextField>
+                                        <TextField name="comment" variant="secondary">
+                                            <Label>Comment</Label>
+                                            <TextArea rows={2} placeholder="What changed and why" />
+                                            <FormError>{errors.comment}</FormError>
                                         </TextField>
                                         <div className="flex justify-end gap-2">
                                             <Button slot="close" type="button" variant="secondary">

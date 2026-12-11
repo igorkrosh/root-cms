@@ -17,6 +17,7 @@ export interface Page {
     title: string;
     status: 'draft' | 'published' | 'hidden';
     type_id: string | null;
+    type_version_id: string | null;
     published_version_id: string | null;
     author?: Author;
     created_at: string;
@@ -36,10 +37,24 @@ export interface PageTypeLayout {
     title: string;
 }
 
+/** One version of a page type: its layout and text fields. */
+export interface PageTypeVersion {
+    id: string;
+    type_id: string;
+    name: string;
+    comment: string;
+    layout: string;
+    variables: PageTypeVariable[];
+    revision: number;
+    created_at: string;
+    updated_at: string;
+}
+
 /** The site-scoped structure of a page. */
 export interface PageType {
     id: string;
     name: string;
+    active_version_id: string;
     layout: string;
     variables: PageTypeVariable[];
     created_at: string;
@@ -66,6 +81,7 @@ export interface Version {
     author?: Author;
     actor_kind: string;
     name: string;
+    comment: string;
     forked_from_version_id: string | null;
     revision: number;
     created_at: string;
