@@ -1,60 +1,94 @@
 # Root CMS
 
-> **Experiment branch.** `backend/` is being rewritten as a Laravel Go
-> application: the API, the Inertia admin panel and the public renderer in one
-> binary. It currently serves the admin panel (login, dashboard, sites, pages and
-> versions) and the API. `main` is intact and is the fallback if the migration
-> fails. The component library (`backend/theme/`) and the migrations
-> (`backend/db/migrations/`) are kept for the port.
-
 Root CMS is a multi-site CMS for building and running websites — designed to be
 driven by agents as much as by people.
 
+The application is one Laravel Go binary in `backend/`: the REST API, the Inertia
+admin panel, the public renderer and the queue.
+
 ## How it works
 
-- **Content is data.** A page is a path with versions; its variables are data.
-  An agent composes a site through the API without writing code.
-- **Templates are code.** Page templates and block markup live in the project
-  and ship through the build; the admin passes them variables. Nothing stored in
-  the database is compiled or interpreted, so content can never become an
-  execution path.
+- **Content is data.** A page is a path with mutable, shared versions. A page
+  type is site-scoped data: a name, a versioned code layout and the text
+  variables its versions fill. Nothing stored in the database is compiled or
+  interpreted, so content can never become an execution path.
+- **Layouts are code.** Page layouts are plain Laravel views under
+  `backend/resources/views/layouts/`, rendered with Go's `html/template`, and
+  ship through the build; the database only names one. The `templ` component
+  library in `backend/theme/` is kept for the block renderer that is not ported
+  yet.
 - **The API is the product.** Every capability of the admin panel exists in the
-  REST API. Agents get site-scoped tokens, idempotent writes, an audit trail and
-  an MCP adapter; the admin is just another client.
+  REST API. The Inertia panel is one more client; agent tokens and the MCP
+  adapter are planned.
+
+## What works today
+
+- **Admin panel:** sign-in, dashboard, sites and their domains, and pages with
+  mutable versions — edit, fork, publish, hide, roll back and delete. A page
+  pins a site-scoped page type and may pin one of its versions.
+- **Page types:** versions with an optional name and comment, a registered
+  layout, ordered text variables, explicit roll-out to every page that follows
+  the active version, a forced roll-out that clears per-page pins, and guarded
+  deletion.
+- **Public rendering:** a published page on a site host renders the effective
+  type version's layout (or `base`) with the title, SEO and the text variables.
+- **API:** `/api/auth/*` and `/api/v1/*` over framework sessions,
+  database-driven permissions and Postgres-backed sessions;
+  [`api/openapi.yaml`](api/openapi.yaml) is the contract.
+- **Infrastructure:** Caddy terminates TLS and routes by host, Postgres is the
+  source of truth with fail-closed RLS, Redis holds the cache and rate limits.
+  The queue is inline.
+
+Not ported yet: blocks and rich text, signed preview links, media, agent tokens
+and the MCP adapter.
 
 ## Repository layout
 
-- `backend/` — being rewritten as a Laravel Go application: the API, the admin
-  panel (Inertia), the public renderer and the queue worker. `theme/` keeps the
-  previous component library for reference, `db/migrations/` the schema to port.
-- `infrastructure/` — Caddy, Postgres, Redis, helper scripts.
-- `docs/` — architecture, content model, local setup, ADRs (agent guide
-  planned).
-- `api/openapi.yaml` — the REST contract.
-- `docker-compose.yml` — the environment: Caddy, Postgres, Redis and the
-  Laravel Go backend.
+- `backend/` — Laravel Go application: API, Inertia admin panel, public
+  renderer and the queue (inline today). Rules in
+  [backend/AGENTS.md](backend/AGENTS.md).
+- `infrastructure/` — Caddy, Postgres, Redis and helper scripts.
+- `docs/` — architecture, content model, local setup and ADRs.
+- `api/openapi.yaml` — the REST contract and the single source of truth for the
+  API.
+- `docker-compose.yml` — the full environment; `docker-compose.dev.yml` adds
+  hot reload for the Go and Vite development servers.
 
-## Status
+## Quick start
 
-Experiment branch: `backend/` is a Laravel Go application that serves the admin
-panel (`/login`, dashboard, sites and pages) and the API; page content variables,
-the new template system and the public renderer are being designed and ported
-next. `main` holds the working system described by the rest of this file: pages,
-mutable versions, explicit publishing, preview links, page templates with
-roll-out, and the Next.js admin panel. The migration is recorded in `docs/adr/`
-as it lands.
+Requires Docker Engine with the Compose plugin. The full guide, including the
+local CA and dev hosts, is in [docs/guides/local-dev.md](docs/guides/local-dev.md).
+
+```bash
+cp .env.example .env
+# Fill in the required secrets; the environment refuses to start without them:
+#   INTERNAL_API_SECRET, PREVIEW_SECRET, DATABASE_PASSWORD,
+#   DATABASE_APP_PASSWORD, ADMIN_EMAIL, ADMIN_PASSWORD
+# Generate secrets with: openssl rand -hex 32
+docker compose up -d
+
+# Migrations run as the schema owner; the first admin is created as the app role.
+set -a; . ./.env; set +a
+docker compose run --rm \
+  -e DATABASE_URL="postgres://$DATABASE_USER:$DATABASE_PASSWORD@db:5432/$DATABASE_NAME?sslmode=disable" \
+  backend ./app migrate --force
+docker compose run --rm backend ./app admin:bootstrap
+```
+
+The admin panel is `https://admin.<APP_DOMAIN>`; a site host renders its
+published pages.
 
 ## Documentation
 
-- [Project rules](AGENTS.md) — workflow, invariants, commits.
-- [Backend](backend/AGENTS.md),
-  [infrastructure](infrastructure/AGENTS.md), [documentation](docs/AGENTS.md).
-- [Architecture](docs/architecture.md) — containers, request flow, TLS.
-- [Content model](docs/content-model.md) — pages, blocks, versions, page
-  templates, publishing.
-- [Local setup](docs/guides/local-dev.md) — env, CA, dev hosts.
+- [Project rules](AGENTS.md) — workflow, invariants and commits.
+- [Backend](backend/AGENTS.md), [infrastructure](infrastructure/AGENTS.md) and
+  [documentation](docs/AGENTS.md).
+- [Architecture](docs/architecture.md) — containers, request flow and TLS.
+- [Content model](docs/content-model.md) — pages, versions, publishing and page
+  types.
+- [Local setup](docs/guides/local-dev.md) — env, CA and dev hosts.
 - [Architecture decisions](docs/adr/) — why the design is what it is.
-- Planned: `docs/agents.md`, `docs/guides/deploy.md`.
+- Planned: the agent guide (`docs/agents.md`) and the deploy guide.
 
 ## Design rules
 

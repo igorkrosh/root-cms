@@ -1,12 +1,5 @@
 # Local development
 
-> **Experiment branch.** `backend/` is a Laravel Go application: it serves the
-> admin panel and the session API; sites, pages, page types and a view-based
-> public renderer are ported on top of it. The commands and endpoints below
-> describe the target
-> behaviour and work again once the rest of the port lands; `main` has the
-> working setup.
-
 Runs the compose environment on a development machine: `caddy`, `db`, `redis`
 and the backend. The panel asks for a login; the first admin comes from `.env`
 and is created by `admin:bootstrap`. Sites are created at `/sites`, pages at
