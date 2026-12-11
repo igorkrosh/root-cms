@@ -12,6 +12,7 @@ import (
 	"app/handlers/pagepublications"
 	"app/handlers/pages"
 	"app/handlers/pagetypes"
+	"app/handlers/pagetypeversions"
 	"app/handlers/pageversions"
 	"app/handlers/sitedomains"
 	"app/handlers/sites"
@@ -66,6 +67,26 @@ func Web(route *routing.Router, cfg *config.Config) {
 		Name("sites.page-types.destroy").
 		Where("site", routing.UUID).
 		Where("type", routing.UUID)
+
+	typeManager.Post("/sites/{site}/page-types/{type}/versions", pagetypeversions.Store).
+		Name("sites.page-types.versions.store").
+		Where("site", routing.UUID).
+		Where("type", routing.UUID)
+	typeManager.Put("/sites/{site}/page-types/{type}/versions/{version}", pagetypeversions.Update).
+		Name("sites.page-types.versions.update").
+		Where("site", routing.UUID).
+		Where("type", routing.UUID).
+		Where("version", routing.UUID)
+	typeManager.Delete("/sites/{site}/page-types/{type}/versions/{version}", pagetypeversions.Destroy).
+		Name("sites.page-types.versions.destroy").
+		Where("site", routing.UUID).
+		Where("type", routing.UUID).
+		Where("version", routing.UUID)
+	typeManager.Post("/sites/{site}/page-types/{type}/versions/{version}/publish", pagetypeversions.Publish).
+		Name("sites.page-types.versions.publish").
+		Where("site", routing.UUID).
+		Where("type", routing.UUID).
+		Where("version", routing.UUID)
 
 	panel.Get("/sites/{site}/pages", pages.Index).
 		Name("sites.pages.index").

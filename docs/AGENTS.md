@@ -41,7 +41,8 @@ frontend; `0007` — content model: typed blocks and explicit publishing
 (superseded by 0009); `0008` — draft preview: signed short-lived links;
 `0009` — personal drafts, explicit versions and publish anchors (superseded by
 0010); `0010` — mutable versions and page status; `0014` — Laravel Go backend
-and Inertia admin panel (supersedes 0005 and 0006).
+and Inertia admin panel (supersedes 0005 and 0006); `0015` — page types;
+`0016` — versioned page types (supersedes the versioning part of 0015).
 
 Planned, written together with the implementation:
 

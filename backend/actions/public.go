@@ -63,11 +63,15 @@ func PublishedPageByPath(ctx context.Context, siteID uuid.UUID, path string) (Pu
 	return tenant.Value(ctx, tenant.Scope{SiteID: siteID}, func(ctx context.Context) (PublicPage, error) {
 		row, err := db.SelectOne[publicPageRow](ctx, `
 			SELECT s.name AS site_name, p.path, v.title, v.seo,
-			       t.layout, COALESCE(t.variables, '[]'::jsonb) AS type_variables, v.variables
+			       tv.layout, COALESCE(tv.variables, '[]'::jsonb) AS type_variables,
+			       v.variables
 			FROM pages p
 			JOIN page_versions v ON v.id = p.published_version_id
 			JOIN sites s ON s.id = p.site_id
-			LEFT JOIN page_types t ON t.id = p.type_id
+			LEFT JOIN page_types t ON t.id = p.type_id AND t.site_id = p.site_id
+			LEFT JOIN page_type_versions tv
+			  ON tv.id = COALESCE(p.type_version_id, t.active_version_id)
+			 AND tv.site_id = p.site_id
 			WHERE p.site_id = ? AND p.path = ? AND p.status = 'published'`,
 			siteID, path)
 		if db.IsNotFound(err) {

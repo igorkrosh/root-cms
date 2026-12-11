@@ -10,6 +10,7 @@ import (
 	"app/handlers/pagepublications"
 	"app/handlers/pages"
 	"app/handlers/pagetypes"
+	"app/handlers/pagetypeversions"
 	"app/handlers/pageversions"
 	"app/handlers/sitedomains"
 	"app/handlers/sites"
@@ -65,6 +66,30 @@ func API(route *routing.Router, cfg *config.Config) {
 	typeManager.Delete("/v1/sites/{site}/page-types/{type}", pagetypes.Destroy).
 		Where("site", routing.UUID).
 		Where("type", routing.UUID)
+
+	api.Get("/v1/sites/{site}/page-types/{type}/versions", pagetypeversions.Index).
+		Where("site", routing.UUID).
+		Where("type", routing.UUID)
+	api.Get("/v1/sites/{site}/page-types/{type}/versions/{version}", pagetypeversions.Show).
+		Where("site", routing.UUID).
+		Where("type", routing.UUID).
+		Where("version", routing.UUID)
+
+	typeManager.Post("/v1/sites/{site}/page-types/{type}/versions", pagetypeversions.Store).
+		Where("site", routing.UUID).
+		Where("type", routing.UUID)
+	typeManager.Put("/v1/sites/{site}/page-types/{type}/versions/{version}", pagetypeversions.Update).
+		Where("site", routing.UUID).
+		Where("type", routing.UUID).
+		Where("version", routing.UUID)
+	typeManager.Delete("/v1/sites/{site}/page-types/{type}/versions/{version}", pagetypeversions.Destroy).
+		Where("site", routing.UUID).
+		Where("type", routing.UUID).
+		Where("version", routing.UUID)
+	typeManager.Post("/v1/sites/{site}/page-types/{type}/versions/{version}/publish", pagetypeversions.Publish).
+		Where("site", routing.UUID).
+		Where("type", routing.UUID).
+		Where("version", routing.UUID)
 
 	api.Get("/v1/sites/{site}/pages/{page}/versions", pageversions.Index).
 		Where("site", routing.UUID).

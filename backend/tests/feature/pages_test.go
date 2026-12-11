@@ -23,6 +23,7 @@ type versionJSON struct {
 	PageID    string            `json:"page_id"`
 	Title     string            `json:"title"`
 	Name      string            `json:"name"`
+	Comment   string            `json:"comment"`
 	Revision  int64             `json:"revision"`
 	Variables map[string]string `json:"variables"`
 	SEO       struct {
@@ -131,11 +132,20 @@ func TestAVersionIsSavedAndConflictsOnAStaleRevision(t *testing.T) {
 		"title":    "About the team",
 		"seo":      map[string]string{"title": "Team", "description": ""},
 		"name":     "Rework",
+		"comment":  "Tightened the intro",
 		"revision": 1,
 	}).AssertOK().AssertJSONPath("revision", 2).JSON[versionJSON]()
-	if saved.Title != "About the team" || saved.Name != "Rework" {
+	if saved.Title != "About the team" || saved.Name != "Rework" || saved.Comment != "Tightened the intro" {
 		t.Fatalf("saved = %+v", saved)
 	}
+
+	fork := client.PostJSON("/api/v1/sites/"+site+"/pages/"+page+"/versions", map[string]any{
+		"from_version_id": version,
+	}).AssertStatus(201).JSON[versionJSON]()
+	if fork.Comment != "" {
+		t.Fatalf("fork comment = %q, want it not copied", fork.Comment)
+	}
+	client.AssertDatabaseHas("page_versions", db.Values{"id": version, "comment": "Tightened the intro"})
 
 	client.PutJSON("/api/v1/sites/"+site+"/pages/"+page+"/versions/"+version, map[string]any{
 		"title": "Stale", "seo": map[string]string{}, "revision": 1,

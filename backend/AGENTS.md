@@ -34,7 +34,8 @@ Go code and tests also need the `golang-*` skills.
 
 The admin panel and its content domain: `users`, `roles`, `permissions`,
 `user_roles`, `role_permissions`, `sessions`, `sites`, `site_domains`,
-`memberships`, `pages`, `page_versions` and `page_types` are migrated. Login, logout, the
+`memberships`, `pages`, `page_versions`, `page_types` and
+`page_type_versions` are migrated. Login, logout, the
 session and the dashboard work over the framework's session middleware with
 database-driven permissions, a rate limit and the first admin created by
 `./app admin:bootstrap`. The panel is Inertia + React + HeroUI v3 and follows
@@ -50,8 +51,10 @@ in a table with pagination while the page view edits a version, forks it,
 publishes, hides and deletes it. A page pins a site-scoped type at
 `/sites/{site}/page-types`; a type names a code layout and its text variables,
 the list creates one by name, and `/sites/{site}/page-types/{type}` holds the
-editor: a settings card for the name and layout and a table of typed variables
-with reordering. `docker compose up -d` runs the Go and Vite development
+editor: a settings card for the name and layout, a table of typed variables with
+reordering and the versions of the type. A version can be edited in place, forked
+and rolled out to every page that follows the active version, forced on every
+page, or pinned on one page. `docker compose up -d` runs the Go and Vite development
 servers (`docker-compose.dev.yml`, selected by `COMPOSE_FILE` in `.env`): air
 rebuilds and restarts the server and the queue, Vite serves the panel, and
 Caddy proxies its modules and HMR socket over the admin host. Caddy's
@@ -62,18 +65,19 @@ action is one handler with two
 faces: Inertia props for the panel and JSON for the API (`/api/v1/*`), with
 `api/openapi.yaml` as the contract.
 
-Page types and their text variables are implemented: a type stores a name, a
-registered layout and `{key,label,type}` variables, a page pins one
-(`pages.type_id`), and a version stores the values in
-`page_versions.variables`. A layout is any
-top-level Laravel view under `resources/views/layouts/`; `support/layouts`
-discovers them (a `_` file name is a hidden partial, an optional
-`{{/* title: … */}}` comment localizes the panel name) and `GET
-/api/v1/layouts` lists them; the public renderer renders the type's
-layout (or `base`) with the title, SEO and variables. Every variable carries
-`type: text` today; blocks, preview links and the `theme/` renderer are not
-ported. Tokens, Users
-and Settings are “Soon”.
+Page types are implemented and their structure is versioned: a type stores a
+name and an `active_version_id`, each version stores a name, an optional comment,
+a registered layout and
+`{key,label,type}` variables, a page pins one type (`pages.type_id`) and may pin
+one of its versions (`pages.type_version_id`), and a page version stores the
+values in `page_versions.variables`. The public renderer reads the effective
+version (the pin or the active one). A layout is any top-level Laravel view under
+`resources/views/layouts/`; `support/layouts` discovers them (a `_` file name is a
+hidden partial, an optional `{{/* title: … */}}` comment localizes the panel name)
+and `GET /api/v1/layouts` lists them; the public renderer renders the effective
+type version's layout (or `base`) with the title, SEO and variables. Every
+variable carries `type: text` today; blocks, preview links and the `theme/`
+renderer are not ported. Tokens, Users and Settings are “Soon”.
 
 The auth and content tables are a new baseline for this Go application, not an
 in-place upgrade of the SQL schema in `db/migrations`: a volume that already ran
@@ -97,7 +101,8 @@ The previous implementation is on `main` and in this branch's history.
   services.
 - `routes/` — `web.go`, `api.go`, `channels.go`.
 - `handlers/` — one package per resource (`sites`, `sitedomains`, `pages`,
-  `pageversions`, `pagepublications`, `pagetypes`, `tlsallow`, `public`, `auth`);
+  `pageversions`, `pagepublications`, `pagetypes`, `pagetypeversions`, `tlsallow`,
+  `public`, `auth`);
   each action
   serves the panel and the API, except `public`, which serves site hosts.
 - `actions/` — the multi-step domain operations (`sites.go`, `pages.go`,
@@ -116,8 +121,8 @@ The previous implementation is on `main` and in this branch's history.
   `ui/` — the sidebar, page header, site switcher, user menu, navigation and
   theme helpers it shares with the pages), `js/components/` (`FormError`,
   `Flash` shows the session `status` flash as a toast and mounts once per
-  layout, `sites/`, `pages/` and `page-types/` hold the table, the type editor
-  and the create modal), `js/app.tsx`,
+  layout, `sites/`, `pages/` and `page-types/` hold the tables, the version
+  lists, the type editor and the create modal), `js/app.tsx`,
   `css/app.css` (Tailwind v4 + HeroUI styles), `views/app.html` (root view and
   the pre-paint theme script), `views/layouts/` (public page layouts — Laravel
   views) and `views/public/not_found.html`.
@@ -160,8 +165,8 @@ docker compose run --rm backend ./app admin:bootstrap
 - Permissions live in Postgres (`users` → `user_roles` → `role_permissions` →
   `permissions`) and are read on every request; the panel follows a revoked
   permission without a re-login. `types:manage` guards page-type writes and the
-  migration grants it to the `admin` role; choosing a type and filling its
-  variables stays with `content:write`.
+  migration grants it to the `admin` role; choosing a type or type version and
+  filling its variables stays with `content:write`.
 - `handlers/auth` owns both faces: `/api/auth/*` answers the JSON contract
   (400/401/403/429 shapes, `Cache-Control: no-store`), `/login` and `/logout`
   answer the panel (a redirect, or validation errors). One handler, two route

@@ -17,16 +17,17 @@ behind `admin:access`, sites and their domains, pages with mutable versions and
 explicit publishing, and the session and site/page APIs (`/api/auth/*`,
 `/api/v1/*`) over framework sessions, bcrypt, database-driven permissions and a
 rate limit, with the first admin created by `./app admin:bootstrap`. Page types,
-their text variables and view layouts are ported; blocks, rich text, preview
-links, theme components and media are not. A published page on a site host
-renders its type's layout (or `base`) with the title, SEO and variables.
+their versions, text variables and view layouts are ported; blocks, rich text,
+preview links, theme components and media are not. A published page on a site
+host renders its effective type version's layout (or `base`) with the title, SEO
+and variables.
 
 ## Containers
 
 | Container | Role | Status |
 |---|---|---|
 | `caddy` | The only exposed entry point: TLS and host routing | implemented |
-| `backend` | Laravel Go: REST API, host resolution, Inertia admin panel, pages and public renderer, queue worker | auth, the panel, sites, pages, page types and a view-based renderer implemented; the `templ` theme and blocks are next |
+| `backend` | Laravel Go: REST API, host resolution, Inertia admin panel, pages and public renderer, queue worker | auth, the panel, sites, pages, versioned page types and a view-based renderer implemented; the `templ` theme and blocks are next |
 | `frontend` | Admin panel (Next.js); replaced by Inertia pages inside `backend/` | removed on this branch |
 | `db` | Postgres 18, the source of truth | implemented |
 | `redis` | Rate limits now; rendered pages and invalidation planned | implemented |
@@ -154,9 +155,10 @@ full model is in [content-model.md](content-model.md) and
 
 - The admin calls the page API: list, create, edit a selected version, fork,
   publish, roll back, hide and manage the path or the page type. A version
-  carries its title, SEO, name and the text variables of the page type; the type
-  is a site-scoped row naming a code layout and its variable keys
-  ([ADR 0015](adr/0015-page-types.md)).
+  carries its title, SEO, name, comment and the text variables of the page type;
+  the type is a site-scoped row naming a code layout and its variable keys, and
+  its structure is versioned ([ADR 0015](adr/0015-page-types.md),
+  [ADR 0016](adr/0016-page-type-versions.md)).
 - The `templ` component library in `backend/theme/` is kept from `main` and is
   not compiled on this branch. Page layouts are Laravel Go views under
   `resources/views/layouts/`, registered in `support/layouts`; there is no
@@ -165,8 +167,8 @@ full model is in [content-model.md](content-model.md) and
   only in the reference theme. The `templ` renderer is not ported.
 - The public renderer reads the selected version of a `published` page only and
   answers `404` for `draft`, `hidden` and missing paths. It renders the layout
-  the page type names (or `base`) with the version title, SEO and the type's
-  text variables.
+  of the effective page type version (the page's pin or the type's active
+  version, or `base`) with the version title, SEO and the type's text variables.
 - Site hosts answer from the public renderer; only the `APP_URL` host reaches
   the panel. The renderer resolves `Host` → site → published page on every
   request.

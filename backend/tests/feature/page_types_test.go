@@ -2,6 +2,7 @@ package feature_test
 
 import (
 	"net/url"
+	"strconv"
 	"testing"
 
 	"go.laravel.com/db"
@@ -11,14 +12,34 @@ import (
 )
 
 type pageTypeJSON struct {
+	ID              string `json:"id"`
+	Name            string `json:"name"`
+	ActiveVersionID string `json:"active_version_id"`
+	Layout          string `json:"layout"`
+	Variables       []struct {
+		Key   string `json:"key"`
+		Label string `json:"label"`
+		Type  string `json:"type"`
+	} `json:"variables"`
+}
+
+type pageTypeVersionJSON struct {
 	ID        string `json:"id"`
+	TypeID    string `json:"type_id"`
 	Name      string `json:"name"`
+	Comment   string `json:"comment"`
 	Layout    string `json:"layout"`
+	Revision  int64  `json:"revision"`
 	Variables []struct {
 		Key   string `json:"key"`
 		Label string `json:"label"`
 		Type  string `json:"type"`
 	} `json:"variables"`
+}
+
+type pageTypeVersionListJSON struct {
+	Items []pageTypeVersionJSON `json:"items"`
+	Total int                   `json:"total"`
 }
 
 func TestAnAdminCreatesAPageType(t *testing.T) {
@@ -42,13 +63,24 @@ func TestAnAdminCreatesAPageType(t *testing.T) {
 	if created.Variables[0].Type != "text" {
 		t.Fatalf("variable type = %q, want text", created.Variables[0].Type)
 	}
+	if created.ActiveVersionID == "" {
+		t.Fatal("the type has no active version")
+	}
 
-	client.AssertDatabaseHas("page_types", db.Values{"site_id": site, "name": "News", "layout": "base"})
+	client.AssertDatabaseHas("page_types", db.Values{"id": created.ID, "site_id": site, "name": "News"})
+	client.AssertDatabaseHas("page_type_versions", db.Values{
+		"id": created.ActiveVersionID, "site_id": site, "type_id": created.ID, "layout": "base",
+	})
 
 	client.GetJSON("/api/v1/sites/"+site+"/page-types").
 		AssertOK().
 		AssertJSONPath("total", 1).
 		AssertJSONPath("items.0.name", "News")
+
+	client.GetJSON("/api/v1/sites/"+site+"/page-types/"+created.ID+"/versions").
+		AssertOK().
+		AssertJSONPath("total", 1).
+		AssertJSONPath("items.0.name", "Initial version")
 
 	client.Get("/sites/"+site+"/page-types").
 		AssertOK().
@@ -98,16 +130,26 @@ func TestAPageTypeIsEditedOnItsPage(t *testing.T) {
 		AssertOK().
 		AssertInertia("PageTypes/Show").
 		AssertProp("type.name", "News").
+		AssertProp("versions.total", 1).
+		AssertProp("version.id", created.ActiveVersionID).
 		AssertProp("canManage", true)
 
+	versions := client.GetJSON("/api/v1/sites/"+site+"/page-types/"+created.ID+"/versions").
+		AssertOK().
+		AssertJSONPath("total", 1).
+		JSON[pageTypeVersionListJSON]()
+	revision := versions.Items[0].Revision
+
 	client.From(show).Put(show, url.Values{
-		"name":   {"Article"},
-		"layout": {"base"},
+		"name":     {"Article"},
+		"layout":   {"base"},
+		"revision": {strconv.FormatInt(revision, 10)},
 	}).AssertRedirect(show)
 
 	client.GetJSON("/api/v1/sites/"+site+"/page-types/"+created.ID).
 		AssertOK().
-		AssertJSONPath("name", "Article")
+		AssertJSONPath("name", "Article").
+		AssertJSONPath("active_version_id", created.ActiveVersionID)
 
 	member := newMember(t, client, "member@example.com")
 	grantMembership(t, client, site, member.ID)

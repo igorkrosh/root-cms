@@ -22,11 +22,13 @@ type newVersion struct {
 	Title         string    `json:"title"`
 	SEO           pages.SEO `json:"seo"`
 	Name          string    `json:"name"`
+	Comment       string    `json:"comment"`
 }
 
 func (f *newVersion) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Name, rule.Max(500)),
+		rule.Field(&f.Comment, rule.Max(2000)),
 	)
 }
 
@@ -35,12 +37,15 @@ type saveVersion struct {
 	SEO       pages.SEO         `json:"seo"`
 	Variables map[string]string `json:"variables"`
 	Name      *string           `json:"name"`
+	Comment   *string           `json:"comment"`
 	Revision  int64             `json:"revision"`
 }
 
 func (f *saveVersion) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Title, rule.Required, rule.Max(300)),
+		rule.Field(&f.Name, rule.Max(500)),
+		rule.Field(&f.Comment, rule.Max(2000)),
 		rule.Field(&f.Revision, rule.Required, rule.Min(1)),
 	)
 }
@@ -118,7 +123,7 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	version, err := actions.CreateVersion(
-		r, actor, siteID, pageID, from, form.Title, actions.SEO(form.SEO), form.Name,
+		r, actor, siteID, pageID, from, form.Title, actions.SEO(form.SEO), form.Name, form.Comment,
 	)
 	if err != nil {
 		return pages.Error(r, err)
@@ -150,7 +155,7 @@ func Update(r *web.Request) *web.Response {
 
 	version, err := actions.SaveVersion(
 		r, actor, siteID, pageID, versionID,
-		form.Title, actions.SEO(form.SEO), form.Name, form.Variables, form.Revision,
+		form.Title, actions.SEO(form.SEO), form.Name, form.Comment, form.Variables, form.Revision,
 	)
 	if err != nil {
 		return pages.Error(r, err)
@@ -242,6 +247,7 @@ func toVersion(version actions.Version) pages.Version {
 		Author:              toAuthor(version.Author),
 		ActorKind:           version.ActorKind,
 		Name:                version.Name,
+		Comment:             version.Comment,
 		ForkedFromVersionID: version.ForkedFromVersionID,
 		Revision:            version.Revision,
 		CreatedAt:           version.CreatedAt,

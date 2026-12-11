@@ -22,7 +22,8 @@ rules, an ADR explains the reasoning behind them.
 | [0012](0012-pinned-pattern-versions.md) | Patterns as pinned immutable versions with an explicit roll-out | superseded by 0013 |
 | [0013](0013-page-templates.md) | Page templates: fixed structure, page-owned content, explicit roll-out | superseded by 0015 |
 | [0014](0014-laravel-go-backend.md) | Laravel Go backend and Inertia admin panel | accepted; supersedes 0005 and 0006 |
-| [0015](0015-page-types.md) | Page types: site-scoped layout and text variables | accepted; supersedes 0013 |
+| [0015](0015-page-types.md) | Page types: site-scoped layout and text variables | accepted; supersedes 0013; versioning superseded by 0016 |
+| [0016](0016-page-type-versions.md) | Versioned page types: active version, explicit rollout and per-page pins | accepted; supersedes the versioning part of 0015 |
 
 Planned, written together with the implementation: agent API.
 The number is assigned when the ADR is written, so it has none yet.

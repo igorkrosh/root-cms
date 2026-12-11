@@ -40,6 +40,7 @@ type Page struct {
 	Title              string     `json:"title"`
 	Status             string     `json:"status"`
 	TypeID             *uuid.UUID `json:"type_id"`
+	TypeVersionID      *uuid.UUID `json:"type_version_id"`
 	PublishedVersionID *uuid.UUID `json:"published_version_id"`
 	Author             *Author    `json:"author,omitempty"`
 	CreatedAt          time.Time  `json:"created_at"`
@@ -62,6 +63,7 @@ type Version struct {
 	Author              *Author           `json:"author,omitempty"`
 	ActorKind           string            `json:"actor_kind"`
 	Name                string            `json:"name"`
+	Comment             string            `json:"comment"`
 	ForkedFromVersionID *uuid.UUID        `json:"forked_from_version_id"`
 	Revision            int64             `json:"revision"`
 	CreatedAt           time.Time         `json:"created_at"`
@@ -94,14 +96,16 @@ func (f *newPage) Rules() validation.Rules {
 }
 
 type updatePage struct {
-	Path   validation.Sometimes[string]  `json:"path"`
-	TypeID validation.Sometimes[*string] `json:"type_id"`
+	Path          validation.Sometimes[string]  `json:"path"`
+	TypeID        validation.Sometimes[*string] `json:"type_id"`
+	TypeVersionID validation.Sometimes[*string] `json:"type_version_id"`
 }
 
 func (f *updatePage) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Path, rule.Required),
 		rule.Field(&f.TypeID, rule.UUID),
+		rule.Field(&f.TypeVersionID, rule.UUID),
 	)
 }
 
@@ -219,6 +223,29 @@ func Show(r *web.Request) *web.Response {
 		return Error(r, err)
 	}
 
+	typeVersions := pagetypes.PageTypeVersionList{Items: []pagetypes.PageTypeVersion{}}
+	var typeVersion *pagetypes.PageTypeVersion
+	if detail.Page.TypeID != nil {
+		// shortcut: the page editor loads up to 100 type versions without
+		// paging; add selector paging when a type grows past that.
+		found, foundTotal, err := actions.ListPageTypeVersions(
+			r, viewer, siteID, *detail.Page.TypeID, 100, 0,
+		)
+		if err != nil {
+			return Error(r, err)
+		}
+		typeVersions = pagetypes.PageTypeVersionList{
+			Items: pagetypes.ToPageTypeVersions(found),
+			Total: foundTotal,
+		}
+
+		effective, err := actions.PageTypeVersionForPage(r, viewer, siteID, pageID)
+		if err != nil {
+			return Error(r, err)
+		}
+		typeVersion = pagetypes.ToPageTypeVersionPtr(effective)
+	}
+
 	head.Merge(r, head.Head{Title: detail.Page.Title})
 
 	return inertia.Render("Pages/Show", inertia.Props{
@@ -228,6 +255,8 @@ func Show(r *web.Request) *web.Response {
 		"versions":         VersionList{Items: toVersions(versions), Total: total},
 		"version":          toVersionPtr(selected),
 		"types":            pagetypes.PageTypeList{Items: pagetypes.ToPageTypes(types), Total: typeTotal},
+		"typeVersions":     typeVersions,
+		"typeVersion":      typeVersion,
 		"canWrite":         canWrite,
 		"canPublish":       canPublish,
 	})
@@ -288,7 +317,7 @@ func Update(r *web.Request) *web.Response {
 		path = &form.Path.Value
 	}
 
-	change := actions.TypeChange{Set: form.TypeID.Present}
+	change := actions.TypeChange{Set: form.TypeID.Present, VersionSet: form.TypeVersionID.Present}
 	if form.TypeID.Present && form.TypeID.Value != nil && *form.TypeID.Value != "" {
 		parsed, parseErr := uuid.Parse(*form.TypeID.Value)
 		if parseErr != nil {
@@ -298,6 +327,16 @@ func Update(r *web.Request) *web.Response {
 			return web.Invalid("type_id", "Choose a type from this site.")
 		}
 		change.ID = &parsed
+	}
+	if form.TypeVersionID.Present && form.TypeVersionID.Value != nil && *form.TypeVersionID.Value != "" {
+		parsed, parseErr := uuid.Parse(*form.TypeVersionID.Value)
+		if parseErr != nil {
+			if api.Face(r) {
+				return api.Fail(http.StatusBadRequest, "invalid_request", "type_version_id is not a UUID")
+			}
+			return web.Invalid("type_version_id", "Choose a version of this type.")
+		}
+		change.VersionID = &parsed
 	}
 
 	page, err := actions.UpdatePage(r, actor, siteID, pageID, path, change)
@@ -431,6 +470,11 @@ func Error(r *web.Request, err error) *web.Response {
 			return api.Fail(http.StatusBadRequest, "invalid_request", "the version name is too long")
 		}
 		return web.Invalid("name", "The name must be at most 500 characters.")
+	case errors.Is(err, actions.ErrInvalidComment):
+		if api.Face(r) {
+			return api.Fail(http.StatusBadRequest, "invalid_request", "the version comment is too long")
+		}
+		return web.Invalid("comment", "The comment must be at most 2000 characters.")
 	case errors.Is(err, actions.ErrPathTaken):
 		if api.Face(r) {
 			return api.Fail(http.StatusConflict, "path_taken", "this path already exists in the site")
@@ -453,6 +497,8 @@ func Error(r *web.Request, err error) *web.Response {
 		return web.Invalid("path", "Nothing to update.")
 	case errors.Is(err, actions.ErrPageTypeNotFound):
 		return api.NotFound(r, "no such page type")
+	case errors.Is(err, actions.ErrPageTypeVersionNotFound):
+		return api.NotFound(r, "no such page type version")
 	}
 
 	var variableErr *actions.VariableError
@@ -470,6 +516,7 @@ func ToPage(page actions.Page) Page {
 		Title:              page.Title,
 		Status:             page.Status,
 		TypeID:             page.TypeID,
+		TypeVersionID:      page.TypeVersionID,
 		PublishedVersionID: page.PublishedVersionID,
 		Author:             toAuthor(page.Author),
 		CreatedAt:          page.CreatedAt,
@@ -496,6 +543,7 @@ func toVersion(version actions.Version) Version {
 		Author:              toAuthor(version.Author),
 		ActorKind:           version.ActorKind,
 		Name:                version.Name,
+		Comment:             version.Comment,
 		ForkedFromVersionID: version.ForkedFromVersionID,
 		Revision:            version.Revision,
 		CreatedAt:           version.CreatedAt,

@@ -20,7 +20,8 @@ tags:
   - name: page-types
     description: >
       Site-scoped page types: the code layout and the text variables a page
-      renders through.
+      renders through. A type owns versions; one version is active and pages
+      follow it unless they pin another.
   - name: layouts
     description: >
       The page layouts the code ships. A page type names one; a layout is a
@@ -536,10 +537,13 @@ paths:
     patch:
       operationId: updatePage
       tags: [pages]
-      summary: Change the path or the type of a page
+      summary: Change the path, the type or the pinned type version of a page
       description: >
-        Requires `content:write`. Send `path`, `type_id` or both; a missing
-        field keeps its value and a null `type_id` clears the type.
+        Requires `content:write`. Send `path`, `type_id` and/or
+        `type_version_id`; a missing field keeps its value. A null `type_id`
+        clears the type and its version pin; changing the type clears the pin
+        unless `type_version_id` is sent. A null `type_version_id` follows the
+        active version. A version of another type answers 404.
       requestBody:
         required: true
         content:
@@ -1099,14 +1103,17 @@ paths:
     put:
       operationId: updatePageType
       tags: [page-types]
-      summary: Replace a page type
-      description: Requires `types:manage`. Sends the full name, layout and variables.
+      summary: Rename a type and replace its active version
+      description: >
+        Requires `types:manage`. Sends the full name, layout and variables of
+        the active version plus the revision it read. The change reaches every
+        page that follows the active version immediately.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreatePageTypeRequest"
+              $ref: "#/components/schemas/UpdatePageTypeRequest"
       responses:
         "200":
           description: The updated type.
@@ -1139,7 +1146,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: A type with this name already exists.
+          description: A type with this name already exists, or the active version changed.
           content:
             application/json:
               schema:
@@ -1179,6 +1186,312 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: A page uses this type.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/page-types/{typeID}/versions:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: typeID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listPageTypeVersions
+      tags: [page-types]
+      summary: Versions of a page type
+      description: >
+        Requires membership in the site. Versions are listed most recently
+        updated first, one page at a time.
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: The versions of the type.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageTypeVersionList"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or type.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: createPageTypeVersion
+      tags: [page-types]
+      summary: Create a version of a page type
+      description: >
+        Requires `types:manage`. Sends `from_version_id` to copy an existing
+        version, or a layout (and optionally variables) to start a new one. A
+        new version is not active until it is published.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePageTypeVersionRequest"
+      responses:
+        "201":
+          description: The created version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageTypeVersion"
+        "400":
+          description: Missing or malformed input.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `types:manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site, type or source version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Invalid input; see `problems`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/page-types/{typeID}/versions/{versionID}:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: typeID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: versionID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getPageTypeVersion
+      tags: [page-types]
+      summary: One version of a page type
+      description: Requires membership in the site.
+      responses:
+        "200":
+          description: The version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageTypeVersion"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site, type or version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      operationId: updatePageTypeVersion
+      tags: [page-types]
+      summary: Save a version in place
+      description: >
+        Requires `types:manage`. Sends the full layout and variables plus the
+        revision it read; a stale revision answers `409 version_conflict`.
+        Saving the active version changes every page that follows it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePageTypeVersionRequest"
+      responses:
+        "200":
+          description: The saved version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageTypeVersion"
+        "400":
+          description: Missing or malformed input.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `types:manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site, type or version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The version changed since it was read.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Invalid input; see `problems`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: deletePageTypeVersion
+      tags: [page-types]
+      summary: Delete a version
+      description: >
+        Requires `types:manage`. The active version and a version a page pins
+        cannot be deleted (`409 version_in_use`).
+      responses:
+        "204":
+          description: The version is gone.
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `types:manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site, type or version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The version is active or a page pins it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/page-types/{typeID}/versions/{versionID}/publish:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: typeID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: versionID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: publishPageTypeVersion
+      tags: [page-types]
+      summary: Make a type version active
+      description: >
+        Requires `types:manage`. Sets the version active, so every page that
+        follows the active version picks it up; pages that pinned a version
+        keep it. With `force: true`, every page of the type switches and its
+        pin is cleared.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                force:
+                  type: boolean
+                  default: false
+                  description: Also clear the pin of every page of the type.
+      responses:
+        "200":
+          description: The type with the new active version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageType"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `types:manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site, type or version.
           content:
             application/json:
               schema:
@@ -1415,6 +1728,7 @@ components:
         - title
         - status
         - type_id
+        - type_version_id
         - created_at
         - updated_at
       properties:
@@ -1443,6 +1757,13 @@ components:
           description: >
             The page type; it names the layout and the text variables the
             versions fill. Null means a free-form page.
+        type_version_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: >
+            The type version this page pins. Null follows the type's active
+            version.
         published_version_id:
           type: string
           format: uuid
@@ -1514,21 +1835,28 @@ components:
     PageType:
       type: object
       additionalProperties: false
-      required: [id, name, layout, variables, created_at, updated_at]
+      required: [id, name, active_version_id, layout, variables, created_at, updated_at]
       properties:
         id:
           type: string
           format: uuid
         name:
           type: string
-          description: Unique within the site.
+          description: Unique within the site; it is not versioned.
+        active_version_id:
+          type: string
+          format: uuid
+          description: >
+            The version every page of this type follows unless it pins another
+            one.
         layout:
           type: string
           description: >
-            One of the names from `GET /api/v1/layouts`; the code layout these
-            pages render through.
+            One of the names from `GET /api/v1/layouts`; the code layout the
+            active version's pages render through.
         variables:
           type: array
+          description: The text fields of the active version.
           items:
             $ref: "#/components/schemas/PageTypeVariable"
         created_at:
@@ -1546,6 +1874,59 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PageType"
+        total:
+          type: integer
+    PageTypeVersion:
+      type: object
+      additionalProperties: false
+      required: [id, type_id, name, comment, layout, variables, revision, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 500
+          description: >
+            The name of the version. Optional: an empty value reads as an
+            untitled version.
+        comment:
+          type: string
+          maxLength: 2000
+          description: An optional note about the version.
+        layout:
+          type: string
+          description: >
+            One of the names from `GET /api/v1/layouts`; the code layout pages
+            of this version render through.
+        variables:
+          type: array
+          items:
+            $ref: "#/components/schemas/PageTypeVariable"
+        revision:
+          type: integer
+          minimum: 1
+          description: >
+            The optimistic lock. A save sends the revision it read; a stale
+            revision is `409 version_conflict`.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    PageTypeVersionList:
+      type: object
+      additionalProperties: false
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PageTypeVersion"
         total:
           type: integer
     CreatePageTypeRequest:
@@ -1569,6 +1950,102 @@ components:
           maxItems: 50
           items:
             $ref: "#/components/schemas/PageTypeVariable"
+    UpdatePageTypeRequest:
+      type: object
+      additionalProperties: false
+      required: [name, layout, revision]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The name of the type; it is not versioned.
+        version_name:
+          type: string
+          maxLength: 500
+          description: The name of the active version; omit to keep the stored one.
+        comment:
+          type: string
+          maxLength: 2000
+          description: A note about the active version; omit to keep the stored one.
+        layout:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: >
+            One of the names from `GET /api/v1/layouts`; an unknown name is
+            rejected with 422.
+        variables:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/PageTypeVariable"
+        revision:
+          type: integer
+          minimum: 1
+          description: >
+            The revision of the active version the editor read; a stale value
+            answers `409 version_conflict`.
+    CreatePageTypeVersionRequest:
+      type: object
+      additionalProperties: false
+      description: >
+        Send `from_version_id` to copy an existing version, or `layout` (and
+        optionally `variables`) to start a new one.
+      properties:
+        from_version_id:
+          type: string
+          format: uuid
+          description: Copy the layout and variables of this version of the type.
+        name:
+          type: string
+          maxLength: 500
+          description: >
+            The name of the new version. When forking an unnamed version and
+            leaving this empty, the server names it `Fork of …`.
+        comment:
+          type: string
+          maxLength: 2000
+        layout:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: >
+            One of the names from `GET /api/v1/layouts`; ignored when
+            `from_version_id` is set.
+        variables:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/PageTypeVariable"
+    UpdatePageTypeVersionRequest:
+      type: object
+      additionalProperties: false
+      required: [layout, revision]
+      properties:
+        name:
+          type: string
+          maxLength: 500
+          description: Omit to keep the stored name.
+        comment:
+          type: string
+          maxLength: 2000
+          description: Omit to keep the stored comment.
+        layout:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: >
+            One of the names from `GET /api/v1/layouts`; an unknown name is
+            rejected with 422.
+        variables:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/PageTypeVariable"
+        revision:
+          type: integer
+          minimum: 1
     PageVersion:
       type: object
       additionalProperties: false
@@ -1580,6 +2057,7 @@ components:
         - variables
         - actor_kind
         - name
+        - comment
         - revision
         - created_at
         - updated_at
@@ -1609,6 +2087,10 @@ components:
         name:
           type: string
           description: The name of the version; it identifies the version and can be edited.
+        comment:
+          type: string
+          maxLength: 2000
+          description: An optional note about the version.
         forked_from_version_id:
           type: string
           format: uuid
@@ -1664,8 +2146,10 @@ components:
       type: object
       additionalProperties: false
       description: >
-        Send `path`, `type_id` or both. A missing field keeps its value; a null
-        `type_id` clears the type.
+        Send `path`, `type_id` and/or `type_version_id`. A missing field keeps
+        its value. A null `type_id` clears the type and its version pin;
+        changing the type clears the pin unless `type_version_id` is sent. A
+        null `type_version_id` follows the active version.
       properties:
         path:
           type: string
@@ -1673,6 +2157,13 @@ components:
           type: string
           format: uuid
           nullable: true
+        type_version_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: >
+            A version of the page's type. Null follows the type's active
+            version.
     CreateVersionRequest:
       type: object
       additionalProperties: false
@@ -1699,6 +2190,9 @@ components:
         name:
           type: string
           maxLength: 500
+        comment:
+          type: string
+          maxLength: 2000
     SaveVersionRequest:
       type: object
       additionalProperties: false
@@ -1713,6 +2207,10 @@ components:
         name:
           type: string
           maxLength: 500
+        comment:
+          type: string
+          maxLength: 2000
+          description: Omit to keep the stored comment.
         revision:
           type: integer
           format: int64

@@ -29,14 +29,23 @@ type Variable struct {
 	Type  string `json:"type"`
 }
 
-// PageType is the API shape of a page type.
+func (f *Variable) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Key, rule.Required, rule.Max(64), rule.Regex(`^[a-z][a-z0-9_]*$`)),
+		rule.Field(&f.Label, rule.Required, rule.Max(100)),
+	)
+}
+
+// PageType is the API shape of a page type. Layout and Variables mirror its
+// active version.
 type PageType struct {
-	ID        uuid.UUID  `json:"id"`
-	Name      string     `json:"name"`
-	Layout    string     `json:"layout"`
-	Variables []Variable `json:"variables"`
-	CreatedAt time.Time  `json:"created_at"`
-	UpdatedAt time.Time  `json:"updated_at"`
+	ID              uuid.UUID  `json:"id"`
+	Name            string     `json:"name"`
+	ActiveVersionID uuid.UUID  `json:"active_version_id"`
+	Layout          string     `json:"layout"`
+	Variables       []Variable `json:"variables"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
 }
 
 // PageTypeList is the list of a site's page types.
@@ -45,23 +54,29 @@ type PageTypeList struct {
 	Total int64      `json:"total"`
 }
 
-type variable struct {
-	Key   string `json:"key"`
-	Label string `json:"label"`
-	Type  string `json:"type"`
+// PageTypeVersion is the API shape of one version of a page type.
+type PageTypeVersion struct {
+	ID        uuid.UUID  `json:"id"`
+	TypeID    uuid.UUID  `json:"type_id"`
+	Name      string     `json:"name"`
+	Comment   string     `json:"comment"`
+	Layout    string     `json:"layout"`
+	Variables []Variable `json:"variables"`
+	Revision  int64      `json:"revision"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
 }
 
-func (f *variable) Rules() validation.Rules {
-	return validation.For(f,
-		rule.Field(&f.Key, rule.Required, rule.Max(64), rule.Regex(`^[a-z][a-z0-9_]*$`)),
-		rule.Field(&f.Label, rule.Required, rule.Max(100)),
-	)
+// PageTypeVersionList is the list of a type's versions.
+type PageTypeVersionList struct {
+	Items []PageTypeVersion `json:"items"`
+	Total int64             `json:"total"`
 }
 
 type typeInput struct {
 	Name      string     `json:"name"`
 	Layout    string     `json:"layout"`
-	Variables []variable `json:"variables"`
+	Variables []Variable `json:"variables"`
 }
 
 func (f *typeInput) Rules() validation.Rules {
@@ -72,9 +87,33 @@ func (f *typeInput) Rules() validation.Rules {
 	)
 }
 
+type updateTypeInput struct {
+	Name        string     `json:"name"`
+	VersionName *string    `json:"version_name"`
+	Comment     *string    `json:"comment"`
+	Layout      string     `json:"layout"`
+	Variables   []Variable `json:"variables"`
+	Revision    int64      `json:"revision"`
+}
+
+func (f *updateTypeInput) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Name, rule.Required, rule.Max(100)),
+		rule.Field(&f.VersionName, rule.Max(500)),
+		rule.Field(&f.Comment, rule.Max(2000)),
+		rule.Field(&f.Layout, rule.Required, rule.Max(100)),
+		rule.Field(&f.Variables, rule.Max(50)),
+		rule.Field(&f.Revision, rule.Required, rule.Min(1)),
+	)
+}
+
 type pagination struct {
 	Limit  int `json:"limit"`
 	Offset int `json:"offset"`
+}
+
+type versionFilter struct {
+	Version string `json:"version"`
 }
 
 // panelPageSize is the types table size; the API keeps the shared default.
@@ -158,11 +197,22 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	// shortcut: the editor loads up to 100 versions without paging; add query
+	// paging when a type grows past that.
+	versions, total, err := actions.ListPageTypeVersions(r, viewer, siteID, typeID, 100, 0)
+	if err != nil {
+		return Error(r, err)
+	}
+
+	selected := selectVersion(r, versions, found.ActiveVersionID)
+
 	head.Merge(r, head.Head{Title: found.Name})
 
 	return inertia.Render("PageTypes/Show", inertia.Props{
 		"siteID":    siteID,
 		"type":      ToPageType(found),
+		"versions":  PageTypeVersionList{Items: ToPageTypeVersions(versions), Total: total},
+		"version":   ToPageTypeVersionPtr(selected),
 		"layouts":   layouts.Available(),
 		"canManage": canManage,
 	})
@@ -197,19 +247,27 @@ func Store(r *web.Request) *web.Response {
 	return web.Redirect(typeURL(siteID, found.ID))
 }
 
-// Update replaces a type.
+// Update renames a type and saves its active version in place.
 func Update(r *web.Request) *web.Response {
 	siteID, typeID, actor, err := actionScope(r)
 	if err != nil {
 		return Error(r, err)
 	}
 
-	name, layout, variables, invalid := input(r)
+	form, err := r.Validate[updateTypeInput]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	name, layout, variables, invalid := normalize(form.Name, form.Layout, form.Variables)
 	if invalid != nil {
 		return invalid
 	}
 
-	found, err := actions.UpdatePageType(r, actor, siteID, typeID, name, layout, variables)
+	found, err := actions.UpdatePageType(
+		r, actor, siteID, typeID,
+		name, form.VersionName, form.Comment, layout, variables, form.Revision,
+	)
 	if err != nil {
 		return Error(r, err)
 	}
@@ -246,24 +304,30 @@ func input(r *web.Request) (string, string, []actions.PageTypeVariable, *web.Res
 		return "", "", nil, web.Fail(err)
 	}
 
-	name := strings.TrimSpace(form.Name)
-	layout := strings.TrimSpace(form.Layout)
-	if name == "" {
-		return "", "", nil, web.Invalid("name", "The name is required.")
-	}
+	return normalize(form.Name, form.Layout, form.Variables)
+}
+
+// NormalizeLayout trims a layout name and requires one the code ships.
+func NormalizeLayout(layout string) (string, *web.Response) {
+	layout = strings.TrimSpace(layout)
 	if layout == "" {
-		return "", "", nil, web.Invalid("layout", "The layout is required.")
+		return "", web.Invalid("layout", "The layout is required.")
 	}
 	if !layouts.Exists(layout) {
-		return "", "", nil, web.Invalid("layout", "Choose a layout the code ships.")
+		return "", web.Invalid("layout", "Choose a layout the code ships.")
 	}
 
-	seen := make(map[string]struct{}, len(form.Variables))
-	variables := make([]actions.PageTypeVariable, 0, len(form.Variables))
-	for _, item := range form.Variables {
+	return layout, nil
+}
+
+// NormalizeVariables checks the keys, labels and kinds of a type's variables.
+func NormalizeVariables(items []Variable) ([]actions.PageTypeVariable, *web.Response) {
+	seen := make(map[string]struct{}, len(items))
+	variables := make([]actions.PageTypeVariable, 0, len(items))
+	for _, item := range items {
 		key := strings.TrimSpace(item.Key)
 		if _, duplicate := seen[key]; duplicate {
-			return "", "", nil, web.Invalid("variables", "Variable keys must be unique.")
+			return nil, web.Invalid("variables", "Variable keys must be unique.")
 		}
 		seen[key] = struct{}{}
 
@@ -272,7 +336,7 @@ func input(r *web.Request) (string, string, []actions.PageTypeVariable, *web.Res
 			kind = "text"
 		}
 		if kind != "text" {
-			return "", "", nil, web.Invalid("variables", "Only text variables exist.")
+			return nil, web.Invalid("variables", "Only text variables exist.")
 		}
 
 		variables = append(variables, actions.PageTypeVariable{
@@ -282,7 +346,52 @@ func input(r *web.Request) (string, string, []actions.PageTypeVariable, *web.Res
 		})
 	}
 
+	return variables, nil
+}
+
+func normalize(name, layout string, items []Variable) (string, string, []actions.PageTypeVariable, *web.Response) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", "", nil, web.Invalid("name", "The name is required.")
+	}
+
+	layout, invalid := NormalizeLayout(layout)
+	if invalid != nil {
+		return "", "", nil, invalid
+	}
+
+	variables, invalid := NormalizeVariables(items)
+	if invalid != nil {
+		return "", "", nil, invalid
+	}
+
 	return name, layout, variables, nil
+}
+
+// selectVersion picks the version the editor opens: the requested one, then
+// the active one, then the most recently updated.
+func selectVersion(r *web.Request, versions []actions.PageTypeVersion, active uuid.UUID) *actions.PageTypeVersion {
+	filter, err := r.Query[versionFilter]()
+	if err == nil && filter.Version != "" {
+		if id, err := uuid.Parse(filter.Version); err == nil {
+			for i := range versions {
+				if versions[i].ID == id {
+					return &versions[i]
+				}
+			}
+		}
+	}
+
+	for i := range versions {
+		if versions[i].ID == active {
+			return &versions[i]
+		}
+	}
+	if len(versions) > 0 {
+		return &versions[0]
+	}
+
+	return nil
 }
 
 // Error maps the action errors of this resource to both faces.
@@ -302,6 +411,23 @@ func Error(r *web.Request, err error) *web.Response {
 			return api.Fail(http.StatusConflict, "type_in_use", "a page uses this type")
 		}
 		return web.Invalid("type", "A page uses this type; change those pages first.")
+	case errors.Is(err, actions.ErrPageTypeVersionNotFound):
+		return api.NotFound(r, "no such page type version")
+	case errors.Is(err, actions.ErrPageTypeVersionConflict):
+		if api.Face(r) {
+			return api.Fail(http.StatusConflict, "version_conflict", "the version changed since it was read")
+		}
+		return web.Invalid("revision", "This version changed in another tab. Reload and try again.")
+	case errors.Is(err, actions.ErrPageTypeVersionActive):
+		if api.Face(r) {
+			return api.Fail(http.StatusConflict, "version_in_use", "the active version cannot be deleted")
+		}
+		return web.Invalid("version", "The active version cannot be deleted; roll out another one first.")
+	case errors.Is(err, actions.ErrPageTypeVersionInUse):
+		if api.Face(r) {
+			return api.Fail(http.StatusConflict, "version_in_use", "a page pins this version")
+		}
+		return web.Invalid("version", "A page pins this version; change those pages first.")
 	}
 
 	return web.Fail(err)
@@ -376,12 +502,13 @@ func ToPageType(found actions.PageType) PageType {
 	}
 
 	return PageType{
-		ID:        found.ID,
-		Name:      found.Name,
-		Layout:    found.Layout,
-		Variables: variables,
-		CreatedAt: found.CreatedAt,
-		UpdatedAt: found.UpdatedAt,
+		ID:              found.ID,
+		Name:            found.Name,
+		ActiveVersionID: found.ActiveVersionID,
+		Layout:          found.Layout,
+		Variables:       variables,
+		CreatedAt:       found.CreatedAt,
+		UpdatedAt:       found.UpdatedAt,
 	}
 }
 
@@ -392,4 +519,45 @@ func ToPageTypes(types []actions.PageType) []PageType {
 	}
 
 	return out
+}
+
+// ToPageTypeVersion converts one version to its API shape.
+func ToPageTypeVersion(found actions.PageTypeVersion) PageTypeVersion {
+	variables := make([]Variable, 0, len(found.Variables))
+	for _, variable := range found.Variables {
+		variables = append(variables, Variable{Key: variable.Key, Label: variable.Label, Type: variable.Type})
+	}
+
+	return PageTypeVersion{
+		ID:        found.ID,
+		TypeID:    found.TypeID,
+		Name:      found.Name,
+		Comment:   found.Comment,
+		Layout:    found.Layout,
+		Variables: variables,
+		Revision:  found.Revision,
+		CreatedAt: found.CreatedAt,
+		UpdatedAt: found.UpdatedAt,
+	}
+}
+
+// ToPageTypeVersions converts the versions to their API shape.
+func ToPageTypeVersions(versions []actions.PageTypeVersion) []PageTypeVersion {
+	out := make([]PageTypeVersion, 0, len(versions))
+	for _, version := range versions {
+		out = append(out, ToPageTypeVersion(version))
+	}
+
+	return out
+}
+
+// ToPageTypeVersionPtr converts a version pointer, keeping nil as nil.
+func ToPageTypeVersionPtr(version *actions.PageTypeVersion) *PageTypeVersion {
+	if version == nil {
+		return nil
+	}
+
+	converted := ToPageTypeVersion(*version)
+
+	return &converted
 }
