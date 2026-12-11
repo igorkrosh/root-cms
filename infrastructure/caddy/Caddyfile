@@ -73,6 +73,14 @@ https://admin.{$APP_DOMAIN} {
 	import healthz
 	import backend_api
 
+	# Vite's development server: the panel's modules, React refresh and the HMR
+	# socket. Nothing links to these paths in production, where the release image
+	# serves the built assets from /build.
+	@vite path /@vite/* /@react-refresh /@id/* /@fs/* /__vite_hmr /resources/* /node_modules/*
+	handle @vite {
+		reverse_proxy {$VITE_UPSTREAM:backend:5173}
+	}
+
 	handle {
 		reverse_proxy backend:{$API_PORT:8080}
 	}

@@ -15,6 +15,12 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 go build -o app .
 
+# Local development: the build stage plus Node, run with `npm run dev`
+# (air rebuilds and restarts the server and the queue, Vite serves the panel).
+FROM build AS dev
+RUN apk add --no-cache nodejs npm
+RUN npm ci
+
 FROM alpine:3.22
 RUN apk add --no-cache ca-certificates tzdata
 WORKDIR /app

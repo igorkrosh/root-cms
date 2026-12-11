@@ -1,0 +1,18 @@
+# Local development overlay. Enable it from .env:
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.dev.yml
+#
+# The backend then runs the Go and Vite development servers on the source tree:
+# `npm run dev` starts air for the server and the queue, and Vite for the panel.
+# Only Caddy publishes ports; Vite is reached through it over https.
+services:
+  backend:
+    build:
+      target: dev
+    command: ["npm", "run", "dev"]
+    volumes:
+      - ./backend:/app
+      - backend_node_modules:/app/node_modules
+
+volumes:
+  backend_node_modules:

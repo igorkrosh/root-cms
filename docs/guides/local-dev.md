@@ -46,6 +46,41 @@ These values are required by design: `docker compose config` and
 `admin:bootstrap`, only while no active user with `admin:access` exists;
 changing them later has no effect.
 
+## Dev mode (hot reload)
+
+`.env` selects the development overlay through `COMPOSE_FILE`:
+
+```
+COMPOSE_FILE=docker-compose.yml:docker-compose.dev.yml
+```
+
+The overlay builds the `dev` stage of `backend/Dockerfile` (Go and Node in one
+image), binds `./backend` into the container and runs `npm run dev`: air
+rebuilds and restarts the Go server and the queue worker, Vite serves the panel
+with hot reload. Nothing has to be installed on the host.
+
+The admin panel keeps its usual `https://admin.<APP_DOMAIN>` address: Caddy
+terminates TLS and proxies Vite's modules and its HMR socket (`/__vite_hmr`)
+from the same origin, so there is no mixed content and no extra host. Only Caddy
+publishes ports; Vite stays inside the compose network.
+
+- `.go`, `go.mod` and `go.sum` changes rebuild and restart the server.
+- `resources/js` and `resources/css` changes appear without a reload (React Fast
+  Refresh).
+- `resources/views` are embedded in the binary: restart the backend container
+  (`docker compose restart backend`).
+- Migrations still run as the schema owner; the dev server runs as
+  `DATABASE_APP_USER`.
+
+To run the release image locally instead, drop the overlay for one command:
+
+```bash
+COMPOSE_FILE=docker-compose.yml docker compose up -d --build backend
+```
+
+The `dev` stage installs Node in the image, so its first build is slower than
+the release image.
+
 ## Trust the local CA
 
 Dev certificates are issued by Caddy's internal CA. Install its root certificate
@@ -213,6 +248,7 @@ infrastructure/db/scripts/restore.sh <dump> --yes
 | Task | Command |
 |---|---|
 | Start / update | `docker compose up -d` |
+| Run the release image locally | `COMPOSE_FILE=docker-compose.yml docker compose up -d --build backend` |
 | Stop | `docker compose down` |
 | Stop and drop volumes (new CA, new database) | `docker compose down -v` |
 | Logs | `docker compose logs -f caddy` |

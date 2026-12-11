@@ -101,7 +101,8 @@ and ask.
 
 | Task | Command |
 |---|---|
-| Start the environment | `docker compose up --build` |
+| Start the environment (dev, hot reload) | `docker compose up --build` |
+| Run the release image locally | `COMPOSE_FILE=docker-compose.yml docker compose up --build backend` |
 | Stop | `docker compose down` |
 | Rebuild one service | `docker compose up --build backend` |
 | Service logs | `docker compose logs -f <service>` |

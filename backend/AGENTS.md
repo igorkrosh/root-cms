@@ -51,7 +51,11 @@ publishes, hides and deletes it. A page pins a site-scoped type at
 `/sites/{site}/page-types`; a type names a code layout and its text variables,
 the list creates one by name, and `/sites/{site}/page-types/{type}` holds the
 editor: a settings card for the name and layout and a table of typed variables
-with reordering. Caddy's on-demand TLS ask
+with reordering. `docker compose up -d` runs the Go and Vite development
+servers (`docker-compose.dev.yml`, selected by `COMPOSE_FILE` in `.env`): air
+rebuilds and restarts the server and the queue, Vite serves the panel, and
+Caddy proxies its modules and HMR socket over the admin host. Caddy's
+on-demand TLS ask
 (`/api/internal/tls/allow`) allows only hosts in `site_domains`; it requires the
 shared `INTERNAL_API_SECRET` and compares it in constant time. Every screen and
 action is one handler with two
@@ -129,7 +133,7 @@ Run from `backend/`:
 | Build assets | `npm install && npm run build` |
 | Build the binary | `go build -o app .` |
 | Tests | `npm run build && go test ./...` (the pages need the Vite manifest; needs `DATABASE_URL`, tests create `laravel_test_<n>`) |
-| Dev server, queue, Vite | `laravel dev` |
+| Dev server, queue, Vite | `docker compose up -d` (the dev overlay in `.env`); `laravel dev` or `npm run dev` on a host with Go and Node |
 | Migrations | `./app migrate` (as the schema owner, outside the default container env) |
 | First admin | `./app admin:bootstrap` |
 | List routes | `laravel route:list` |

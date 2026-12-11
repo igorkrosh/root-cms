@@ -5,6 +5,11 @@ import laravel from 'laravel-vite-plugin';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 
+// The panel is served through Caddy over https; Vite dev tags and the HMR
+// socket use that same origin, so the browser sees no mixed content.
+const appURL = new URL(process.env.APP_URL ?? 'https://admin.root-cms.localhost');
+const secure = appURL.protocol === 'https:';
+
 export default defineConfig({
     resolve: {
         alias: { '@': fileURLToPath(new URL('./resources/js', import.meta.url)) },
@@ -30,7 +35,15 @@ export default defineConfig({
         tailwindcss(),
     ]),
     server: {
-        host: 'localhost',
+        host: '0.0.0.0',
+        origin: appURL.origin,
+        allowedHosts: [appURL.hostname],
+        ws: {
+            protocol: secure ? 'wss' : 'ws',
+            host: appURL.hostname,
+            clientPort: Number(appURL.port || (secure ? 443 : 80)),
+            path: '/__vite_hmr',
+        },
         watch: { ignored: ['**/storage/**'] },
     },
 });
