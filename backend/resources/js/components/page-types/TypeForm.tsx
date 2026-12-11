@@ -167,9 +167,10 @@ export default function TypeForm({
                 ) : (
                     <Table>
                         <Table.ScrollContainer>
-                            <Table.Content aria-label="Text variables" className="min-w-[760px]">
+                            <Table.Content aria-label="Text variables" className="min-w-[860px]">
                                 <Table.Header>
                                     <Table.Column isRowHeader>Name</Table.Column>
+                                    <Table.Column className="w-[180px]">Key</Table.Column>
                                     <Table.Column className="w-[120px]">Type</Table.Column>
                                     <Table.Column className="w-[180px]">Updated</Table.Column>
                                     <Table.Column className="w-[200px]">
@@ -181,11 +182,11 @@ export default function TypeForm({
                                         <Table.Row key={`${variable.key}-${index}`}>
                                             <Table.Cell>
                                                 <div className="font-medium text-foreground">{variable.label}</div>
-                                                <div className="text-xs text-muted">{variable.key}</div>
-                                                <FormError>
-                                                    {form.errors[`variables.${index}.key`] ??
-                                                        form.errors[`variables.${index}.label`]}
-                                                </FormError>
+                                                <FormError>{form.errors[`variables.${index}.label`]}</FormError>
+                                            </Table.Cell>
+                                            <Table.Cell className="w-[180px]">
+                                                <code className="text-sm text-muted">{variable.key}</code>
+                                                <FormError>{form.errors[`variables.${index}.key`]}</FormError>
                                             </Table.Cell>
                                             <Table.Cell className="w-[120px]">
                                                 <span className="text-sm text-muted">
