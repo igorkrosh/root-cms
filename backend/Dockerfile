@@ -1,17 +1,33 @@
 # syntax=docker/dockerfile:1
 
-FROM golang:1.27.4-alpine AS build
-WORKDIR /src
+# Frontend assets: Vite writes public/build, which the binary serves at runtime.
+FROM node:24-alpine AS assets
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM golang:1.27-alpine AS build
+WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api \
-    && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/worker ./cmd/worker
+RUN CGO_ENABLED=0 go build -o app .
 
-FROM alpine:3.24
-RUN addgroup -g 10001 -S app && adduser -S -u 10001 -G app app
-COPY --from=build /out/api /usr/local/bin/api
-COPY --from=build /out/worker /usr/local/bin/worker
-USER app
+# Local development: the build stage plus Node, run with `npm run dev`
+# (air rebuilds and restarts the server and the queue, Vite serves the panel).
+FROM build AS dev
+RUN apk add --no-cache nodejs npm
+RUN npm ci
+
+FROM alpine:3.22
+RUN apk add --no-cache ca-certificates tzdata
+WORKDIR /app
+COPY --from=build /app/app ./app
+COPY --from=assets /app/public ./public
+RUN mkdir -p storage/logs storage/framework/sessions storage/framework/views storage/app/public
+ENV SERVER_HOST=0.0.0.0 \
+    SERVER_PORT=8080
 EXPOSE 8080
-ENTRYPOINT ["/usr/local/bin/api"]
+CMD ["./app"]

@@ -1,10 +1,17 @@
 # Local development
 
-Runs the compose environment on a development machine: `caddy`, `db`, `redis`,
-the backend, the worker and the admin panel. The panel asks for a login; the first admin
-comes from `.env`. Sites are created at `/sites`, pages at `/sites/<id>/pages`;
-a public host renders its published pages, and a host that belongs to no site is
-`404` and gets no certificate.
+> **Experiment branch.** `backend/` is a Laravel Go application: it serves the
+> admin panel and the session API; sites, pages, page types and a view-based
+> public renderer are ported on top of it. The commands and endpoints below
+> describe the target
+> behaviour and work again once the rest of the port lands; `main` has the
+> working setup.
+
+Runs the compose environment on a development machine: `caddy`, `db`, `redis`
+and the backend. The panel asks for a login; the first admin comes from `.env`
+and is created by `admin:bootstrap`. Sites are created at `/sites`, pages at
+`/sites/<id>/pages`; a public host renders its published pages, and a host that
+belongs to no site is `404` and gets no certificate.
 
 ## Prerequisites
 
@@ -24,15 +31,55 @@ cp .env.example .env
 #   DATABASE_APP_PASSWORD, ADMIN_EMAIL, ADMIN_PASSWORD
 openssl rand -hex 32
 docker compose up -d
+# Migrations run as the schema owner; the admin bootstrap runs as the app role.
+set -a; . ./.env; set +a
+docker compose run --rm \
+  -e DATABASE_URL="postgres://$DATABASE_USER:$DATABASE_PASSWORD@db:5432/$DATABASE_NAME?sslmode=disable" \
+  backend ./app migrate --force
+docker compose run --rm backend ./app admin:bootstrap
 docker compose logs -f caddy
-docker compose logs -f worker   # River jobs, including page template roll-outs
 ```
 
 These values are required by design: `docker compose config` and
-`docker compose up` fail while any of them is empty. `ADMIN_EMAIL` and
-`ADMIN_PASSWORD` (at least 12 characters) create the first admin at startup,
-only while no active user with `admin:access` exists; changing them later has no
-effect.
+`docker compose up` fail while any of them are empty. `ADMIN_EMAIL` and
+`ADMIN_PASSWORD` (at least 12 characters) create the first admin through
+`admin:bootstrap`, only while no active user with `admin:access` exists;
+changing them later has no effect.
+
+## Dev mode (hot reload)
+
+`.env` selects the development overlay through `COMPOSE_FILE`:
+
+```
+COMPOSE_FILE=docker-compose.yml:docker-compose.dev.yml
+```
+
+The overlay builds the `dev` stage of `backend/Dockerfile` (Go and Node in one
+image), binds `./backend` into the container and runs `npm run dev`: air
+rebuilds and restarts the Go server and the queue worker, Vite serves the panel
+with hot reload. Nothing has to be installed on the host.
+
+The admin panel keeps its usual `https://admin.<APP_DOMAIN>` address: Caddy
+terminates TLS and proxies Vite's modules and its HMR socket (`/__vite_hmr`)
+from the same origin, so there is no mixed content and no extra host. Only Caddy
+publishes ports; Vite stays inside the compose network.
+
+- `.go`, `go.mod` and `go.sum` changes rebuild and restart the server.
+- `resources/js` and `resources/css` changes appear without a reload (React Fast
+  Refresh).
+- `resources/views` are embedded in the binary: restart the backend container
+  (`docker compose restart backend`).
+- Migrations still run as the schema owner; the dev server runs as
+  `DATABASE_APP_USER`.
+
+To run the release image locally instead, drop the overlay for one command:
+
+```bash
+COMPOSE_FILE=docker-compose.yml docker compose up -d --build backend
+```
+
+The `dev` stage installs Node in the image, so its first build is slower than
+the release image.
 
 ## Trust the local CA
 
@@ -134,18 +181,18 @@ curl -b /tmp/cms.txt -H 'Content-Type: application/json' -d '{"version_id":"'$VE
 # curl -b /tmp/cms.txt -X DELETE https://admin.root-cms.localhost/api/v1/sites/$SITE_ID
 curl -I http://site-a.localhost                        # 308 to https://site-a.localhost/...
 curl -o /dev/null -w '%{http_code}\n' https://admin.root-cms.localhost/api/internal/tls/allow  # 404
-curl https://site-a.localhost/about                     # the published page at /about
+curl https://site-a.localhost/about                     # the published page with its type's fields
 curl -o /dev/null -w '%{http_code}\n' https://site-a.localhost/missing  # 404
-curl https://site-a.localhost/assets/theme.css          # the built-in theme stylesheet
+curl -o /dev/null -w '%{http_code}\n' https://site-a.localhost/assets/theme.css  # 404 until the theme lands
 curl https://site-a.localhost/api/v1/nope              # 404 {"code":"not_found",...}
 docker compose exec redis redis-cli ping               # PONG
 docker compose exec db pg_isready -U root_cms -d root_cms
 ```
 
 The public page proves the whole chain: DNS → Caddy → on-demand certificate
-(asked from the backend) → host routing → Postgres → the published version and
-the theme. The certificate is issued by the internal CA, so a browser needs the
-CA trusted.
+(asked from the backend) → host routing → Postgres → the published version's
+title, SEO and variables. The certificate is issued by the internal CA, so a browser needs
+the CA trusted.
 
 `admin.<APP_DOMAIN>` answers `/healthz` from Caddy itself; its `/` is the admin
 panel behind the login cookie. Public hosts are served by the backend renderer
@@ -173,6 +220,11 @@ The init scripts run once per empty volume: extensions `pgcrypto` and `citext`,
 the app role `root_cms_app` and the grants for tables created later by
 migrations. `docker compose down -v` empties the volume, so they run again.
 
+The auth tables are a new Go baseline, not an in-place upgrade of `main`'s SQL
+schema: a volume that already ran `main` has `users.password_hash` and the old
+`sessions`, so start from an empty volume (or port the data with a bridge
+migration) before running this branch against it.
+
 Changing `DATABASE_PASSWORD` or `DATABASE_APP_PASSWORD` later does not change the
 roles: passwords are applied only when the volume is initialized. Recreate just
 the database volume instead of everything:
@@ -196,6 +248,7 @@ infrastructure/db/scripts/restore.sh <dump> --yes
 | Task | Command |
 |---|---|
 | Start / update | `docker compose up -d` |
+| Run the release image locally | `COMPOSE_FILE=docker-compose.yml docker compose up -d --build backend` |
 | Stop | `docker compose down` |
 | Stop and drop volumes (new CA, new database) | `docker compose down -v` |
 | Logs | `docker compose logs -f caddy` |
@@ -223,7 +276,9 @@ must stay 80 and 443, otherwise ACME cannot validate the domain.
 | `BIND_IP` | `0.0.0.0` | Interface Caddy ports are published on |
 | `HTTP_PORT` / `HTTPS_PORT` | `80` / `443` | Caddy external ports |
 | `API_PORT` | `8080` | Backend upstream port |
-| `FRONTEND_PORT` | `3000` | Admin frontend upstream port |
+| `APP_ENV` | `local` | Laravel Go environment |
+| `APP_DEBUG` | `true` | Detailed error pages; `false` in prod |
+| `APP_KEY` | — | Required; encrypts cookies and sessions (`base64:` + `openssl rand -base64 32`) |
 | `INTERNAL_API_SECRET` | — | Required; shared secret for `/api/internal/tls/allow` |
 | `PREVIEW_SECRET` | — | Required; signs short-lived version preview links (32+ chars) |
 | `PREVIEW_TTL` | `15m` | Lifetime of a preview link, as a Go duration |

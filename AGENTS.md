@@ -1,5 +1,11 @@
 # AGENTS.md — Root CMS
 
+> **Experiment branch `experiment/laravel-go-backend-migration`.** The backend
+> and the admin panel were removed to migrate both to a Laravel Go application in
+> `backend/` (Inertia pages instead of a separate admin frontend). `main` is
+> intact and is the fallback if the migration fails. Until the scaffold lands the
+> file below describes the target state; each migration commit updates it.
+
 ## What it is
 
 Root CMS is a multi-site CMS for building and running websites. Its defining
@@ -16,30 +22,35 @@ Monorepo: backend, admin frontend, infrastructure, documentation.
 
 ## Status
 
-Status: the compose environment runs; the backend implements admin
-authentication, sites with primary and extra domains, site deletion, public host
-resolution, pages with mutable versions, an explicit draft/hidden/published
-status and explicit publishing, signed short-lived preview links for versions,
-the public renderer for published pages, and page templates: a template fixes the
-block structure, pages fill the content, and an explicit River roll-out in
-`cmd/worker` repins every bound page. The admin panel has its login, the site
-list, site settings, the pages list with the block editor, and the template list
-and editor with version history, compare and set-current. This file and the
-per-container `AGENTS.md` files record the decisions the implementation must
-follow. Each container file keeps its own `Status` section up to date once
-something runs.
+Status: this is the Laravel Go migration branch. The previous backend and the
+admin panel are removed. `backend/` now holds a Laravel Go application that
+serves the Inertia admin panel (sign-in, dashboard, sites and domains, pages and
+versions with explicit publishing, versioned page types and their text
+variables) and the
+API under `/api/auth/*` and `/api/v1/*` with database-driven permissions.
+`caddy`, `db`, `redis` and `backend` run; sessions live in Postgres and the
+cache in Redis, while the queue is inline. A page type names a registered Laravel
+view layout and the text fields its versions fill; a page follows the active type
+version or pins one, and the public renderer renders the effective layout with
+the title, SEO and variables on site hosts, while blocks,
+preview links and media are not ported yet. `main`
+remains the working system and the fallback. Each container file keeps its own
+`Status` section up to date once something runs.
 
 ## Invariants
 
 Rules that must never be broken silently. If a task requires breaking one, stop
 and ask.
 
-1. **API parity.** Every capability of the admin panel exists in the API. The
-   admin is a client of the API, never a second implementation.
+1. **One implementation, two faces.** Every capability of the admin panel exists
+   in the API. Since the admin panel is Inertia, one handler serves both: it
+   returns props for the browser and JSON for agents. `api/openapi.yaml` covers
+   the agent surface. A second endpoint or a second implementation of the same
+   action is a bug. See [ADR 0014](docs/adr/0014-laravel-go-backend.md).
 2. **Content is data, never code.** Nothing stored in the database is compiled
    or interpreted. Component markup and code layouts live under
-   `backend/theme/` and ship through the build; a page template is data and only
-   names component types and a code layout.
+   `backend/theme/` and ship through the build; a page type is data and only
+   names a code layout and the keys of its text variables.
 3. **Tenant isolation.** Every content query is scoped to a site. Postgres RLS
    is enabled and fails closed when no site is set; a missing site scope is an
    incident, not a bug.
@@ -60,12 +71,14 @@ and ask.
 ## Architecture
 
 - One entry point: Caddy terminates TLS and routes by host. `admin.<domain>` →
-  admin frontend; every other host → backend (public rendering and API).
-- The backend is one Go image with three commands: `cmd/api` (HTTP),
-  `cmd/worker` (background jobs, river on Postgres) and `cmd/mcp` (MCP adapter
-  over the same REST API; planned).
-- Postgres is the source of truth, including jobs. Redis holds rendered pages,
-  rate limits and cache invalidation only.
+  the admin panel; every other host → backend (public rendering and API). On
+  this branch both go to the same Laravel Go application.
+- The backend is one Laravel Go binary: HTTP, the Inertia admin panel, the
+  public renderer and the queue worker. The MCP adapter is planned and talks to
+  the same REST API.
+- Postgres is the source of truth, including jobs. Redis holds sessions, rate
+  limits, rendered pages and cache invalidation only; it is never a source of
+  truth.
 - Public pages are rendered server-side from the version a published page rolls
   out. Other versions are reachable only through signed preview links.
 - Custom domains are issued TLS certificates on demand; Caddy asks the backend
@@ -73,9 +86,10 @@ and ask.
 
 ## Containers
 
-- `backend/` — Go API, public renderer, component library, worker.
-  Rules: `backend/AGENTS.md`.
-- `frontend/` — admin panel on React/Next.js. Rules: `frontend/AGENTS.md`.
+- `backend/` — Laravel Go API, public renderer, Inertia admin panel, queue
+  worker. Rules: `backend/AGENTS.md`.
+- `frontend/` — removed on this branch: the admin panel moves into `backend/`.
+  The Next.js implementation stays on `main`.
 - `infrastructure/` — Caddy, Postgres, Redis, scripts.
   Rules: `infrastructure/AGENTS.md`.
 - `docs/` — documentation and ADRs. Rules: `docs/AGENTS.md`.
@@ -89,7 +103,8 @@ and ask.
 
 | Task | Command |
 |---|---|
-| Start the environment | `docker compose up --build` |
+| Start the environment (dev, hot reload) | `docker compose up --build` |
+| Run the release image locally | `COMPOSE_FILE=docker-compose.yml docker compose up --build backend` |
 | Stop | `docker compose down` |
 | Rebuild one service | `docker compose up --build backend` |
 | Service logs | `docker compose logs -f <service>` |
@@ -120,18 +135,36 @@ files.
 
 ## Skills
 
-Before profile-specific work, load the matching skill with the `skill` tool
-instead of relying on general knowledge; skills are installed under
-`.agents/skills`. If a skill is named explicitly (`@skill-id`), loading it is
-mandatory.
+Load the matching skill with the `skill` tool before the work, not after;
+skills are installed under `.agents/skills`. If a skill is named explicitly
+(`@skill-id`), loading it is mandatory. The container `AGENTS.md` wins over the
+generic advice in a skill.
 
-- Go: `golang-code-style`, `golang-design-patterns`, `golang-error-handling`.
-- Go tests: `golang-testing`.
-- Postgres: `postgresql-table-design`, `postgresql-code-review`,
-  `postgresql-optimization`.
-- React/Next: `vercel-react-best-practices`; UI design: `frontend-design`.
-- HeroUI: `heroui-react`; TypeScript: `typescript-expert`.
-- Docker: `docker-patterns`, `multi-stage-dockerfile`.
+| When you... | Load |
+|---|---|
+| write or review any Go | `golang-code-style`, `golang-design-patterns`, `golang-error-handling` |
+| read Go coming from PHP/Laravel habits | `go-for-laravel-developers` |
+| write or change Go tests | `golang-testing` |
+| write backend code: handlers, routes, middleware, services | `writing-laravel-go-apps`, `laravel-go-best-practices` |
+| touch models, queries, migrations, factories | `database-and-models`, `laravel-go-database` |
+| touch login, sessions, guards, policies, permissions | `auth-and-authorization` |
+| accept or validate request input | `validation-and-input` |
+| add jobs, workflows, events, listeners, schedules | `queues-and-workflows` |
+| write or fix backend tests | `testing-laravel-go-apps`, `laravel-go-testing` |
+| bump `go.laravel.com` | `upgrading-laravel-go` |
+| build Inertia/React pages, forms, shared props | `inertia-frontend`, `laravel-inertia-react` |
+| design or reshape UI | `frontend-design`, `heroui-react` |
+| optimize React rendering | `vercel-react-best-practices` |
+| write TypeScript types | `typescript-expert` |
+| change schema, indexes, RLS or a slow query | `postgresql-table-design`, `postgresql-optimization` |
+| review Postgres code | `postgresql-code-review` |
+| design or review an endpoint or `api/openapi.yaml` | `api-design-patterns` |
+| audit the backend | `laravel-go-audit` |
+| write a Dockerfile or a compose service | `docker-patterns`, `multi-stage-dockerfile` |
+| add meta tags, sitemap or Open Graph to the public site | `seo-best-practices` |
+
+Not used in this repository: `nuxt`, `next-*`, `heroui-native`,
+`heroui-migration`, `react` (json-render) — they target other stacks.
 
 ## Workflow
 
@@ -192,7 +225,11 @@ Rules:
   English, lowercase, no trailing period.
 - Types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`,
   `chore`.
-- Scope is the container: `backend`, `frontend`, `infra`, `docs`.
+- Scope is the container: `backend`, `frontend`, `infra`, `docs`, plus `panel`
+  on this branch. `panel` covers the Inertia admin panel and its wiring
+  (`backend/resources/**`, shared panel props); `backend` stays for the API,
+  handlers, schema, actions and background work. `frontend` belongs to the
+  Next.js container that exists on `main`, not on this branch.
   Example: `feat(backend): add page versions`.
 - `docs` is used only when documentation is the entire change (a rule fix, a
   broken link, a guide with no code) — never as a follow-up commit for a change

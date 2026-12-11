@@ -1,59 +1,53 @@
 # Root CMS
 
+> **Experiment branch.** `backend/` is being rewritten as a Laravel Go
+> application: the API, the Inertia admin panel and the public renderer in one
+> binary. It currently serves the admin panel (login, dashboard, sites, pages and
+> versions) and the API. `main` is intact and is the fallback if the migration
+> fails. The component library (`backend/theme/`) and the migrations
+> (`backend/db/migrations/`) are kept for the port.
+
 Root CMS is a multi-site CMS for building and running websites — designed to be
 driven by agents as much as by people.
 
 ## How it works
 
-- **Content is data.** A page is an ordered list of typed blocks; props are
-  validated against JSON Schema derived from Go structs. An agent composes a
-  site through the API without writing code.
-- **Components are code.** Markup lives in `backend/theme/` as Go + `templ` and
-  ships through the build. Nothing stored in the database is compiled or
-  interpreted, so content can never become an execution path.
+- **Content is data.** A page is a path with versions; its variables are data.
+  An agent composes a site through the API without writing code.
+- **Templates are code.** Page templates and block markup live in the project
+  and ship through the build; the admin passes them variables. Nothing stored in
+  the database is compiled or interpreted, so content can never become an
+  execution path.
 - **The API is the product.** Every capability of the admin panel exists in the
   REST API. Agents get site-scoped tokens, idempotent writes, an audit trail and
   an MCP adapter; the admin is just another client.
 
 ## Repository layout
 
-- `backend/` — Go API (`cmd/api`): health, admin auth, sites, domains, pages,
-  mutable versions, page templates, publishing, the public renderer and the
-  on-demand TLS check; `cmd/worker` runs the River jobs.
-- `frontend/` — admin panel on React/Next.js + HeroUI (login, session gate,
-  sites, site settings, pages, the block editor and page templates).
+- `backend/` — being rewritten as a Laravel Go application: the API, the admin
+  panel (Inertia), the public renderer and the queue worker. `theme/` keeps the
+  previous component library for reference, `db/migrations/` the schema to port.
 - `infrastructure/` — Caddy, Postgres, Redis, helper scripts.
 - `docs/` — architecture, content model, local setup, ADRs (agent guide
   planned).
 - `api/openapi.yaml` — the REST contract.
-- `docker-compose.yml` — the environment: Caddy, Postgres, Redis, the backend,
-  the worker and the admin panel.
+- `docker-compose.yml` — the environment: Caddy, Postgres, Redis and the
+  Laravel Go backend.
 
 ## Status
 
-The infrastructure skeleton runs: `docker compose up -d` starts Caddy, Postgres,
-Redis, the backend and the admin panel. Caddy routes `admin.<APP_DOMAIN>` to the
-admin panel and every other host to the backend, with TLS from its internal CA
-in dev and ACME in prod. Postgres keeps data in a volume and separates the
-schema owner from the backend's role, so tenant isolation is enforceable from the
-first migration; RLS is on the site-scoped tables. Redis is a bounded,
-non-persistent cache. The API answers health and the on-demand TLS check,
-authenticates the admin panel, creates sites with their primary and extra
-domains, deletes them and resolves public hosts to them. Pages are edited as
-typed blocks in the admin: versions are mutable and shared, saving is explicit,
-publishing moves a pointer, rollback is instant, and the backend renders the
-published version at the page path. Versions can be previewed through
-short-lived signed links without publishing. Page templates fix the block
-structure of a page; pages fill the content, pin an immutable template version
-and a River job in the worker rolls a new version out to every bound page while
-keeping content for removed slots. Media, locales and the agent API are next. The
-design is recorded as decisions in the `AGENTS.md` files and `docs/adr/`, which
-the implementation must follow.
+Experiment branch: `backend/` is a Laravel Go application that serves the admin
+panel (`/login`, dashboard, sites and pages) and the API; page content variables,
+the new template system and the public renderer are being designed and ported
+next. `main` holds the working system described by the rest of this file: pages,
+mutable versions, explicit publishing, preview links, page templates with
+roll-out, and the Next.js admin panel. The migration is recorded in `docs/adr/`
+as it lands.
 
 ## Documentation
 
 - [Project rules](AGENTS.md) — workflow, invariants, commits.
-- [Backend](backend/AGENTS.md), [frontend](frontend/AGENTS.md),
+- [Backend](backend/AGENTS.md),
   [infrastructure](infrastructure/AGENTS.md), [documentation](docs/AGENTS.md).
 - [Architecture](docs/architecture.md) — containers, request flow, TLS.
 - [Content model](docs/content-model.md) — pages, blocks, versions, page

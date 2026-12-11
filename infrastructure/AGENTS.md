@@ -5,11 +5,10 @@
 Environment for Root CMS: Caddy, Postgres, Redis, helper scripts.
 `docker-compose.yml` lives in the repository root.
 
-Status: Caddy, Postgres, Redis and their scripts are implemented, and the
-compose skeleton runs: Caddy, Postgres, Redis, a backend with admin
-authentication, sites and host resolution, the worker that runs River jobs, and
-the admin panel with its site list. The remaining scripts are planned. The rest
-of this file describes the target state.
+Status: on this experiment branch the compose environment runs Caddy, Postgres,
+Redis and the Laravel Go backend, which serves the admin panel and the session
+API; the separate worker and admin panel are gone. `main` has the working
+system. The rest of this file describes the target state.
 
 ## Target structure
 
@@ -28,9 +27,9 @@ of this file describes the target state.
 ## Routing and TLS
 
 - Caddy is the only exposed entry point; `admin.<APP_DOMAIN>` proxies to the
-  frontend (and its `/api` to the backend), every other host proxies to the
-  backend. `Host` is passed through unchanged: the backend resolves the site
-  from it.
+  admin panel — the `frontend` on `main`, the same backend on this branch — and
+  every other host proxies to the backend. `Host` is passed through unchanged:
+  the backend resolves the site from it.
 - `/api/internal/*` answers `404` on the public side; only Caddy reaches the
   internal API directly at `backend:<API_PORT>`.
 - Custom domains: `on_demand_tls` with an `ask` endpoint
@@ -86,8 +85,9 @@ of this file describes the target state.
   `root_cms`) and `DATABASE_APP_USER/PASSWORD` (role `root_cms_app`); compose
   maps the first three to the image's required `POSTGRES_*` variables.
   `DATABASE_PORT` is for the backend only, the container has no published port.
-- Schema lives only in goose migrations under `backend/db/migrations`; here are
-  extensions (`pgcrypto`, `citext`, `db/init/001_extensions.sql`) and backups.
+- Schema lives in `backend/database/migrations`; `backend/db/migrations` keeps
+  the schema being ported from `main`. Here are extensions
+  (`pgcrypto`, `citext`, `db/init/001_extensions.sql`) and backups.
 - Tenancy: RLS is enabled by the backend's migrations on every site-scoped
   table. Two roles are required: the migration role owns the schema, the
   application role is neither owner nor `BYPASSRLS`, and the tables use
@@ -110,8 +110,8 @@ of this file describes the target state.
   volume (`docker volume rm <project>_db_data`, not `down -v`, which also drops
   the CA).
 - RLS has to be verified from the application role, not from the owner.
-- The backend applies the embedded goose migrations at startup over the owner
-  credentials (`DATABASE_USER`/`DATABASE_PASSWORD`) and then queries only
+- The backend's migrations run as the schema owner
+  (`DATABASE_USER`/`DATABASE_PASSWORD`) and the application queries only
   through the application role.
 
 ## Cache
@@ -133,31 +133,29 @@ of this file describes the target state.
 
 ## Compose
 
-- Services: `caddy`, `frontend`, `backend`, `worker`, `db`, `redis`.
-  `backend` and `worker` share one image and differ only by command: the worker
-  overrides the entrypoint to `/usr/local/bin/worker` and publishes no port.
-- The worker applies the goose and River migrations at startup too, so it can
-  start before the backend. `WORKER_MAX_WORKERS` (default 2) bounds its
-  concurrency; page template roll-outs are batched writes and stay low.
+- Services: `caddy`, `db`, `redis`, `backend`. The Laravel Go `backend` serves
+  the API, the admin panel (Inertia), the public renderer and the queue worker
+  from one binary; `sessions` live in Postgres, the cache and rate limits in
+  Redis, and the queue is inline until the roll-out port.
 - Only `caddy` publishes ports. Everything else is on `internal`.
-- Shared env: `APP_NAME`, `APP_DOMAIN`, `BUILD_ENV`, `API_PORT`,
-  `FRONTEND_PORT`, `WORKER_MAX_WORKERS`, `HTTP_PORT`, `HTTPS_PORT`,
-  `DATABASE_*`, `REDIS_*`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`,
+- Shared env: `APP_NAME`, `APP_DOMAIN`, `BUILD_ENV`, `API_PORT`, `HTTP_PORT`,
+  `HTTPS_PORT`, `DATABASE_*`, `REDIS_*`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`,
   `INTERNAL_API_SECRET`.
-- The backend receives `DATABASE_USER`/`DATABASE_PASSWORD` for migrations and
-  `ADMIN_EMAIL`/`ADMIN_PASSWORD` for the first admin; all four are required.
+- The backend runs as `DATABASE_APP_USER`; migrations run as the owner through
+  `docker compose run -e DATABASE_URL=...` (see the backend `AGENTS.md`).
 - `ADMIN_*` bootstraps the first admin only while no active admin exists;
   changing it later has no effect.
-- Dev mounts source directories and keeps dependencies in anonymous volumes;
-  after a lockfile change use `docker compose up -d --build -V`.
+- The backend image is built from source; there is no source mount.
 
 ## Conventions
 
-- Schema migrations are NOT here; they live in `backend/db/migrations`.
+- Schema migrations are NOT here; the Go migrations live in
+  `backend/database/migrations`. The SQL files in `backend/db/migrations` are
+  kept from `main` as the port reference, not run by this backend.
 - Secrets and passwords only through env; never hardcode them in configs.
 - Scripts are bash with `set -euo pipefail`; they are idempotent.
-- Only Caddy faces outward; backend, worker, frontend, db and redis stay on the
-  `internal` network.
+- Only Caddy faces outward; backend, db and redis stay on the `internal`
+  network.
 - Changing a service's configuration means updating this file, `.env.example`
   and `docs/architecture.md`.
 
@@ -165,3 +163,6 @@ of this file describes the target state.
 
 - Docker/Compose: `docker-patterns`.
 - Multi-stage Dockerfiles: `multi-stage-dockerfile`.
+- Postgres (`db/`, RLS, backups, init scripts): `postgresql-table-design`,
+  `postgresql-code-review`.
+- Otherwise the table in the root `AGENTS.md` applies.

@@ -1,6 +1,6 @@
 # 0013 — Page templates: fixed structure, page-owned content, explicit roll-out
 
-- Status: accepted
+- Status: superseded by [0015](0015-page-types.md)
 - Date: 2026-12-07
 - Supersedes: [0012](0012-pinned-pattern-versions.md)
 

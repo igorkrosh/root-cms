@@ -12,15 +12,18 @@ rules, an ADR explains the reasoning behind them.
 | [0002](0002-admin-authentication.md) | Admin authentication: opaque cookie sessions, Argon2id, RBAC | accepted |
 | [0003](0003-multi-site.md) | Multi-site: shared schema, memberships and RLS | accepted |
 | [0004](0004-site-deletion-and-domains.md) | Site deletion and domains: hard delete, primary is the oldest domain | accepted |
-| [0005](0005-backend-stack.md) | Backend stack: Go, Gin, pgx, sqlc, goose, templ, river, Redis | accepted |
-| [0006](0006-admin-frontend.md) | Admin frontend: Next.js App Router, HeroUI v3, TanStack Query | accepted |
+| [0005](0005-backend-stack.md) | Backend stack: Go, Gin, pgx, sqlc, goose, templ, river, Redis | superseded by 0014 |
+| [0006](0006-admin-frontend.md) | Admin frontend: Next.js App Router, HeroUI v3, TanStack Query | superseded by 0014 |
 | [0007](0007-content-model.md) | Content model: typed blocks, immutable revisions, explicit publishing | superseded by 0009 |
 | [0008](0008-draft-preview.md) | Draft preview: signed short-lived bearer links, no-store and noindex | accepted |
 | [0009](0009-personal-drafts-and-versions.md) | Personal drafts, explicit versions and publish anchors | superseded by 0010 |
 | [0010](0010-mutable-versions-and-page-status.md) | Mutable versions, page status and explicit roll-out | accepted |
 | [0011](0011-explicit-save.md) | Explicit save in the page editor, no autosave | accepted |
 | [0012](0012-pinned-pattern-versions.md) | Patterns as pinned immutable versions with an explicit roll-out | superseded by 0013 |
-| [0013](0013-page-templates.md) | Page templates: fixed structure, page-owned content, explicit roll-out | accepted |
+| [0013](0013-page-templates.md) | Page templates: fixed structure, page-owned content, explicit roll-out | superseded by 0015 |
+| [0014](0014-laravel-go-backend.md) | Laravel Go backend and Inertia admin panel | accepted; supersedes 0005 and 0006 |
+| [0015](0015-page-types.md) | Page types: site-scoped layout and text variables | accepted; supersedes 0013; versioning superseded by 0016 |
+| [0016](0016-page-type-versions.md) | Versioned page types: active version, explicit rollout and per-page pins | accepted; supersedes the versioning part of 0015 |
 
 Planned, written together with the implementation: agent API.
 The number is assigned when the ADR is written, so it has none yet.

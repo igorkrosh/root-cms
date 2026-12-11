@@ -1,33 +1,40 @@
 # Architecture
 
-How Root CMS is put together: one entry point, one Go image with three
-commands, Postgres as the source of truth. The content model is in
+> **Experiment branch.** `backend/` now holds a Laravel Go application that
+> replaces the Go API and the Next.js admin; the two containers are gone. It
+> serves the admin panel, the API and a public renderer that renders page types
+> through Laravel view layouts; the `templ` theme and blocks are still porting.
+> Sections below describe the target behaviour.
+
+How Root CMS is put together: one entry point, one application with one binary,
+Postgres as the source of truth. The content model is in
 [content-model.md](content-model.md), the agent guide (`agents.md`) is planned;
 decisions and their reasoning live in [adr/](adr/).
 
-Status: Caddy, Postgres, Redis, admin authentication, sites and public host
-resolution run. Pages work end to end: versions are mutable and shared, a page
-has a `draft`/`published`/`hidden` status, publishing rolls out one explicit
-version and the public renderer serves it at the page path. Any version previews
-through short-lived signed links without publishing. Page templates work: a
-template fixes the block structure, pages pin an immutable template version and
-a background roll-out repins every bound page while keeping content for removed
-slots. The agent API and media are still planned and marked as such.
+Status: Caddy, Postgres and Redis run; the Laravel Go application serves `/up`
+and the admin panel: the Inertia sign-in page at `/login`, the dashboard at `/`
+behind `admin:access`, sites and their domains, pages with mutable versions and
+explicit publishing, and the session and site/page APIs (`/api/auth/*`,
+`/api/v1/*`) over framework sessions, bcrypt, database-driven permissions and a
+rate limit, with the first admin created by `./app admin:bootstrap`. Page types,
+their versions, text variables and view layouts are ported; blocks, rich text,
+preview links, theme components and media are not. A published page on a site
+host renders its effective type version's layout (or `base`) with the title, SEO
+and variables.
 
 ## Containers
 
 | Container | Role | Status |
 |---|---|---|
 | `caddy` | The only exposed entry point: TLS and host routing | implemented |
-| `backend` | `cmd/api` — REST API, host resolution, pages and public renderer; `cmd/mcp` is built from the same image | auth, sites, pages, templates, renderer |
-| `worker` | `cmd/worker` — background jobs (river, Postgres) | page template roll-outs |
-| `frontend` | Admin panel (Next.js) | auth, sites, pages, templates |
+| `backend` | Laravel Go: REST API, host resolution, Inertia admin panel, pages and public renderer, queue worker | auth, the panel, sites, pages, versioned page types and a view-based renderer implemented; the `templ` theme and blocks are next |
+| `frontend` | Admin panel (Next.js); replaced by Inertia pages inside `backend/` | removed on this branch |
 | `db` | Postgres 18, the source of truth | implemented |
 | `redis` | Rate limits now; rendered pages and invalidation planned | implemented |
 
-`backend`, `worker` and `mcp` share one image and differ only by command.
 Only `caddy` publishes ports; every other service lives on the `internal`
-compose network.
+compose network. On this branch the Laravel Go application is one binary: the
+API, the Inertia admin panel and the queue worker in one process.
 
 ## Request flow
 
@@ -37,7 +44,7 @@ resolves the site from it.
 ```
 client ──► caddy :80/:443
              ├─ http://<any>            → 308 https://<same host>:<HTTPS_PORT>
-             ├─ admin.<APP_DOMAIN>      → /api/* backend, everything else frontend
+             ├─ admin.<APP_DOMAIN>      → backend (admin panel and its /api)
              └─ <any other host>        → backend (public rendering, agent API)
 ```
 
@@ -45,7 +52,8 @@ client ──► caddy :80/:443
   internal API (`/api/internal/tls/allow`) directly at `backend:<API_PORT>`
   over the compose network, where the host router never sees it.
 - `GET /healthz` is answered by Caddy itself and does not depend on upstreams.
-  `GET /api/healthz` is rewritten to the backend's `/healthz`.
+  `GET /api/healthz` is rewritten to the backend's `/up` (Laravel Go's health
+  route).
 - When an upstream is unavailable (502–504) Caddy returns `503` with a
   placeholder text; other errors keep their status.
 - The HTTP→HTTPS redirect is explicit (`auto_https disable_redirects`), because
@@ -61,29 +69,43 @@ client ──► caddy :80/:443
 
 ## Admin authentication
 
-The admin panel is one more API client, and only users with `admin:access` enter
-it.
+The panel is Inertia pages over the same handlers the API uses: one handler
+serves the browser and the agent. Inertia asks for JSON too, so the face is
+`ExpectsJSON` without the `X-Inertia` header — `/api` routes and JSON clients
+get the API contract, the panel gets a redirect or `422` with `errors`. Only
+users with `admin:access` enter; a guest is redirected to `/login`.
 
-1. `POST /api/auth/login` on `admin.<APP_DOMAIN>` is proxied to the backend. The
-   password is checked against an Argon2id hash; a user without `admin:access`
-   gets `403` and no session is created.
-2. The backend sets the opaque `cms_session` cookie (httpOnly, Secure,
-   SameSite=Lax, 7 days); only its sha256 is stored in `sessions`.
-3. Every later `/api` request carries the cookie. The backend resolves the
-   session and reads roles and permissions from Postgres on that request, so a
-   revoked permission takes effect immediately.
-4. `GET /api/auth/me` answers the session for the panel. `proxy.ts` only checks
-   that a cookie exists — optimistic, it proves nothing — and `SessionGate`
-   decides; a live session that lost `admin:access` gets "No access".
-5. `POST /api/auth/logout` deletes the session row and clears the cookie. It is
-   idempotent.
+1. `GET /login` renders the Inertia sign-in page and `POST /login` handles the
+   form; `POST /api/auth/login` is the same handler for agents. The password is
+   checked against the bcrypt hash; a user without `admin:access` gets `403`
+   (or the form back with the error) and no session is created.
+2. The backend sets the `cms_session` cookie (httpOnly, Secure, SameSite=Lax,
+   7 days, encrypted payload) and stores the session in the `sessions` table, so
+   a logout revokes it on the server.
+3. Every later request carries the cookie. The framework loads the user from the
+   session, and the handler reads roles and permissions from Postgres on that
+   request, so a revoked permission takes effect immediately: the dashboard
+   answers `403` through the Inertia error page.
+4. `GET /` is the dashboard behind `admin:access`; `GET /api/auth/me` answers the
+   session for agents, with the permissions as the database has them.
+5. `POST /logout` ends the session and sends the browser to `/login`; the API
+   face answers `204`. Both are idempotent.
 
-Login attempts are counted in Redis: 20 per 15 minutes per client IP, then
-`429` with `Retry-After`. The first admin is created at startup from
-`ADMIN_EMAIL`/`ADMIN_PASSWORD` while no active `admin:access` user exists;
-changing the variables later has no effect. The schema is applied at startup by
-the embedded goose migrations, which connect as the schema owner; the runtime
-pool uses the application role.
+Inertia forms carry the `XSRF-TOKEN` cookie value in `X-XSRF-TOKEN`, and
+`ValidateCSRFToken` runs on the web stack only — the JSON API stays token-free as
+before. `m.Proxies` trusts the compose network because Caddy is the only caller:
+absolute URLs come out `https` and sessions record the real client IP.
+
+Login attempts are counted in Redis: 20 per 15 minutes per account, counted
+before the password check, then `429` with `Retry-After`; a successful login
+clears the count. Every `/api` error, including the framework's 401/404/body
+errors, is rendered as `{code, message}` (plus `problems` for validation), so
+agents can switch on the code. The first admin is created by
+`./app admin:bootstrap` from `ADMIN_EMAIL`/`ADMIN_PASSWORD` while no active
+`admin:access` user exists; it requires a 12-character password, promotes an
+existing account with that email, and running it twice does nothing. Migrations
+run as the schema owner (`./app migrate`); the server queries only as the
+application role.
 
 ## Sites and tenancy
 
@@ -102,14 +124,17 @@ domain cannot become a tenant.
   recovery is a database backup.
 - `site_domains` and `memberships` use `FORCE ROW LEVEL SECURITY`. The
   application role sets `app.site_id`, `app.user_id`, `app.host` and
-  `app.workspace` per transaction (`internal/shared/database.WithScope`); with
+  `app.workspace` per transaction (with `SET LOCAL` inside the transaction); with
   no setting the policies match nothing. `app.host` is what makes the public
   host lookup possible without a session, and `app.workspace` is set only for
   site managers.
 - The admin panel lists sites and opens one at `/sites/<id>`, where its name,
   domains and deletion are managed; all of it requires `site:manage`. Pages hang
   off the same route at `/sites/<id>/pages`, gated by membership and
-  `content:write` / `content:publish` for the actions that need them.
+  `content:write` / `content:publish` for the actions that need them; page
+  types are managed at `/sites/<id>/page-types` and require `types:manage`. The panel
+  shell is shared: the Inertia share sends the session's sites with every page,
+  and the sidebar switcher and breadcrumbs read them without an extra request.
 
 ## Host resolution
 
@@ -129,17 +154,24 @@ full model is in [content-model.md](content-model.md) and
 [ADR 0010](adr/0010-mutable-versions-and-page-status.md).
 
 - The admin calls the page API: list, create, edit a selected version, fork,
-  publish, roll back, hide and manage the path. Blocks are validated against
-  the JSON Schema derived from the component's Go props struct; every problem is
-  returned with a JSON Pointer.
-- Components live in `backend/theme/` as Go + `templ` and are listed explicitly
-  in `theme/registry.go`. There is no template or script editing through the API.
+  publish, roll back, hide and manage the path or the page type. A version
+  carries its title, SEO, name, comment and the text variables of the page type;
+  the type is a site-scoped row naming a code layout and its variable keys, and
+  its structure is versioned ([ADR 0015](adr/0015-page-types.md),
+  [ADR 0016](adr/0016-page-type-versions.md)).
+- The `templ` component library in `backend/theme/` is kept from `main` and is
+  not compiled on this branch. Page layouts are Laravel Go views under
+  `resources/views/layouts/`, registered in `support/layouts`; there is no
+  template or script editing through the API either way.
 - Rich text is sanitized on write and again before rendering; `templ.Raw` is used
-  only there.
-- The public renderer reads the selected version of a `published` page only. It
-  renders the blocks through the theme registry inside `theme/layouts`, sets the
-  title, meta description and canonical URL, and returns `404` for `draft`,
-  `hidden` and missing paths.
+  only in the reference theme. The `templ` renderer is not ported.
+- The public renderer reads the selected version of a `published` page only and
+  answers `404` for `draft`, `hidden` and missing paths. It renders the layout
+  of the effective page type version (the page's pin or the type's active
+  version, or `base`) with the version title, SEO and the type's text variables.
+- Site hosts answer from the public renderer; only the `APP_URL` host reaches
+  the panel. The renderer resolves `Host` → site → published page on every
+  request.
 - Version preview uses a short-lived HMAC link (`/_preview/<token>`) on the site
   host. The renderer verifies the site, page and version, and responds with
   `no-store`, `noindex` and `no-referrer`. It never enters the public path or
@@ -229,7 +261,7 @@ included),
 policies comparing `site_id` with `current_setting('app.site_id', true)`; with no
 setting the policies match nothing. `site_domains` and `memberships` also compare
 `app.host`, `app.user_id` and `app.workspace`, which the backend sets per
-transaction (`internal/shared/database.WithScope`). A superuser connection skips
+transaction (with `SET LOCAL`). A superuser connection skips
 all of this silently, so the runtime pool must never use `DATABASE_USER` — that
 would be an incident, not a bug.
 
@@ -266,8 +298,7 @@ costs performance, never data, so there is no data volume and no persistence
 | Service | Check |
 |---|---|
 | `caddy` | `https://admin.<APP_DOMAIN>:<HTTPS_PORT>/healthz` → `200 {"status":"ok"}` |
-| `backend` | `GET /healthz` inside the container; exposed as `/api/healthz` |
-| `frontend` | `GET /healthz` inside the container |
+| `backend` | `GET /up` inside the container; exposed as `/api/healthz` |
 | `db` | `pg_isready` inside the container |
 | `redis` | `redis-cli ping` inside the container |
 

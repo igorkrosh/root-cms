@@ -1,0 +1,15 @@
+/app
+/node_modules
+/public/build
+/public/hot
+/.vite
+/bootstrap/ssr
+.env
+
+# Runtime directories: keep the paths, ignore what the application writes.
+/storage/framework/*/*
+!/storage/framework/*/.gitkeep
+/storage/logs/*
+!/storage/logs/.gitkeep
+/storage/app/*/*
+!/storage/app/*/.gitkeep
