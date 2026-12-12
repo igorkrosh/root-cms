@@ -68,18 +68,21 @@ faces: Inertia props for the panel and JSON for the API (`/api/v1/*`), with
 Page types are implemented and their structure is versioned: a type stores a
 name and an `active_version_id`, each version stores a name, an optional comment,
 a registered layout and
-`{key,label,type,default}` variables, a page pins one type (`pages.type_id`) and
-may pin one of its versions (`pages.type_version_id`), and a page version stores
-the values in `page_versions.variables`. The public renderer reads the effective
-version (the pin or the active one) and renders a variable's `default` when the
-version has no value for its key; an explicit empty value stays empty. A layout
-is any top-level Laravel view under
+`{key,label,type,default,settings}` variables, a page pins one type
+(`pages.type_id`) and may pin one of its versions (`pages.type_version_id`), and
+a page version stores the values in `page_versions.variables`. The public
+renderer reads the effective version (the pin or the active one) and renders a
+variable's `default` when the version has no value for its key; an explicit
+empty value stays empty. A layout is any top-level Laravel view under
 `resources/views/layouts/`; `support/layouts` discovers them (a `_` file name is a
 hidden partial, an optional `{{/* title: … */}}` comment localizes the panel name)
 and `GET /api/v1/layouts` lists them; the public renderer renders the effective
-type version's layout (or `base`) with the title, SEO and variables. Every
-variable carries `type: text` today; blocks, preview links and the `theme/`
-renderer are not ported. Tokens, Users and Settings are “Soon”.
+type version's layout (or `base`) with the title, SEO and variables. Variables
+are `text` or `number`: a number is a decimal string with optional inclusive
+`min`/`max` and a `step` from zero (`1` means whole numbers), and page values
+are validated against those settings. More kinds add their options to
+`settings`; blocks, preview links and the `theme/` renderer are not ported.
+Tokens, Users and Settings are “Soon”.
 
 The auth and content tables are a new baseline for this Go application, not an
 in-place upgrade of the SQL schema in `db/migrations`: a volume that already ran

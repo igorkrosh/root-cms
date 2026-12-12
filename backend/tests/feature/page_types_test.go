@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"fmt"
 	"net/url"
 	"strconv"
 	"testing"
@@ -11,32 +12,36 @@ import (
 	"app/tests"
 )
 
+type variableSettingsJSON struct {
+	Min  *string `json:"min"`
+	Max  *string `json:"max"`
+	Step *string `json:"step"`
+}
+
+type pageTypeVariableJSON struct {
+	Key      string                `json:"key"`
+	Label    string                `json:"label"`
+	Type     string                `json:"type"`
+	Default  string                `json:"default"`
+	Settings *variableSettingsJSON `json:"settings"`
+}
+
 type pageTypeJSON struct {
-	ID              string `json:"id"`
-	Name            string `json:"name"`
-	ActiveVersionID string `json:"active_version_id"`
-	Layout          string `json:"layout"`
-	Variables       []struct {
-		Key     string `json:"key"`
-		Label   string `json:"label"`
-		Type    string `json:"type"`
-		Default string `json:"default"`
-	} `json:"variables"`
+	ID              string                 `json:"id"`
+	Name            string                 `json:"name"`
+	ActiveVersionID string                 `json:"active_version_id"`
+	Layout          string                 `json:"layout"`
+	Variables       []pageTypeVariableJSON `json:"variables"`
 }
 
 type pageTypeVersionJSON struct {
-	ID        string `json:"id"`
-	TypeID    string `json:"type_id"`
-	Name      string `json:"name"`
-	Comment   string `json:"comment"`
-	Layout    string `json:"layout"`
-	Revision  int64  `json:"revision"`
-	Variables []struct {
-		Key     string `json:"key"`
-		Label   string `json:"label"`
-		Type    string `json:"type"`
-		Default string `json:"default"`
-	} `json:"variables"`
+	ID        string                 `json:"id"`
+	TypeID    string                 `json:"type_id"`
+	Name      string                 `json:"name"`
+	Comment   string                 `json:"comment"`
+	Layout    string                 `json:"layout"`
+	Revision  int64                  `json:"revision"`
+	Variables []pageTypeVariableJSON `json:"variables"`
 }
 
 type pageTypeVersionListJSON struct {
@@ -65,6 +70,9 @@ func TestAnAdminCreatesAPageType(t *testing.T) {
 	if created.Variables[0].Type != "text" {
 		t.Fatalf("variable type = %q, want text", created.Variables[0].Type)
 	}
+	if created.Variables[0].Settings != nil {
+		t.Fatalf("text settings = %+v, want null", created.Variables[0].Settings)
+	}
 	if created.ActiveVersionID == "" {
 		t.Fatal("the type has no active version")
 	}
@@ -90,6 +98,74 @@ func TestAnAdminCreatesAPageType(t *testing.T) {
 		AssertProp("types.total", 1).
 		AssertProp("types.items.0.name", "News").
 		AssertProp("canManage", true)
+}
+
+func TestANumberVariableKeepsItsSettings(t *testing.T) {
+	client := tests.New(t)
+	admin := newUser(t, client, "admin@example.com", true, models.RoleAdmin)
+	client = client.ActingAs(admin)
+	site := createSite(t, client, "Site A", "site-a.localhost")
+
+	created := client.PostJSON("/api/v1/sites/"+site+"/page-types", map[string]any{
+		"name": "Shop", "layout": "base",
+		"variables": []map[string]any{
+			{
+				"key": "price", "label": "Price", "type": "number", "default": "9.9",
+				"settings": map[string]string{"min": "0", "max": "1000", "step": "0.1"},
+			},
+			{"key": "count", "label": "Count", "type": "number"},
+		},
+	}).AssertStatus(201).JSON[pageTypeJSON]()
+
+	price := created.Variables[0]
+	if price.Type != "number" || price.Default != "9.9" || price.Settings == nil {
+		t.Fatalf("price variable = %+v, want a number with settings", price)
+	}
+	if price.Settings.Min == nil || *price.Settings.Min != "0" {
+		t.Fatalf("price minimum = %v, want 0", price.Settings.Min)
+	}
+	if price.Settings.Max == nil || *price.Settings.Max != "1000" {
+		t.Fatalf("price maximum = %v, want 1000", price.Settings.Max)
+	}
+	if price.Settings.Step == nil || *price.Settings.Step != "0.1" {
+		t.Fatalf("price step = %v, want 0.1", price.Settings.Step)
+	}
+
+	count := created.Variables[1]
+	if count.Settings == nil || count.Settings.Step == nil || *count.Settings.Step != "1" {
+		t.Fatalf("count settings = %+v, want an integer step", count.Settings)
+	}
+}
+
+func TestNumberVariableSettingsAreValidated(t *testing.T) {
+	client := tests.New(t)
+	admin := newUser(t, client, "admin@example.com", true, models.RoleAdmin)
+	client = client.ActingAs(admin)
+	site := createSite(t, client, "Site A", "site-a.localhost")
+	base := "/api/v1/sites/" + site + "/page-types"
+
+	cases := []struct {
+		name     string
+		settings map[string]string
+		defaultV string
+	}{
+		{"a minimum above the maximum", map[string]string{"min": "10", "max": "1"}, ""},
+		{"a zero step", map[string]string{"step": "0"}, ""},
+		{"a negative step", map[string]string{"step": "-0.5"}, ""},
+		{"a fractional default on an integer", map[string]string{"step": "1"}, "1.5"},
+		{"a default off the step", map[string]string{"step": "0.1"}, "1.25"},
+		{"a default below the minimum", map[string]string{"min": "5"}, "4"},
+	}
+
+	for index, tc := range cases {
+		client.PostJSON(base, map[string]any{
+			"name": fmt.Sprintf("Bad %d", index), "layout": "base",
+			"variables": []map[string]any{{
+				"key": "amount", "label": "Amount", "type": "number",
+				"default": tc.defaultV, "settings": tc.settings,
+			}},
+		}).AssertStatus(422)
+	}
 }
 
 func TestPageTypesArePaged(t *testing.T) {

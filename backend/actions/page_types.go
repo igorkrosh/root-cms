@@ -5,20 +5,80 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 	"uuid"
 
 	"go.laravel.com/db"
+	"go.laravel.com/numeric"
 
 	"app/support/tenant"
 )
 
-// PageTypeVariable is one text field a page type asks the editor to fill.
+// PageTypeVariable is one field a page type asks the editor to fill. Type is
+// "text" or "number"; Settings holds the kind's options and is nil for text.
 // Default is optional: a page version without a value for the key renders it.
 type PageTypeVariable struct {
-	Key     string `json:"key"`
-	Label   string `json:"label"`
-	Type    string `json:"type"`
-	Default string `json:"default"`
+	Key      string            `json:"key"`
+	Label    string            `json:"label"`
+	Type     string            `json:"type"`
+	Default  string            `json:"default"`
+	Settings *VariableSettings `json:"settings"`
+}
+
+// VariableSettings are the options of a number variable. Step is the allowed
+// increment from zero and "1" means integers; min and max are inclusive.
+type VariableSettings struct {
+	Min  *numeric.Decimal `json:"min"`
+	Max  *numeric.Decimal `json:"max"`
+	Step *numeric.Decimal `json:"step"`
+}
+
+// NormalizeValue validates a value against the variable and returns its
+// canonical text, or a reason when the value is invalid. An empty value is
+// always valid.
+func (v PageTypeVariable) NormalizeValue(value string) (string, string) {
+	if v.Type == "number" {
+		return normalizeNumberValue(v.Settings, value)
+	}
+	if utf8.RuneCountInString(value) > maxVariableLength {
+		return "", "The value is too long."
+	}
+
+	return value, ""
+}
+
+func normalizeNumberValue(settings *VariableSettings, value string) (string, string) {
+	if value == "" {
+		return "", ""
+	}
+	number, err := numeric.Parse(value)
+	if err != nil {
+		return "", "Enter a number."
+	}
+
+	step := numeric.FromInt(1)
+	if settings != nil {
+		if settings.Min != nil && number.Cmp(*settings.Min) < 0 {
+			return "", "The value is below the minimum."
+		}
+		if settings.Max != nil && number.Cmp(*settings.Max) > 0 {
+			return "", "The value is above the maximum."
+		}
+		if settings.Step != nil {
+			step = *settings.Step
+		}
+	}
+	if step.Sign() <= 0 {
+		return "", "The step must be greater than zero."
+	}
+	// The grid starts at zero: a value is allowed when it is a whole number of
+	// steps away from it.
+	quotient := number.Div(step, 0)
+	if !quotient.Mul(step).Equal(number) {
+		return "", "The value must be a multiple of " + step.String() + "."
+	}
+
+	return number.String(), ""
 }
 
 // PageType is the site-scoped identity of a page shape. Layout and Variables

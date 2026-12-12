@@ -20,6 +20,11 @@ interface Draft {
     index: number | null;
     key: string;
     label: string;
+    type: 'text' | 'number';
+    decimal: boolean;
+    min: string;
+    max: string;
+    step: string;
     defaultValue: string;
 }
 
@@ -30,7 +35,7 @@ const dateFormat = new Intl.DateTimeFormat(undefined, {
 
 const keyPattern = /^[a-z][a-z0-9_]*$/;
 
-/** The editor fields of a page type: its settings and its ordered text variables. */
+/** The editor fields of a page type: its settings and its ordered fields. */
 export default function TypeForm({
     form,
     layouts,
@@ -68,12 +73,19 @@ export default function TypeForm({
 
     function openDraft(index: number | null) {
         const variable = index === null ? null : form.data.variables[index];
+        const settings = variable?.settings ?? null;
+        const step = settings?.step ?? null;
 
         setDraftError(null);
         setDraft({
             index,
             key: variable?.key ?? '',
             label: variable?.label ?? '',
+            type: variable?.type ?? 'text',
+            decimal: step !== null && Number(step) !== 1,
+            min: settings?.min ?? '',
+            max: settings?.max ?? '',
+            step: step !== null && Number(step) !== 1 ? step : '0.1',
             defaultValue: variable?.default ?? '',
         });
     }
@@ -99,7 +111,23 @@ export default function TypeForm({
         }
 
         const next = [...form.data.variables];
-        const variable: PageTypeVariable = { key, label, type: 'text', default: draft.defaultValue };
+        let settings: PageTypeVariable['settings'] = null;
+        if (draft.type === 'number') {
+            const min = draft.min.trim();
+            const max = draft.max.trim();
+            settings = {
+                min: min === '' ? null : min,
+                max: max === '' ? null : max,
+                step: draft.decimal ? draft.step.trim() || '0.1' : '1',
+            };
+        }
+        const variable: PageTypeVariable = {
+            key,
+            label,
+            type: draft.type,
+            default: draft.defaultValue,
+            settings,
+        };
         if (draft.index === null) {
             next.push(variable);
         } else {
@@ -167,7 +195,7 @@ export default function TypeForm({
             <section className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0 space-y-1">
-                        <h2 className="text-lg font-semibold tracking-tight">Text variables</h2>
+                        <h2 className="text-lg font-semibold tracking-tight">Variables</h2>
                         <p className="text-sm text-muted">Pages of this type ask for these fields, top to bottom.</p>
                     </div>
                     {canManage ? (
@@ -206,7 +234,7 @@ export default function TypeForm({
                                             </Table.Cell>
                                             <Table.Cell className="w-[120px]">
                                                 <span className="text-sm text-muted">
-                                                    {variable.type === 'text' ? 'Text' : variable.type}
+                                                    {variable.type === 'number' ? 'Number' : 'Text'}
                                                 </span>
                                             </Table.Cell>
                                             <Table.Cell className="w-[180px]">
@@ -297,6 +325,37 @@ export default function TypeForm({
                         </Modal.Header>
                         <Modal.Body>
                             <div className="flex flex-col gap-4">
+                                <Select
+                                    value={draft?.type ?? 'text'}
+                                    variant="secondary"
+                                    onChange={(type) =>
+                                        setDraft(
+                                            (current) =>
+                                                current && {
+                                                    ...current,
+                                                    type: type === 'number' ? 'number' : 'text',
+                                                },
+                                        )
+                                    }
+                                >
+                                    <Label>Type</Label>
+                                    <Select.Trigger>
+                                        <Select.Value />
+                                        <Select.Indicator />
+                                    </Select.Trigger>
+                                    <Select.Popover>
+                                        <ListBox>
+                                            <ListBox.Item id="text" textValue="Text">
+                                                Text
+                                                <ListBox.ItemIndicator />
+                                            </ListBox.Item>
+                                            <ListBox.Item id="number" textValue="Number">
+                                                Number
+                                                <ListBox.ItemIndicator />
+                                            </ListBox.Item>
+                                        </ListBox>
+                                    </Select.Popover>
+                                </Select>
                                 <TextField
                                     isRequired
                                     value={draft?.key ?? ''}
@@ -315,6 +374,73 @@ export default function TypeForm({
                                     <Label>Label</Label>
                                     <Input placeholder="Lead" />
                                 </TextField>
+
+                                {draft?.type === 'number' ? (
+                                    <>
+                                        <Select
+                                            value={draft.decimal ? 'decimal' : 'integer'}
+                                            variant="secondary"
+                                            onChange={(mode) =>
+                                                setDraft(
+                                                    (current) => current && { ...current, decimal: mode === 'decimal' },
+                                                )
+                                            }
+                                        >
+                                            <Label>Numbers</Label>
+                                            <Select.Trigger>
+                                                <Select.Value />
+                                                <Select.Indicator />
+                                            </Select.Trigger>
+                                            <Select.Popover>
+                                                <ListBox>
+                                                    <ListBox.Item id="integer" textValue="Whole numbers">
+                                                        Whole numbers
+                                                        <ListBox.ItemIndicator />
+                                                    </ListBox.Item>
+                                                    <ListBox.Item id="decimal" textValue="Decimals">
+                                                        Decimals
+                                                        <ListBox.ItemIndicator />
+                                                    </ListBox.Item>
+                                                </ListBox>
+                                            </Select.Popover>
+                                        </Select>
+                                        <div className="grid gap-4 sm:grid-cols-2">
+                                            <TextField
+                                                value={draft.min}
+                                                variant="secondary"
+                                                onChange={(min) =>
+                                                    setDraft((current) => current && { ...current, min })
+                                                }
+                                            >
+                                                <Label>Minimum</Label>
+                                                <Input placeholder="Optional" step="any" type="number" />
+                                            </TextField>
+                                            <TextField
+                                                value={draft.max}
+                                                variant="secondary"
+                                                onChange={(max) =>
+                                                    setDraft((current) => current && { ...current, max })
+                                                }
+                                            >
+                                                <Label>Maximum</Label>
+                                                <Input placeholder="Optional" step="any" type="number" />
+                                            </TextField>
+                                        </div>
+                                        {draft.decimal ? (
+                                            <TextField
+                                                value={draft.step}
+                                                variant="secondary"
+                                                onChange={(step) =>
+                                                    setDraft((current) => current && { ...current, step })
+                                                }
+                                            >
+                                                <Label>Step</Label>
+                                                <Input placeholder="0.1" step="any" type="number" />
+                                            </TextField>
+                                        ) : null}
+                                    </>
+                                ) : null}
+
                                 <TextField
                                     value={draft?.defaultValue ?? ''}
                                     variant="secondary"
@@ -323,7 +449,11 @@ export default function TypeForm({
                                     }
                                 >
                                     <Label>Default value</Label>
-                                    <Input placeholder="Optional" />
+                                    <Input
+                                        placeholder="Optional"
+                                        step="any"
+                                        type={draft?.type === 'number' ? 'number' : 'text'}
+                                    />
                                 </TextField>
                                 <FormError>{draftError}</FormError>
                                 <div className="flex justify-end gap-2">

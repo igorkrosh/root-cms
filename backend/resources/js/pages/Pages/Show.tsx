@@ -597,7 +597,7 @@ function VersionEditor({
                             </Card.Header>
                             <Card.Content className="flex flex-col gap-4">
                                 {typeVersion.variables.length === 0 ? (
-                                    <p className="text-sm text-muted">This type defines no text fields.</p>
+                                    <p className="text-sm text-muted">This type defines no fields.</p>
                                 ) : (
                                     typeVersion.variables.map((variable) => (
                                         <TextField
@@ -613,7 +613,25 @@ function VersionEditor({
                                             }
                                         >
                                             <Label>{variable.label}</Label>
-                                            <Input placeholder={variable.label} />
+                                            <Input
+                                                max={
+                                                    variable.type === 'number'
+                                                        ? (variable.settings?.max ?? undefined)
+                                                        : undefined
+                                                }
+                                                min={
+                                                    variable.type === 'number'
+                                                        ? (variable.settings?.min ?? undefined)
+                                                        : undefined
+                                                }
+                                                placeholder={variable.type === 'number' ? undefined : variable.label}
+                                                step={
+                                                    variable.type === 'number'
+                                                        ? (variable.settings?.step ?? '1')
+                                                        : undefined
+                                                }
+                                                type={variable.type === 'number' ? 'number' : 'text'}
+                                            />
                                             <FormError>{form.errors[`variables.${variable.key}`]}</FormError>
                                         </TextField>
                                     ))
@@ -625,7 +643,7 @@ function VersionEditor({
                             <Card.Header>
                                 <Card.Title>No page type</Card.Title>
                                 <Card.Description>
-                                    Pick a type in the General tab to get its text fields here.
+                                    Pick a type in the General tab to get its fields here.
                                 </Card.Description>
                             </Card.Header>
                         </Card>

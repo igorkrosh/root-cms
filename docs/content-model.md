@@ -101,7 +101,7 @@ step. Publishing an older version is the rollback path.
 ## Page types
 
 A page type is site-scoped data: a name, a code layout and an ordered list of
-text variables. It tells the editor which fields a page of that type fills and
+typed fields. It tells the editor which fields a page of that type fills and
 which layout renders it. The name is the identity of the type; the layout and
 the variables belong to its versions:
 
@@ -112,8 +112,15 @@ the variables belong to its versions:
   "active_version_id": "9a1e…",
   "layout": "base",
   "variables": [
-    { "key": "lead", "label": "Lead", "type": "text", "default": "" },
-    { "key": "body", "label": "Body", "type": "text", "default": "" }
+    { "key": "lead", "label": "Lead", "type": "text", "default": "", "settings": null },
+    { "key": "body", "label": "Body", "type": "text", "default": "", "settings": null },
+    {
+      "key": "price",
+      "label": "Price",
+      "type": "number",
+      "default": "9.9",
+      "settings": { "min": "0", "max": "1000", "step": "0.1" }
+    }
   ]
 }
 ```
@@ -129,9 +136,15 @@ the variables belong to its versions:
 - `name` is unique within the site and is not versioned. `key` is unique within
   the version and matches `^[a-z][a-z0-9_]*$`; `label` is the editor-facing name.
   A version also carries an optional name and comment for editors.
-- Every variable carries a `type`; `text` is the only kind today and an omitted
-  or empty value reads as `text`. A richer field kind is a later pass; an unknown
-  kind is rejected with `422`.
+- Every variable carries a `type`; `text` and `number` exist today and an
+  omitted or empty value reads as `text`; an unknown kind is rejected with
+  `422`. More kinds (such as files) add their options to `settings`.
+- A `number` variable is a decimal stored and returned as a string, never as a
+  float. Its `settings` object holds optional inclusive `min` and `max` and a
+  `step`; text variables have `settings: null`. The step is the allowed
+  increment from zero: `0.1` accepts `1.2` and rejects `1.25`, and `1` means
+  whole numbers. A number value must be a multiple of the step and inside the
+  bounds; an invalid value answers `422` with the variable's key.
 - Every variable may carry a `default`; an empty string means none. A page
   version that has no value for the key renders the default, while an explicit
   empty value stays empty. Saving a version no longer fills the missing keys, so
@@ -156,9 +169,10 @@ the variables belong to its versions:
 - Variable values belong to the page version, not to the type or the page.
   Saving a page version accepts only the keys the effective type version
   declares and answers `422` for a key it does not declare; a key it omits stays
-  absent and renders the variable's default. Switching the type version hides
-  stored values whose keys it does not declare; switching back shows them again
-  until the next save.
+  absent and renders the variable's default. Number values are decimal strings;
+  text values are kept verbatim. Switching the type version hides stored values
+  whose keys it does not declare; switching back shows them again until the
+  next save.
 - A type that any page pins cannot be deleted (`409 type_in_use`).
 - Creating, editing, rolling out and deleting types and their versions requires
   `types:manage`, which the admin role holds. Choosing a type or version and

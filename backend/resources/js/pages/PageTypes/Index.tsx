@@ -33,7 +33,7 @@ function fieldCount(variables: PageType['variables']): string {
         return '—';
     }
 
-    return variables.length === 1 ? '1 text field' : `${variables.length} text fields`;
+    return variables.length === 1 ? '1 field' : `${variables.length} fields`;
 }
 
 export default function Index({ siteID, types, layouts, canManage, page, pageSize }: Props) {
@@ -56,7 +56,7 @@ export default function Index({ siteID, types, layouts, canManage, page, pageSiz
                 <div className="space-y-1">
                     <h1 className="text-2xl font-semibold tracking-tight">Types</h1>
                     <p className="text-sm text-muted">
-                        A type names the layout a page renders through and the text fields its versions fill.
+                        A type names the layout a page renders through and the fields its versions fill.
                     </p>
                 </div>
                 {canManage ? <TypeFormButton layouts={layouts} siteID={siteID} /> : null}

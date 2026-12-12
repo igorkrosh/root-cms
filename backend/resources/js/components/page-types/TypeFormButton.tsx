@@ -6,7 +6,7 @@ import type { FormEvent } from 'react';
 import FormError from '@/components/FormError';
 import type { List, PageTypeLayout } from '@/shared/types';
 
-/** Creates a page type by name; its layout and text fields are edited on its page. */
+/** Creates a page type by name; its layout and fields are edited on its page. */
 export default function TypeFormButton({ siteID, layouts }: { siteID: string; layouts: List<PageTypeLayout> }) {
     const state = useOverlayState();
     const defaultLayout = layouts.items[0]?.name ?? 'base';
@@ -37,7 +37,7 @@ export default function TypeFormButton({ siteID, layouts }: { siteID: string; la
                         <Modal.Header>
                             <Modal.Heading>New page type</Modal.Heading>
                             <p className="mt-1.5 text-sm text-muted">
-                                Give it a name. You choose its layout and text fields on the next screen.
+                                Give it a name. You choose its layout and fields on the next screen.
                             </p>
                         </Modal.Header>
                         <Modal.Body>

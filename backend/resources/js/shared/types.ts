@@ -24,12 +24,20 @@ export interface Page {
     updated_at: string;
 }
 
-/** One text field a page type asks the editor to fill. */
+/** Options of a number variable: step is the increment from zero, '1' means integers. */
+export interface VariableSettings {
+    min: string | null;
+    max: string | null;
+    step: string | null;
+}
+
+/** One field a page type asks the editor to fill. */
 export interface PageTypeVariable {
     key: string;
     label: string;
-    type: 'text';
+    type: 'text' | 'number';
     default: string;
+    settings: VariableSettings | null;
 }
 
 /** One layout the code ships; a page type renders through it. */

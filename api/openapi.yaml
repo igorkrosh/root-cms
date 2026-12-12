@@ -1826,10 +1826,11 @@ components:
           maxLength: 100
         type:
           type: string
-          enum: [text]
+          enum: [text, number]
           default: text
           description: >
-            The kind of field. Only `text` exists today. Always present in
+            The kind of field. `text` is free text; `number` is a decimal
+            number stored and returned as a string. Always present in
             responses; an omitted or empty value on input means `text`, and an
             unknown kind is rejected with 422.
         default:
@@ -1840,7 +1841,32 @@ components:
             The value a page version renders when it has no value for this key.
             An explicit empty value is kept as empty. Optional on input, where
             null and an empty string both mean no default; always present in
-            responses, where an empty string means no default.
+            responses, where an empty string means no default. A number default
+            must satisfy the variable's settings.
+        settings:
+          type: object
+          nullable: true
+          additionalProperties: false
+          description: >
+            The options of a `number` variable, as decimal strings; null for
+            text and ignored for text. Min and max are inclusive bounds; step
+            is the allowed increment from zero and `"1"` means integers. An
+            omitted or null step on input means `"1"`.
+          properties:
+            min:
+              type: string
+              nullable: true
+              description: The lowest accepted value.
+            max:
+              type: string
+              nullable: true
+              description: The highest accepted value.
+            step:
+              type: string
+              nullable: true
+              description: >
+                The allowed increment from zero; a value must be a whole number
+                of steps away from zero. `"1"` means integers.
     PageType:
       type: object
       additionalProperties: false
@@ -2086,8 +2112,9 @@ components:
           additionalProperties:
             type: string
           description: >
-            The text values of the page type's variables, keyed by variable
-            key. Keys the type no longer declares may remain stored.
+            The values of the page type's variables, keyed by variable key.
+            Number values are decimal strings. Keys the type no longer declares
+            may remain stored.
         author:
           $ref: "#/components/schemas/User"
         actor_kind:
@@ -2219,10 +2246,12 @@ components:
             type: string
             nullable: true
           description: >
-            The text values of the page type's variables, keyed by variable
-            key. Omit to keep the stored values; unknown keys are rejected
-            with 422. A null or empty value is an explicit empty string, while
-            an omitted key renders the variable's default.
+            The values of the page type's variables, keyed by variable key.
+            Omit to keep the stored values; unknown keys are rejected with
+            422. A null or empty value is an explicit empty string, while an
+            omitted key renders the variable's default. Number values are
+            decimal strings validated against the variable's settings; an
+            invalid value answers 422 with the key's pointer.
         name:
           type: string
           maxLength: 500

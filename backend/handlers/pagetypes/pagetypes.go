@@ -12,6 +12,7 @@ import (
 
 	"go.laravel.com/head"
 	"go.laravel.com/inertia"
+	"go.laravel.com/numeric"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -22,13 +23,15 @@ import (
 	"app/support/layouts"
 )
 
-// Variable is one text field of a page type. Default is optional; null and an
-// empty string both mean the variable has none.
+// Variable is one field of a page type. Default is optional; null and an
+// empty string both mean the variable has none. Settings holds the options of
+// a number variable and is null for text.
 type Variable struct {
-	Key     string  `json:"key"`
-	Label   string  `json:"label"`
-	Type    string  `json:"type"`
-	Default *string `json:"default"`
+	Key      string                    `json:"key"`
+	Label    string                    `json:"label"`
+	Type     string                    `json:"type"`
+	Default  *string                   `json:"default"`
+	Settings *actions.VariableSettings `json:"settings"`
 }
 
 func (f *Variable) Rules() validation.Rules {
@@ -338,23 +341,61 @@ func NormalizeVariables(items []Variable) ([]actions.PageTypeVariable, *web.Resp
 		if kind == "" {
 			kind = "text"
 		}
-		if kind != "text" {
-			return nil, web.Invalid("variables", "Only text variables exist.")
-		}
 
 		defaultValue := ""
 		if item.Default != nil {
 			defaultValue = *item.Default
 		}
-		variables = append(variables, actions.PageTypeVariable{
-			Key:     key,
-			Label:   strings.TrimSpace(item.Label),
-			Type:    kind,
-			Default: defaultValue,
-		})
+
+		var settings *actions.VariableSettings
+		switch kind {
+		case "text":
+			// Text variables have no settings.
+		case "number":
+			var reason string
+			settings, reason = normalizeNumberSettings(item.Settings)
+			if reason != "" {
+				return nil, web.Invalid("variables", reason)
+			}
+		default:
+			return nil, web.Invalid("variables", "Only text and number variables exist.")
+		}
+
+		variable := actions.PageTypeVariable{
+			Key:      key,
+			Label:    strings.TrimSpace(item.Label),
+			Type:     kind,
+			Default:  defaultValue,
+			Settings: settings,
+		}
+		if _, reason := variable.NormalizeValue(defaultValue); reason != "" {
+			return nil, web.Invalid("variables", "The default of "+variable.Label+" is invalid: "+reason)
+		}
+		variables = append(variables, variable)
 	}
 
 	return variables, nil
+}
+
+// normalizeNumberSettings checks the limits of a number variable and always
+// stores a step, using 1 (integers) when the input names none.
+func normalizeNumberSettings(settings *actions.VariableSettings) (*actions.VariableSettings, string) {
+	step := numeric.FromInt(1)
+	normalized := &actions.VariableSettings{Step: &step}
+	if settings != nil {
+		normalized.Min, normalized.Max = settings.Min, settings.Max
+		if settings.Step != nil {
+			normalized.Step = settings.Step
+		}
+	}
+	if normalized.Step.Sign() <= 0 {
+		return nil, "The step must be greater than zero."
+	}
+	if normalized.Min != nil && normalized.Max != nil && normalized.Min.Cmp(*normalized.Max) > 0 {
+		return nil, "The minimum cannot be above the maximum."
+	}
+
+	return normalized, ""
 }
 
 func normalize(name, layout string, items []Variable) (string, string, []actions.PageTypeVariable, *web.Response) {
@@ -509,7 +550,8 @@ func variableJSON(variable actions.PageTypeVariable) Variable {
 	defaultValue := variable.Default
 
 	return Variable{
-		Key: variable.Key, Label: variable.Label, Type: variable.Type, Default: &defaultValue,
+		Key: variable.Key, Label: variable.Label, Type: variable.Type,
+		Default: &defaultValue, Settings: variable.Settings,
 	}
 }
 

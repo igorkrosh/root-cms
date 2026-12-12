@@ -940,10 +940,10 @@ func getVersion(ctx context.Context, siteID, pageID, versionID uuid.UUID) (Versi
 	return versionFromRow(row), nil
 }
 
-// cleanVariables keeps only the keys the page type declares and rejects
-// unknown keys and oversized values. A missing key stays missing, so the
-// renderer falls back to the variable's default; an explicit empty value is
-// kept. A page without a type accepts no variables.
+// cleanVariables keeps only the keys the page type declares and validates each
+// value against its kind. A missing key stays missing, so the renderer falls
+// back to the variable's default; an explicit empty value is kept. A page
+// without a type accepts no variables.
 func cleanVariables(ctx context.Context, siteID, pageID uuid.UUID, values map[string]string) (map[string]string, error) {
 	var declared []PageTypeVariable
 	row, err := db.SelectOne[pageTypeVariablesRow](ctx, `
@@ -962,20 +962,22 @@ func cleanVariables(ctx context.Context, siteID, pageID uuid.UUID, values map[st
 		declared = row.Variables.V
 	}
 
-	allowed := make(map[string]struct{}, len(declared))
+	declaredByKey := make(map[string]PageTypeVariable, len(declared))
 	for _, variable := range declared {
-		allowed[variable.Key] = struct{}{}
+		declaredByKey[variable.Key] = variable
 	}
 
 	clean := make(map[string]string, len(declared))
 	for key, value := range values {
-		if _, ok := allowed[key]; !ok {
+		variable, ok := declaredByKey[key]
+		if !ok {
 			return nil, &VariableError{Key: key, Reason: "The page type does not declare this variable."}
 		}
-		if utf8.RuneCountInString(value) > maxVariableLength {
-			return nil, &VariableError{Key: key, Reason: "The value is too long."}
+		normalized, reason := variable.NormalizeValue(value)
+		if reason != "" {
+			return nil, &VariableError{Key: key, Reason: reason}
 		}
-		clean[key] = value
+		clean[key] = normalized
 	}
 
 	return clean, nil
