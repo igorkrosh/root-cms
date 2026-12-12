@@ -139,6 +139,18 @@ function TypeEditor({
 
             {canManage ? null : <p className="text-sm text-muted">Only an administrator can edit page types.</p>}
 
+            {active ? (
+                <Card className="border border-warning/40 bg-warning/5">
+                    <Card.Header>
+                        <Card.Title>This version is active</Card.Title>
+                        <Card.Description>
+                            Saving changes updates every page that follows the active version immediately. Fork a new
+                            version first to prepare a change without touching those pages.
+                        </Card.Description>
+                    </Card.Header>
+                </Card>
+            ) : null}
+
             <Tabs defaultSelectedKey="general">
                 <Tabs.ListContainer className="self-start">
                     <Tabs.List aria-label="Page type editor">
@@ -154,28 +166,14 @@ function TypeEditor({
                 </Tabs.ListContainer>
 
                 <Tabs.Panel className="pt-4" id="general">
-                    <div className="flex flex-col gap-6">
-                        {active ? (
-                            <Card className="border border-warning/40 bg-warning/5">
-                                <Card.Header>
-                                    <Card.Title>This version is active</Card.Title>
-                                    <Card.Description>
-                                        Saving changes updates every page that follows the active version immediately.
-                                        Fork a new version first to prepare a change without touching those pages.
-                                    </Card.Description>
-                                </Card.Header>
-                            </Card>
-                        ) : null}
-
-                        <TypeForm
-                            canManage={canManage}
-                            canRename={active}
-                            form={form}
-                            layouts={layouts}
-                            onSubmit={submit}
-                            updatedAt={version.updated_at}
-                        />
-                    </div>
+                    <TypeForm
+                        canManage={canManage}
+                        canRename={active}
+                        form={form}
+                        layouts={layouts}
+                        onSubmit={submit}
+                        updatedAt={version.updated_at}
+                    />
                 </Tabs.Panel>
 
                 <Tabs.Panel className="pt-4" id="versions">
