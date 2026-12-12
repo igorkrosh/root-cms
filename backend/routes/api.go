@@ -7,6 +7,7 @@ import (
 
 	"app/handlers/auth"
 	"app/handlers/layouts"
+	"app/handlers/media"
 	"app/handlers/pagepublications"
 	"app/handlers/pages"
 	"app/handlers/pagetypes"
@@ -107,6 +108,11 @@ func API(route *routing.Router, cfg *config.Config) {
 	writer.Delete("/v1/sites/{site}/pages/{page}", pages.Destroy).
 		Where("site", routing.UUID).
 		Where("page", routing.UUID)
+
+	writer.Post("/v1/sites/{site}/media", media.Store).Where("site", routing.UUID)
+	writer.Patch("/v1/sites/{site}/media/{media}", media.Update).
+		Where("site", routing.UUID).
+		Where("media", routing.UUID)
 
 	writer.Post("/v1/sites/{site}/pages/{page}/versions", pageversions.Store).
 		Where("site", routing.UUID).

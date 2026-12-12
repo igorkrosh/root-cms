@@ -19,9 +19,14 @@ tags:
       output is defined by the version it rolls out.
   - name: page-types
     description: >
-      Site-scoped page types: the code layout and the text variables a page
+      Site-scoped page types: the code layout and the typed variables a page
       renders through. A type owns versions; one version is active and pages
       follow it unless they pin another.
+  - name: media
+    description: >
+      Uploaded images. A file lives on the public disk and is addressed by its
+      id, which an image variable stores. The admin panel uploads through the
+      same endpoints.
   - name: layouts
     description: >
       The page layouts the code ships. A page type names one; a layout is a
@@ -1600,6 +1605,138 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
 
+  /api/v1/sites/{siteID}/media:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: uploadMedia
+      tags: [media]
+      summary: Upload an image
+      description: >
+        Requires `content:write`. Accepts JPEG, PNG, GIF, BMP, WebP and a safe
+        subset of SVG (no scripts, event handlers, styles or external
+        references) up to 8 MiB. The response `id` is what an image variable
+        stores; `url` is a public path under `/storage`.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                name:
+                  type: string
+                  maxLength: 200
+                  description: >
+                    The alt text the layout renders. Empty by default and
+                    editable later; an empty name falls back to the file's uuid.
+      responses:
+        "201":
+          description: The stored image.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Media"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `content:write`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >
+            The file is missing, not an allowed image, too large, or an SVG
+            outside the allowed subset; `problems` points at `file`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/media/{mediaID}:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: mediaID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: renameMedia
+      tags: [media]
+      summary: Rename an image
+      description: >
+        Requires `content:write`. The name is the alt text; an empty name falls
+        back to the file's uuid.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  maxLength: 200
+      responses:
+        "200":
+          description: The renamed image.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Media"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `content:write`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or image.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Invalid name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
 components:
   schemas:
     LoginRequest:
@@ -1826,13 +1963,13 @@ components:
           maxLength: 100
         type:
           type: string
-          enum: [text, number]
+          enum: [text, number, image]
           default: text
           description: >
             The kind of field. `text` is free text; `number` is a decimal
-            number stored and returned as a string. Always present in
-            responses; an omitted or empty value on input means `text`, and an
-            unknown kind is rejected with 422.
+            number stored and returned as a string; `image` stores the id of a
+            `Media` row. Always present in responses; an omitted or empty value
+            on input means `text`, and an unknown kind is rejected with 422.
         default:
           type: string
           maxLength: 10000
@@ -1867,6 +2004,40 @@ components:
               description: >
                 The allowed increment from zero; a value must be a whole number
                 of steps away from zero. `"1"` means integers.
+    Media:
+      type: object
+      additionalProperties: false
+      required: [id, url, name, alt, content_type, size, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The id an image variable stores.
+        url:
+          type: string
+          description: >
+            The public path of the file on the public disk, such as
+            `/storage/media/…`. Relative so it works on every site host.
+        name:
+          type: string
+          maxLength: 200
+          description: The editor-facing name, which is the alt text.
+        alt:
+          type: string
+          description: >
+            The name, or the stored file's uuid when the name is empty. The
+            layout renders it as the image's alt text.
+        content_type:
+          type: string
+          description: The detected content type, never the client-supplied one.
+        size:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The file size in bytes.
+        created_at:
+          type: string
+          format: date-time
     PageType:
       type: object
       additionalProperties: false
@@ -2113,8 +2284,8 @@ components:
             type: string
           description: >
             The values of the page type's variables, keyed by variable key.
-            Number values are decimal strings. Keys the type no longer declares
-            may remain stored.
+            Number values are decimal strings and image values are media ids.
+            Keys the type no longer declares may remain stored.
         author:
           $ref: "#/components/schemas/User"
         actor_kind:
@@ -2251,7 +2422,8 @@ components:
             422. A null or empty value is an explicit empty string, while an
             omitted key renders the variable's default. Number values are
             decimal strings validated against the variable's settings; an
-            invalid value answers 422 with the key's pointer.
+            image value is the id of a `Media` row of the site. An invalid
+            value answers 422 with the key's pointer.
         name:
           type: string
           maxLength: 500

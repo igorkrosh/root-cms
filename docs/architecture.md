@@ -17,10 +17,10 @@ behind `admin:access`, sites and their domains, pages with mutable versions and
 explicit publishing, and the session and site/page APIs (`/api/auth/*`,
 `/api/v1/*`) over framework sessions, bcrypt, database-driven permissions and a
 rate limit, with the first admin created by `./app admin:bootstrap`. Page types,
-their versions, text variables and view layouts are ported; blocks, rich text,
-preview links, theme components and media are not. A published page on a site
-host renders its effective type version's layout (or `base`) with the title, SEO
-and variables.
+their versions, typed variables, view layouts and image media are ported;
+blocks, rich text, preview links and theme components are not. A published page
+on a site host renders its effective type version's layout (or `base`) with the
+title, SEO and variables.
 
 ## Containers
 

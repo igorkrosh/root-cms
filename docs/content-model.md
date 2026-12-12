@@ -22,8 +22,9 @@ The REST contract is [`api/openapi.yaml`](../api/openapi.yaml).
 
 A page belongs to one site and has one public path. The path is absolute,
 normalized to lowercase, without a trailing slash; it is unique within the site.
-`/api`, `/assets`, `/_`, `/healthz`, `/sitemap.xml` and `/robots.txt` are
-reserved. Locale and translated paths are not part of the model yet.
+`/api`, `/assets`, `/_`, `/healthz`, `/sitemap.xml`, `/robots.txt` and
+`/storage` are reserved. Locale and translated paths are not part of the model
+yet.
 
 The page row is identity, status and the published pointer. The content lives in
 versions.
@@ -120,6 +121,13 @@ the variables belong to its versions:
       "type": "number",
       "default": "9.9",
       "settings": { "min": "0", "max": "1000", "step": "0.1" }
+    },
+    {
+      "key": "cover",
+      "label": "Cover",
+      "type": "image",
+      "default": "",
+      "settings": null
     }
   ]
 }
@@ -136,15 +144,20 @@ the variables belong to its versions:
 - `name` is unique within the site and is not versioned. `key` is unique within
   the version and matches `^[a-z][a-z0-9_]*$`; `label` is the editor-facing name.
   A version also carries an optional name and comment for editors.
-- Every variable carries a `type`; `text` and `number` exist today and an
-  omitted or empty value reads as `text`; an unknown kind is rejected with
-  `422`. More kinds (such as files) add their options to `settings`.
+- Every variable carries a `type`; `text`, `number` and `image` exist today and
+  an omitted or empty value reads as `text`; an unknown kind is rejected with
+  `422`. More kinds add their options to `settings`.
 - A `number` variable is a decimal stored and returned as a string, never as a
   float. Its `settings` object holds optional inclusive `min` and `max` and a
-  `step`; text variables have `settings: null`. The step is the allowed
-  increment from zero: `0.1` accepts `1.2` and rejects `1.25`, and `1` means
-  whole numbers. A number value must be a multiple of the step and inside the
+  `step`; text variables' `settings` is null. The step is the allowed increment
+  from zero: `0.1` accepts `1.2` and rejects `1.25`, and `1` means whole
+  numbers. A number value must be a multiple of the step and inside the
   bounds; an invalid value answers `422` with the variable's key.
+- An `image` variable stores the id of one `media` row of the site; its
+  `settings` is null and it has no default. The renderer turns the id into the
+  file's public URL and passes the image's name as `alt`, falling back to the
+  file's uuid when the name is empty. An id from another site is rejected with
+  `422`.
 - Every variable may carry a `default`; an empty string means none. A page
   version that has no value for the key renders the default, while an explicit
   empty value stays empty. Saving a version no longer fills the missing keys, so
@@ -422,11 +435,31 @@ curl -b /tmp/cms.txt -H 'Content-Type: application/json' \
 - The decision is in [ADR 0008](adr/0008-draft-preview.md); the version-only
   target is part of [ADR 0010](adr/0010-mutable-versions-and-page-status.md).
 
+## Media
+
+An image is uploaded once to a site and stored as a `media` row. The file lives
+on the public disk at `storage/app/public/media/<site>/<uuid>.<ext>` and is
+served at `/storage/media/…` on every host; the row and its queries are scoped
+to the site by RLS. `POST /api/v1/sites/{site}/media` takes the file and an
+optional name; `PATCH …/media/{id}` renames it. The admin panel uploads through
+the same endpoints.
+
+- Accepted formats are JPEG, PNG, GIF, BMP, WebP and SVG, up to 8 MiB. A file's
+  type is detected from its bytes, never from the request header.
+- SVG is accepted only in a small drawing subset: no `<script>`,
+  `<foreignObject>`, styles, event-handler attributes or external references.
+  Anything else is rejected with `422` rather than stored.
+- `name` is the editor-facing alt text; when empty, the layout renders the
+  file's uuid. The name can be changed after upload.
+- A page version stores the media id, not the URL. Replacing or removing the
+  image in a page version leaves the old file on the disk; cleaning up
+  unreferenced media is a later pass, and a draft's file is reachable by its
+  unguessable UUID URL.
+
 ## Not implemented yet
 
-Media and images in props, locales, sitemap, robots and feeds, rendered-page
-caching, and per-site theming. Idempotency keys and the audit log arrive with
-the agent API.
+Locales, sitemap, robots and feeds, rendered-page caching, and per-site theming.
+Idempotency keys and the audit log arrive with the agent API.
 
 ## Migration note
 

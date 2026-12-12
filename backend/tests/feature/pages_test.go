@@ -283,6 +283,10 @@ func TestAPageTitleAndPathAreValidated(t *testing.T) {
 	client.PostJSON("/api/v1/sites/"+site+"/pages", map[string]string{
 		"path": "", "title": "About",
 	}).AssertStatus(422)
+
+	client.PostJSON("/api/v1/sites/"+site+"/pages", map[string]string{
+		"path": "/storage/photo", "title": "About",
+	}).AssertStatus(400)
 }
 
 func TestASavedVersionKeepsAnOmittedVariableAbsent(t *testing.T) {

@@ -133,6 +133,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    volumes:
+      # Uploaded images live on the public disk and outlive the container.
+      - backend_storage:/app/storage/app/public
     networks:
       - internal
     healthcheck:
@@ -149,3 +152,4 @@ volumes:
   caddy_data:
   caddy_config:
   db_data:
+  backend_storage:

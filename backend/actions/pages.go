@@ -744,10 +744,10 @@ func NormalizePath(value string) (string, error) {
 
 func reservedPath(path string) bool {
 	switch path {
-	case "/api", "/assets", "/healthz", "/sitemap.xml", "/robots.txt":
+	case "/api", "/assets", "/healthz", "/sitemap.xml", "/robots.txt", "/storage":
 		return true
 	}
-	for _, prefix := range []string{"/api/", "/assets/", "/_"} {
+	for _, prefix := range []string{"/api/", "/assets/", "/_", "/storage/"} {
 		if strings.HasPrefix(path, prefix) {
 			return true
 		}
@@ -976,6 +976,19 @@ func cleanVariables(ctx context.Context, siteID, pageID uuid.UUID, values map[st
 		normalized, reason := variable.NormalizeValue(value)
 		if reason != "" {
 			return nil, &VariableError{Key: key, Reason: reason}
+		}
+		if variable.Type == "image" && normalized != "" {
+			mediaID, err := uuid.Parse(normalized)
+			if err != nil {
+				return nil, &VariableError{Key: key, Reason: "Choose an image."}
+			}
+			if err := requireMedia(ctx, siteID, mediaID); err != nil {
+				if errors.Is(err, ErrMediaNotFound) {
+					return nil, &VariableError{Key: key, Reason: "The image does not exist in this site."}
+				}
+
+				return nil, err
+			}
 		}
 		clean[key] = normalized
 	}

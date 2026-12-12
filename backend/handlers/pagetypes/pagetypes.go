@@ -357,8 +357,12 @@ func NormalizeVariables(items []Variable) ([]actions.PageTypeVariable, *web.Resp
 			if reason != "" {
 				return nil, web.Invalid("variables", reason)
 			}
+		case "image":
+			if defaultValue != "" {
+				return nil, web.Invalid("variables", "An image variable has no default.")
+			}
 		default:
-			return nil, web.Invalid("variables", "Only text and number variables exist.")
+			return nil, web.Invalid("variables", "Only text, number and image variables exist.")
 		}
 
 		variable := actions.PageTypeVariable{

@@ -24,6 +24,17 @@ export interface Page {
     updated_at: string;
 }
 
+/** One uploaded image: `alt` is the name, or the file's uuid when it is unset. */
+export interface Media {
+    id: string;
+    url: string;
+    name: string;
+    alt: string;
+    content_type: string;
+    size: number;
+    created_at: string;
+}
+
 /** Options of a number variable: step is the increment from zero, '1' means integers. */
 export interface VariableSettings {
     min: string | null;
@@ -35,7 +46,7 @@ export interface VariableSettings {
 export interface PageTypeVariable {
     key: string;
     label: string;
-    type: 'text' | 'number';
+    type: 'text' | 'number' | 'image';
     default: string;
     settings: VariableSettings | null;
 }

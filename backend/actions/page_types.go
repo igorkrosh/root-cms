@@ -37,8 +37,19 @@ type VariableSettings struct {
 // canonical text, or a reason when the value is invalid. An empty value is
 // always valid.
 func (v PageTypeVariable) NormalizeValue(value string) (string, string) {
-	if v.Type == "number" {
+	switch v.Type {
+	case "number":
 		return normalizeNumberValue(v.Settings, value)
+	case "image":
+		if value == "" {
+			return "", ""
+		}
+		id, err := uuid.Parse(value)
+		if err != nil {
+			return "", "Choose an image."
+		}
+
+		return id.String(), ""
 	}
 	if utf8.RuneCountInString(value) > maxVariableLength {
 		return "", "The value is too long."

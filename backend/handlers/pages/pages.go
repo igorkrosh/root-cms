@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/handlers/media"
 	"app/handlers/pagetypes"
 	"app/models"
 	"app/support/api"
@@ -246,6 +247,22 @@ func Show(r *web.Request) *web.Response {
 		typeVersion = pagetypes.ToPageTypeVersionPtr(effective)
 	}
 
+	imageIDs := make([]uuid.UUID, 0)
+	if selected != nil && typeVersion != nil {
+		for _, variable := range typeVersion.Variables {
+			if variable.Type != "image" {
+				continue
+			}
+			if id, err := uuid.Parse(selected.Variables[variable.Key]); err == nil {
+				imageIDs = append(imageIDs, id)
+			}
+		}
+	}
+	images, err := actions.ListMediaByID(r, viewer, siteID, imageIDs)
+	if err != nil {
+		return Error(r, err)
+	}
+
 	head.Merge(r, head.Head{Title: detail.Page.Title})
 
 	return inertia.Render("Pages/Show", inertia.Props{
@@ -257,6 +274,7 @@ func Show(r *web.Request) *web.Response {
 		"types":            pagetypes.PageTypeList{Items: pagetypes.ToPageTypes(types), Total: typeTotal},
 		"typeVersions":     typeVersions,
 		"typeVersion":      typeVersion,
+		"media":            media.ToMediaList(images),
 		"canWrite":         canWrite,
 		"canPublish":       canPublish,
 	})

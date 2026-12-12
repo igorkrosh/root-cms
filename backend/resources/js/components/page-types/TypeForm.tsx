@@ -20,7 +20,7 @@ interface Draft {
     index: number | null;
     key: string;
     label: string;
-    type: 'text' | 'number';
+    type: 'text' | 'number' | 'image';
     decimal: boolean;
     min: string;
     max: string;
@@ -125,7 +125,7 @@ export default function TypeForm({
             key,
             label,
             type: draft.type,
-            default: draft.defaultValue,
+            default: draft.type === 'image' ? '' : draft.defaultValue,
             settings,
         };
         if (draft.index === null) {
@@ -234,7 +234,11 @@ export default function TypeForm({
                                             </Table.Cell>
                                             <Table.Cell className="w-[120px]">
                                                 <span className="text-sm text-muted">
-                                                    {variable.type === 'number' ? 'Number' : 'Text'}
+                                                    {variable.type === 'number'
+                                                        ? 'Number'
+                                                        : variable.type === 'image'
+                                                          ? 'Image'
+                                                          : 'Text'}
                                                 </span>
                                             </Table.Cell>
                                             <Table.Cell className="w-[180px]">
@@ -333,7 +337,12 @@ export default function TypeForm({
                                             (current) =>
                                                 current && {
                                                     ...current,
-                                                    type: type === 'number' ? 'number' : 'text',
+                                                    type:
+                                                        type === 'number'
+                                                            ? 'number'
+                                                            : type === 'image'
+                                                              ? 'image'
+                                                              : 'text',
                                                 },
                                         )
                                     }
@@ -351,6 +360,10 @@ export default function TypeForm({
                                             </ListBox.Item>
                                             <ListBox.Item id="number" textValue="Number">
                                                 Number
+                                                <ListBox.ItemIndicator />
+                                            </ListBox.Item>
+                                            <ListBox.Item id="image" textValue="Image">
+                                                Image
                                                 <ListBox.ItemIndicator />
                                             </ListBox.Item>
                                         </ListBox>
@@ -441,20 +454,22 @@ export default function TypeForm({
                                     </>
                                 ) : null}
 
-                                <TextField
-                                    value={draft?.defaultValue ?? ''}
-                                    variant="secondary"
-                                    onChange={(defaultValue) =>
-                                        setDraft((current) => current && { ...current, defaultValue })
-                                    }
-                                >
-                                    <Label>Default value</Label>
-                                    <Input
-                                        placeholder="Optional"
-                                        step="any"
-                                        type={draft?.type === 'number' ? 'number' : 'text'}
-                                    />
-                                </TextField>
+                                {draft?.type === 'image' ? null : (
+                                    <TextField
+                                        value={draft?.defaultValue ?? ''}
+                                        variant="secondary"
+                                        onChange={(defaultValue) =>
+                                            setDraft((current) => current && { ...current, defaultValue })
+                                        }
+                                    >
+                                        <Label>Default value</Label>
+                                        <Input
+                                            placeholder="Optional"
+                                            step="any"
+                                            type={draft?.type === 'number' ? 'number' : 'text'}
+                                        />
+                                    </TextField>
+                                )}
                                 <FormError>{draftError}</FormError>
                                 <div className="flex justify-end gap-2">
                                     <Button type="button" variant="secondary" onPress={() => setDraft(null)}>

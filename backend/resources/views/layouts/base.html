@@ -13,7 +13,7 @@
     {{range .Variables}}
     <section>
         <h2>{{.Label}}</h2>
-        <p>{{.Value}}</p>
+        {{if eq .Type "image"}}{{if .Value}}<img src="{{.Value}}" alt="{{.Alt}}" style="max-width: 100%">{{end}}{{else}}<p>{{.Value}}</p>{{end}}
     </section>
     {{end}}
 </body>

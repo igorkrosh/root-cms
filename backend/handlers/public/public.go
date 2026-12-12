@@ -26,7 +26,8 @@ func (d Dispatch) Handle(r *web.Request, next web.Next) *web.Response {
 	}
 
 	path := r.URL.Path
-	if path == "/up" || path == "/api" || strings.HasPrefix(path, "/api/") {
+	if path == "/up" || path == "/api" || strings.HasPrefix(path, "/api/") ||
+		path == "/storage" || strings.HasPrefix(path, "/storage/") {
 		return next(r)
 	}
 

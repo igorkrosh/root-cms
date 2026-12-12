@@ -257,7 +257,7 @@ func TestAPageTypeIsValidatedAndUnique(t *testing.T) {
 
 	client.PostJSON(base, map[string]any{
 		"name": "Article", "layout": "base",
-		"variables": []map[string]string{{"key": "lead", "label": "Lead", "type": "image"}},
+		"variables": []map[string]string{{"key": "lead", "label": "Lead", "type": "video"}},
 	}).AssertStatus(422)
 
 	client.PostJSON(base, map[string]any{

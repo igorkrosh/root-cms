@@ -5,9 +5,10 @@ import type { FormEvent } from 'react';
 
 import CreateVersionButton from '@/components/pages/CreateVersionButton';
 import DeletePageButton from '@/components/pages/DeletePageButton';
+import ImageField from '@/components/pages/ImageField';
 import VersionList from '@/components/pages/VersionList';
 import FormError from '@/components/FormError';
-import type { List, Page, PageType, PageTypeVersion, SharedProps, Version } from '@/shared/types';
+import type { List, Media, Page, PageType, PageTypeVersion, SharedProps, Version } from '@/shared/types';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
@@ -27,6 +28,7 @@ interface Props {
     types: List<PageType>;
     typeVersions: List<PageTypeVersion>;
     typeVersion: PageTypeVersion | null;
+    media: Media[];
     canWrite: boolean;
     canPublish: boolean;
 }
@@ -40,6 +42,7 @@ export default function Show({
     types,
     typeVersions,
     typeVersion,
+    media,
     canWrite,
     canPublish,
 }: Props) {
@@ -88,6 +91,7 @@ export default function Show({
             types={types}
             typeVersion={typeVersion}
             typeVersions={typeVersions}
+            media={media}
             version={version}
             versions={versions}
         />
@@ -103,6 +107,7 @@ function VersionEditor({
     types,
     typeVersions,
     typeVersion,
+    media,
     canWrite,
     canPublish,
     publicHost,
@@ -115,6 +120,7 @@ function VersionEditor({
     types: List<PageType>;
     typeVersions: List<PageTypeVersion>;
     typeVersion: PageTypeVersion | null;
+    media: Media[];
     canWrite: boolean;
     canPublish: boolean;
     publicHost?: string;
@@ -599,42 +605,66 @@ function VersionEditor({
                                 {typeVersion.variables.length === 0 ? (
                                     <p className="text-sm text-muted">This type defines no fields.</p>
                                 ) : (
-                                    typeVersion.variables.map((variable) => (
-                                        <TextField
-                                            isDisabled={!canWrite}
-                                            key={variable.key}
-                                            value={form.data.variables[variable.key] ?? variable.default}
-                                            variant="secondary"
-                                            onChange={(value) =>
-                                                form.setData('variables', {
-                                                    ...form.data.variables,
-                                                    [variable.key]: value,
-                                                })
-                                            }
-                                        >
-                                            <Label>{variable.label}</Label>
-                                            <Input
-                                                max={
-                                                    variable.type === 'number'
-                                                        ? (variable.settings?.max ?? undefined)
-                                                        : undefined
+                                    typeVersion.variables.map((variable) => {
+                                        if (variable.type === 'image') {
+                                            return (
+                                                <ImageField
+                                                    key={variable.key}
+                                                    error={form.errors[`variables.${variable.key}`]}
+                                                    isDisabled={!canWrite}
+                                                    label={variable.label}
+                                                    media={media}
+                                                    siteID={siteID}
+                                                    value={form.data.variables[variable.key] ?? ''}
+                                                    onChange={(value) =>
+                                                        form.setData('variables', {
+                                                            ...form.data.variables,
+                                                            [variable.key]: value,
+                                                        })
+                                                    }
+                                                />
+                                            );
+                                        }
+
+                                        return (
+                                            <TextField
+                                                isDisabled={!canWrite}
+                                                key={variable.key}
+                                                value={form.data.variables[variable.key] ?? variable.default}
+                                                variant="secondary"
+                                                onChange={(value) =>
+                                                    form.setData('variables', {
+                                                        ...form.data.variables,
+                                                        [variable.key]: value,
+                                                    })
                                                 }
-                                                min={
-                                                    variable.type === 'number'
-                                                        ? (variable.settings?.min ?? undefined)
-                                                        : undefined
-                                                }
-                                                placeholder={variable.type === 'number' ? undefined : variable.label}
-                                                step={
-                                                    variable.type === 'number'
-                                                        ? (variable.settings?.step ?? '1')
-                                                        : undefined
-                                                }
-                                                type={variable.type === 'number' ? 'number' : 'text'}
-                                            />
-                                            <FormError>{form.errors[`variables.${variable.key}`]}</FormError>
-                                        </TextField>
-                                    ))
+                                            >
+                                                <Label>{variable.label}</Label>
+                                                <Input
+                                                    max={
+                                                        variable.type === 'number'
+                                                            ? (variable.settings?.max ?? undefined)
+                                                            : undefined
+                                                    }
+                                                    min={
+                                                        variable.type === 'number'
+                                                            ? (variable.settings?.min ?? undefined)
+                                                            : undefined
+                                                    }
+                                                    placeholder={
+                                                        variable.type === 'number' ? undefined : variable.label
+                                                    }
+                                                    step={
+                                                        variable.type === 'number'
+                                                            ? (variable.settings?.step ?? '1')
+                                                            : undefined
+                                                    }
+                                                    type={variable.type === 'number' ? 'number' : 'text'}
+                                                />
+                                                <FormError>{form.errors[`variables.${variable.key}`]}</FormError>
+                                            </TextField>
+                                        );
+                                    })
                                 )}
                             </Card.Content>
                         </Card>

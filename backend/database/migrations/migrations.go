@@ -10,6 +10,7 @@ var All = []db.Migration{
 	{Name: "2026_12_09_000002_create_page_types", Run: createPageTypes},
 	{Name: "2026_12_11_000000_add_page_type_versions", Run: addPageTypeVersions},
 	{Name: "2026_12_11_000001_add_version_notes", Run: addVersionNotes},
+	{Name: "2026_12_12_000000_create_media_table", Run: createMediaTable},
 	{Name: "0001_01_01_000001_create_cache_table", Run: createCacheTable},
 	{Name: "0001_01_01_000002_create_jobs_table", Run: createJobsTable},
 }

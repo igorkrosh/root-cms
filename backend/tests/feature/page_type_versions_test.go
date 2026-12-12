@@ -253,7 +253,7 @@ func TestTypeVersionsAreSavedWithARevisionAndValidated(t *testing.T) {
 	client.PutJSON(base+"/"+version.ID, map[string]any{
 		"layout":    "base",
 		"revision":  2,
-		"variables": []map[string]string{{"key": "lead", "label": "Intro", "type": "image"}},
+		"variables": []map[string]string{{"key": "lead", "label": "Intro", "type": "video"}},
 	}).AssertStatus(422)
 
 	client.GetJSON(base).AssertOK().AssertJSONPath("total", 2)

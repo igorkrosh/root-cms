@@ -9,11 +9,14 @@ import (
 	"app/support/tenant"
 )
 
-// PublicVariable is one text value the page's layout renders.
+// PublicVariable is one value the page's layout renders. Type is "text",
+// "number" or "image"; an image's Value is its public URL and Alt its alt text.
 type PublicVariable struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
+	Type  string `json:"type"`
 	Value string `json:"value"`
+	Alt   string `json:"alt"`
 }
 
 // PublicPage is what the public renderer needs: the site name, the title and
@@ -86,16 +89,50 @@ func PublishedPageByPath(ctx context.Context, siteID uuid.UUID, path string) (Pu
 			layout = *row.Layout
 		}
 
+		imageIDs := make([]uuid.UUID, 0)
+		for _, defined := range row.TypeVariables.V {
+			if defined.Type != "image" {
+				continue
+			}
+			value, ok := row.Variables.V[defined.Key]
+			if !ok {
+				value = defined.Default
+			}
+			if id, err := uuid.Parse(value); err == nil {
+				imageIDs = append(imageIDs, id)
+			}
+		}
+		images, err := listMedia(ctx, siteID, imageIDs)
+		if err != nil {
+			return PublicPage{}, err
+		}
+		imagesByID := make(map[uuid.UUID]Media, len(images))
+		for _, image := range images {
+			imagesByID[image.ID] = image
+		}
+
 		variables := make([]PublicVariable, 0, len(row.TypeVariables.V))
 		for _, defined := range row.TypeVariables.V {
 			value, ok := row.Variables.V[defined.Key]
 			if !ok {
 				value = defined.Default
 			}
+			alt := ""
+			if defined.Type == "image" {
+				url, imageAlt := "", ""
+				if id, err := uuid.Parse(value); err == nil {
+					if image, ok := imagesByID[id]; ok {
+						url, imageAlt = image.URL(), image.Alt()
+					}
+				}
+				value, alt = url, imageAlt
+			}
 			variables = append(variables, PublicVariable{
 				Key:   defined.Key,
 				Label: defined.Label,
+				Type:  defined.Type,
 				Value: value,
+				Alt:   alt,
 			})
 		}
 

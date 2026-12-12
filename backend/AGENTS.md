@@ -34,8 +34,8 @@ Go code and tests also need the `golang-*` skills.
 
 The admin panel and its content domain: `users`, `roles`, `permissions`,
 `user_roles`, `role_permissions`, `sessions`, `sites`, `site_domains`,
-`memberships`, `pages`, `page_versions`, `page_types` and
-`page_type_versions` are migrated. Login, logout, the
+`memberships`, `pages`, `page_versions`, `page_types`, `page_type_versions` and
+`media` are migrated. Login, logout, the
 session and the dashboard work over the framework's session middleware with
 database-driven permissions, a rate limit and the first admin created by
 `./app admin:bootstrap`. The panel is Inertia + React + HeroUI v3 and follows
@@ -49,7 +49,7 @@ Inertia share, so the switcher and the breadcrumbs need no request of their own.
 and its domains through modals, and `/sites/{site}/pages` lists the site's pages
 in a table with pagination while the page view edits a version, forks it,
 publishes, hides and deletes it. A page pins a site-scoped type at
-`/sites/{site}/page-types`; a type names a code layout and its text variables,
+`/sites/{site}/page-types`; a type names a code layout and its typed variables,
 the list creates one by name, and `/sites/{site}/page-types/{type}` holds the
 editor: a settings card for the name and layout, a table of typed variables with
 reordering and the versions of the type. A version can be edited in place, forked
@@ -78,9 +78,14 @@ empty value stays empty. A layout is any top-level Laravel view under
 hidden partial, an optional `{{/* title: … */}}` comment localizes the panel name)
 and `GET /api/v1/layouts` lists them; the public renderer renders the effective
 type version's layout (or `base`) with the title, SEO and variables. Variables
-are `text` or `number`: a number is a decimal string with optional inclusive
-`min`/`max` and a `step` from zero (`1` means whole numbers), and page values
-are validated against those settings. More kinds add their options to
+are `text`, `number` or `image`: a number is a decimal string with optional
+inclusive `min`/`max` and a `step` from zero (`1` means whole numbers), and an
+image stores a media id. Page values are validated against the variable and an
+image must belong to the site. Media: `POST /api/v1/sites/{site}/media` stores
+JPEG/PNG/GIF/BMP/WebP or a safe subset of SVG (no scripts, event handlers,
+styles or external references) up to 8 MiB on the public disk under
+`storage/app/public/media/` and `PATCH …/media/{id}` renames it; the panel
+uploads through the same endpoints. More kinds add their options to
 `settings`; blocks, preview links and the `theme/` renderer are not ported.
 Tokens, Users and Settings are “Soon”.
 
@@ -106,16 +111,17 @@ The previous implementation is on `main` and in this branch's history.
   services.
 - `routes/` — `web.go`, `api.go`, `channels.go`.
 - `handlers/` — one package per resource (`sites`, `sitedomains`, `pages`,
-  `pageversions`, `pagepublications`, `pagetypes`, `pagetypeversions`, `tlsallow`,
-  `public`, `auth`);
+  `pageversions`, `pagepublications`, `pagetypes`, `pagetypeversions`, `media`,
+  `tlsallow`, `public`, `auth`);
   each action
   serves the panel and the API, except `public`, which serves site hosts.
 - `actions/` — the multi-step domain operations (`sites.go`, `pages.go`,
-  `page_types.go`) and their SQL; every site-scoped query runs inside
+  `page_types.go`, `media.go`) and their SQL; every site-scoped query runs inside
   `support/tenant`.
 - `support/` — shared plumbing: `tenant` applies the RLS scope in a
   transaction, `api` holds the JSON error body and the Inertia/API face check,
-  `layouts` is the registry of page layout views.
+  `layouts` is the registry of page layout views, `svg` validates an SVG upload
+  against a drawing-only allowlist.
 - `models/`, `jobs/`, `listeners/`, `events/`, `services/` — plain Go packages
   the framework discovers through `bootstrap`.
 - `database/` — migrations, factories, seeders, schema dumps.
