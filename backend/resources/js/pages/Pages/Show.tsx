@@ -146,7 +146,10 @@ function VersionEditor({
             ...data,
             variables: typeVersion
                 ? Object.fromEntries(
-                      typeVersion.variables.map((variable) => [variable.key, data.variables[variable.key] ?? '']),
+                      typeVersion.variables.map((variable) => [
+                          variable.key,
+                          data.variables[variable.key] ?? variable.default,
+                      ]),
                   )
                 : {},
         }));
@@ -600,7 +603,7 @@ function VersionEditor({
                                         <TextField
                                             isDisabled={!canWrite}
                                             key={variable.key}
-                                            value={form.data.variables[variable.key] ?? ''}
+                                            value={form.data.variables[variable.key] ?? variable.default}
                                             variant="secondary"
                                             onChange={(value) =>
                                                 form.setData('variables', {

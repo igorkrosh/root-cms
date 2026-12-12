@@ -112,8 +112,8 @@ the variables belong to its versions:
   "active_version_id": "9a1e…",
   "layout": "base",
   "variables": [
-    { "key": "lead", "label": "Lead", "type": "text" },
-    { "key": "body", "label": "Body", "type": "text" }
+    { "key": "lead", "label": "Lead", "type": "text", "default": "" },
+    { "key": "body", "label": "Body", "type": "text", "default": "" }
   ]
 }
 ```
@@ -132,6 +132,10 @@ the variables belong to its versions:
 - Every variable carries a `type`; `text` is the only kind today and an omitted
   or empty value reads as `text`. A richer field kind is a later pass; an unknown
   kind is rejected with `422`.
+- Every variable may carry a `default`; an empty string means none. A page
+  version that has no value for the key renders the default, while an explicit
+  empty value stays empty. Saving a version no longer fills the missing keys, so
+  absence and emptiness are different states.
 - Creating a type writes version 1, named `Initial version`, and makes it
   active. A version is one mutable structure with a name, an optional comment
   and a `revision`; a save sends the revision it read and a stale one is
@@ -151,9 +155,10 @@ the variables belong to its versions:
   (`409 version_in_use`).
 - Variable values belong to the page version, not to the type or the page.
   Saving a page version accepts only the keys the effective type version
-  declares, fills the missing ones with an empty string and answers `422` for a
-  key it does not declare. Switching the type version hides stored values whose
-  keys it does not declare; switching back shows them again until the next save.
+  declares and answers `422` for a key it does not declare; a key it omits stays
+  absent and renders the variable's default. Switching the type version hides
+  stored values whose keys it does not declare; switching back shows them again
+  until the next save.
 - A type that any page pins cannot be deleted (`409 type_in_use`).
 - Creating, editing, rolling out and deleting types and their versions requires
   `types:manage`, which the admin role holds. Choosing a type or version and

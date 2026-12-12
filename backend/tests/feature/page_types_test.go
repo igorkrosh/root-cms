@@ -17,9 +17,10 @@ type pageTypeJSON struct {
 	ActiveVersionID string `json:"active_version_id"`
 	Layout          string `json:"layout"`
 	Variables       []struct {
-		Key   string `json:"key"`
-		Label string `json:"label"`
-		Type  string `json:"type"`
+		Key     string `json:"key"`
+		Label   string `json:"label"`
+		Type    string `json:"type"`
+		Default string `json:"default"`
 	} `json:"variables"`
 }
 
@@ -31,9 +32,10 @@ type pageTypeVersionJSON struct {
 	Layout    string `json:"layout"`
 	Revision  int64  `json:"revision"`
 	Variables []struct {
-		Key   string `json:"key"`
-		Label string `json:"label"`
-		Type  string `json:"type"`
+		Key     string `json:"key"`
+		Label   string `json:"label"`
+		Type    string `json:"type"`
+		Default string `json:"default"`
 	} `json:"variables"`
 }
 
@@ -218,6 +220,37 @@ func TestAMemberCannotManagePageTypes(t *testing.T) {
 	guest := tests.New(t)
 	guest.GetJSON("/api/v1/sites/" + site + "/page-types").AssertStatus(401)
 	guest.Get("/sites/" + site + "/page-types").AssertRedirect("/login")
+}
+
+func TestAPageTypeVariableKeepsItsDefault(t *testing.T) {
+	client := tests.New(t)
+	admin := newUser(t, client, "admin@example.com", true, models.RoleAdmin)
+	client = client.ActingAs(admin)
+	site := createSite(t, client, "Site A", "site-a.localhost")
+
+	created := client.PostJSON("/api/v1/sites/"+site+"/page-types", map[string]any{
+		"name": "News", "layout": "base",
+		"variables": []map[string]string{
+			{"key": "lead", "label": "Lead", "default": "Write a lead"},
+		},
+	}).AssertStatus(201).JSON[pageTypeJSON]()
+	if len(created.Variables) != 1 || created.Variables[0].Default != "Write a lead" {
+		t.Fatalf("variables = %+v, want the default", created.Variables)
+	}
+
+	versions := client.GetJSON("/api/v1/sites/" + site + "/page-types/" + created.ID + "/versions").
+		AssertOK().
+		JSON[pageTypeVersionListJSON]()
+	if len(versions.Items) != 1 || versions.Items[0].Variables[0].Default != "Write a lead" {
+		t.Fatalf("version variables = %+v, want the default", versions.Items)
+	}
+
+	fork := client.PostJSON("/api/v1/sites/"+site+"/page-types/"+created.ID+"/versions", map[string]any{
+		"from_version_id": created.ActiveVersionID,
+	}).AssertStatus(201).JSON[pageTypeVersionJSON]()
+	if len(fork.Variables) != 1 || fork.Variables[0].Default != "Write a lead" {
+		t.Fatalf("fork variables = %+v, want the default copied", fork.Variables)
+	}
 }
 
 func TestAVersionFillsTheVariablesOfItsType(t *testing.T) {

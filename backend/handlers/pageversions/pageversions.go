@@ -33,12 +33,12 @@ func (f *newVersion) Rules() validation.Rules {
 }
 
 type saveVersion struct {
-	Title     string            `json:"title"`
-	SEO       pages.SEO         `json:"seo"`
-	Variables map[string]string `json:"variables"`
-	Name      *string           `json:"name"`
-	Comment   *string           `json:"comment"`
-	Revision  int64             `json:"revision"`
+	Title     string             `json:"title"`
+	SEO       pages.SEO          `json:"seo"`
+	Variables map[string]*string `json:"variables"`
+	Name      *string            `json:"name"`
+	Comment   *string            `json:"comment"`
+	Revision  int64              `json:"revision"`
 }
 
 func (f *saveVersion) Rules() validation.Rules {
@@ -153,9 +153,24 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	// ConvertEmptyStrings turns a blank field into null. An explicit null or
+	// empty value is an empty string; an omitted key stays absent so the
+	// renderer falls back to the type variable's default.
+	var variables map[string]string
+	if form.Variables != nil {
+		variables = make(map[string]string, len(form.Variables))
+		for key, value := range form.Variables {
+			if value != nil {
+				variables[key] = *value
+				continue
+			}
+			variables[key] = ""
+		}
+	}
+
 	version, err := actions.SaveVersion(
 		r, actor, siteID, pageID, versionID,
-		form.Title, actions.SEO(form.SEO), form.Name, form.Comment, form.Variables, form.Revision,
+		form.Title, actions.SEO(form.SEO), form.Name, form.Comment, variables, form.Revision,
 	)
 	if err != nil {
 		return pages.Error(r, err)

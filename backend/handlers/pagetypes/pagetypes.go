@@ -22,17 +22,20 @@ import (
 	"app/support/layouts"
 )
 
-// Variable is one text field of a page type.
+// Variable is one text field of a page type. Default is optional; null and an
+// empty string both mean the variable has none.
 type Variable struct {
-	Key   string `json:"key"`
-	Label string `json:"label"`
-	Type  string `json:"type"`
+	Key     string  `json:"key"`
+	Label   string  `json:"label"`
+	Type    string  `json:"type"`
+	Default *string `json:"default"`
 }
 
 func (f *Variable) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Key, rule.Required, rule.Max(64), rule.Regex(`^[a-z][a-z0-9_]*$`)),
 		rule.Field(&f.Label, rule.Required, rule.Max(100)),
+		rule.Field(&f.Default, rule.Max(10000)),
 	)
 }
 
@@ -339,10 +342,15 @@ func NormalizeVariables(items []Variable) ([]actions.PageTypeVariable, *web.Resp
 			return nil, web.Invalid("variables", "Only text variables exist.")
 		}
 
+		defaultValue := ""
+		if item.Default != nil {
+			defaultValue = *item.Default
+		}
 		variables = append(variables, actions.PageTypeVariable{
-			Key:   key,
-			Label: strings.TrimSpace(item.Label),
-			Type:  kind,
+			Key:     key,
+			Label:   strings.TrimSpace(item.Label),
+			Type:    kind,
+			Default: defaultValue,
 		})
 	}
 
@@ -495,10 +503,20 @@ func typeURL(siteID, typeID uuid.UUID) string {
 	return typesURL(siteID) + "/" + typeID.String()
 }
 
+// variableJSON converts one stored variable for both faces. The default is
+// always present in the response, an empty string meaning none.
+func variableJSON(variable actions.PageTypeVariable) Variable {
+	defaultValue := variable.Default
+
+	return Variable{
+		Key: variable.Key, Label: variable.Label, Type: variable.Type, Default: &defaultValue,
+	}
+}
+
 func ToPageType(found actions.PageType) PageType {
 	variables := make([]Variable, 0, len(found.Variables))
 	for _, variable := range found.Variables {
-		variables = append(variables, Variable{Key: variable.Key, Label: variable.Label, Type: variable.Type})
+		variables = append(variables, variableJSON(variable))
 	}
 
 	return PageType{
@@ -525,7 +543,7 @@ func ToPageTypes(types []actions.PageType) []PageType {
 func ToPageTypeVersion(found actions.PageTypeVersion) PageTypeVersion {
 	variables := make([]Variable, 0, len(found.Variables))
 	for _, variable := range found.Variables {
-		variables = append(variables, Variable{Key: variable.Key, Label: variable.Label, Type: variable.Type})
+		variables = append(variables, variableJSON(variable))
 	}
 
 	return PageTypeVersion{

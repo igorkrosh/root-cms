@@ -1832,6 +1832,15 @@ components:
             The kind of field. Only `text` exists today. Always present in
             responses; an omitted or empty value on input means `text`, and an
             unknown kind is rejected with 422.
+        default:
+          type: string
+          maxLength: 10000
+          nullable: true
+          description: >
+            The value a page version renders when it has no value for this key.
+            An explicit empty value is kept as empty. Optional on input, where
+            null and an empty string both mean no default; always present in
+            responses, where an empty string means no default.
     PageType:
       type: object
       additionalProperties: false
@@ -2204,6 +2213,16 @@ components:
           maxLength: 300
         seo:
           $ref: "#/components/schemas/PageSEO"
+        variables:
+          type: object
+          additionalProperties:
+            type: string
+            nullable: true
+          description: >
+            The text values of the page type's variables, keyed by variable
+            key. Omit to keep the stored values; unknown keys are rejected
+            with 422. A null or empty value is an explicit empty string, while
+            an omitted key renders the variable's default.
         name:
           type: string
           maxLength: 500

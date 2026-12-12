@@ -13,10 +13,12 @@ import (
 )
 
 // PageTypeVariable is one text field a page type asks the editor to fill.
+// Default is optional: a page version without a value for the key renders it.
 type PageTypeVariable struct {
-	Key   string `json:"key"`
-	Label string `json:"label"`
-	Type  string `json:"type"`
+	Key     string `json:"key"`
+	Label   string `json:"label"`
+	Type    string `json:"type"`
+	Default string `json:"default"`
 }
 
 // PageType is the site-scoped identity of a page shape. Layout and Variables

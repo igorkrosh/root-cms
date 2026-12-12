@@ -20,6 +20,7 @@ interface Draft {
     index: number | null;
     key: string;
     label: string;
+    defaultValue: string;
 }
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
@@ -69,7 +70,12 @@ export default function TypeForm({
         const variable = index === null ? null : form.data.variables[index];
 
         setDraftError(null);
-        setDraft({ index, key: variable?.key ?? '', label: variable?.label ?? '' });
+        setDraft({
+            index,
+            key: variable?.key ?? '',
+            label: variable?.label ?? '',
+            defaultValue: variable?.default ?? '',
+        });
     }
 
     function confirmDraft() {
@@ -93,7 +99,7 @@ export default function TypeForm({
         }
 
         const next = [...form.data.variables];
-        const variable: PageTypeVariable = { key, label, type: 'text' };
+        const variable: PageTypeVariable = { key, label, type: 'text', default: draft.defaultValue };
         if (draft.index === null) {
             next.push(variable);
         } else {
@@ -285,7 +291,8 @@ export default function TypeForm({
                         <Modal.Header>
                             <Modal.Heading>{draft?.index === null ? 'New variable' : 'Edit variable'}</Modal.Heading>
                             <p className="mt-1.5 text-sm text-muted">
-                                The key is what the layout reads; the label is what editors see.
+                                The key is what the layout reads; the label is what editors see. A version without a
+                                value for the key renders the default.
                             </p>
                         </Modal.Header>
                         <Modal.Body>
@@ -307,6 +314,16 @@ export default function TypeForm({
                                 >
                                     <Label>Label</Label>
                                     <Input placeholder="Lead" />
+                                </TextField>
+                                <TextField
+                                    value={draft?.defaultValue ?? ''}
+                                    variant="secondary"
+                                    onChange={(defaultValue) =>
+                                        setDraft((current) => current && { ...current, defaultValue })
+                                    }
+                                >
+                                    <Label>Default value</Label>
+                                    <Input placeholder="Optional" />
                                 </TextField>
                                 <FormError>{draftError}</FormError>
                                 <div className="flex justify-end gap-2">

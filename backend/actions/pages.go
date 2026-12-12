@@ -940,9 +940,10 @@ func getVersion(ctx context.Context, siteID, pageID, versionID uuid.UUID) (Versi
 	return versionFromRow(row), nil
 }
 
-// cleanVariables keeps only the keys the page type declares, fills the missing
-// ones with an empty value and rejects unknown keys and oversized values. A
-// page without a type accepts no variables.
+// cleanVariables keeps only the keys the page type declares and rejects
+// unknown keys and oversized values. A missing key stays missing, so the
+// renderer falls back to the variable's default; an explicit empty value is
+// kept. A page without a type accepts no variables.
 func cleanVariables(ctx context.Context, siteID, pageID uuid.UUID, values map[string]string) (map[string]string, error) {
 	var declared []PageTypeVariable
 	row, err := db.SelectOne[pageTypeVariablesRow](ctx, `
@@ -975,11 +976,6 @@ func cleanVariables(ctx context.Context, siteID, pageID uuid.UUID, values map[st
 			return nil, &VariableError{Key: key, Reason: "The value is too long."}
 		}
 		clean[key] = value
-	}
-	for _, variable := range declared {
-		if _, ok := clean[variable.Key]; !ok {
-			clean[variable.Key] = ""
-		}
 	}
 
 	return clean, nil

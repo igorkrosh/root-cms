@@ -68,10 +68,12 @@ faces: Inertia props for the panel and JSON for the API (`/api/v1/*`), with
 Page types are implemented and their structure is versioned: a type stores a
 name and an `active_version_id`, each version stores a name, an optional comment,
 a registered layout and
-`{key,label,type}` variables, a page pins one type (`pages.type_id`) and may pin
-one of its versions (`pages.type_version_id`), and a page version stores the
-values in `page_versions.variables`. The public renderer reads the effective
-version (the pin or the active one). A layout is any top-level Laravel view under
+`{key,label,type,default}` variables, a page pins one type (`pages.type_id`) and
+may pin one of its versions (`pages.type_version_id`), and a page version stores
+the values in `page_versions.variables`. The public renderer reads the effective
+version (the pin or the active one) and renders a variable's `default` when the
+version has no value for its key; an explicit empty value stays empty. A layout
+is any top-level Laravel view under
 `resources/views/layouts/`; `support/layouts` discovers them (a `_` file name is a
 hidden partial, an optional `{{/* title: … */}}` comment localizes the panel name)
 and `GET /api/v1/layouts` lists them; the public renderer renders the effective

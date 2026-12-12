@@ -88,10 +88,14 @@ func PublishedPageByPath(ctx context.Context, siteID uuid.UUID, path string) (Pu
 
 		variables := make([]PublicVariable, 0, len(row.TypeVariables.V))
 		for _, defined := range row.TypeVariables.V {
+			value, ok := row.Variables.V[defined.Key]
+			if !ok {
+				value = defined.Default
+			}
 			variables = append(variables, PublicVariable{
 				Key:   defined.Key,
 				Label: defined.Label,
-				Value: row.Variables.V[defined.Key],
+				Value: value,
 			})
 		}
 

@@ -285,6 +285,33 @@ func TestAPageTitleAndPathAreValidated(t *testing.T) {
 	}).AssertStatus(422)
 }
 
+func TestASavedVersionKeepsAnOmittedVariableAbsent(t *testing.T) {
+	client := tests.New(t)
+	admin := newUser(t, client, "admin@example.com", true, models.RoleAdmin)
+	client = client.ActingAs(admin)
+	site := createSite(t, client, "Site A", "site-a.localhost")
+
+	created := client.PostJSON("/api/v1/sites/"+site+"/page-types", map[string]any{
+		"name": "News", "layout": "base",
+		"variables": []map[string]string{
+			{"key": "lead", "label": "Lead", "default": "Write a lead"},
+		},
+	}).AssertStatus(201).JSON[pageTypeJSON]()
+
+	page, version := createPage(t, client, site, "/news/absent", "Hello")
+	client.PatchJSON("/api/v1/sites/"+site+"/pages/"+page, map[string]any{
+		"type_id": created.ID,
+	}).AssertOK()
+
+	saved := client.PutJSON("/api/v1/sites/"+site+"/pages/"+page+"/versions/"+version, map[string]any{
+		"title": "Hello", "seo": map[string]string{}, "revision": 1,
+		"variables": map[string]string{},
+	}).AssertOK().JSON[versionJSON]()
+	if _, ok := saved.Variables["lead"]; ok {
+		t.Fatalf("variables = %+v, want the omitted key absent", saved.Variables)
+	}
+}
+
 // createPage creates a page through the API and returns the page and its first
 // version.
 func createPage(t *testing.T, client *laraveltest.Client, site, path, title string) (string, string) {
