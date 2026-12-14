@@ -13,9 +13,10 @@ import (
 )
 
 type variableSettingsJSON struct {
-	Min  *string `json:"min"`
-	Max  *string `json:"max"`
-	Step *string `json:"step"`
+	Min        *string  `json:"min"`
+	Max        *string  `json:"max"`
+	Step       *string  `json:"step"`
+	Extensions []string `json:"extensions"`
 }
 
 type pageTypeVariableJSON struct {

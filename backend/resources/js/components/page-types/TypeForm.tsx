@@ -20,11 +20,12 @@ interface Draft {
     index: number | null;
     key: string;
     label: string;
-    type: 'text' | 'number' | 'image';
+    type: 'text' | 'number' | 'image' | 'file';
     decimal: boolean;
     min: string;
     max: string;
     step: string;
+    extensions: string;
     defaultValue: string;
 }
 
@@ -86,6 +87,7 @@ export default function TypeForm({
             min: settings?.min ?? '',
             max: settings?.max ?? '',
             step: step !== null && Number(step) !== 1 ? step : '0.1',
+            extensions: (settings?.extensions ?? []).join(', '),
             defaultValue: variable?.default ?? '',
         });
     }
@@ -121,11 +123,27 @@ export default function TypeForm({
                 step: draft.decimal ? draft.step.trim() || '0.1' : '1',
             };
         }
+        if (draft.type === 'file') {
+            const extensions = draft.extensions
+                .split(',')
+                .map((extension) => extension.trim().toLowerCase().replace(/^\./, ''))
+                .filter((extension) => extension !== '');
+            if (extensions.some((extension) => !/^[a-z0-9]+$/.test(extension))) {
+                setDraftError('File extensions use a-z and 0-9.');
+                return;
+            }
+            settings = {
+                min: null,
+                max: null,
+                step: null,
+                extensions: [...new Set(extensions)],
+            };
+        }
         const variable: PageTypeVariable = {
             key,
             label,
             type: draft.type,
-            default: draft.type === 'image' ? '' : draft.defaultValue,
+            default: draft.type === 'image' || draft.type === 'file' ? '' : draft.defaultValue,
             settings,
         };
         if (draft.index === null) {
@@ -211,7 +229,7 @@ export default function TypeForm({
                 ) : (
                     <Table>
                         <Table.ScrollContainer>
-                            <Table.Content aria-label="Text variables" className="min-w-[860px]">
+                            <Table.Content aria-label="Variables" className="min-w-[860px]">
                                 <Table.Header>
                                     <Table.Column isRowHeader>Name</Table.Column>
                                     <Table.Column className="w-[180px]">Key</Table.Column>
@@ -238,7 +256,9 @@ export default function TypeForm({
                                                         ? 'Number'
                                                         : variable.type === 'image'
                                                           ? 'Image'
-                                                          : 'Text'}
+                                                          : variable.type === 'file'
+                                                            ? 'File'
+                                                            : 'Text'}
                                                 </span>
                                             </Table.Cell>
                                             <Table.Cell className="w-[180px]">
@@ -342,7 +362,9 @@ export default function TypeForm({
                                                             ? 'number'
                                                             : type === 'image'
                                                               ? 'image'
-                                                              : 'text',
+                                                              : type === 'file'
+                                                                ? 'file'
+                                                                : 'text',
                                                 },
                                         )
                                     }
@@ -364,6 +386,10 @@ export default function TypeForm({
                                             </ListBox.Item>
                                             <ListBox.Item id="image" textValue="Image">
                                                 Image
+                                                <ListBox.ItemIndicator />
+                                            </ListBox.Item>
+                                            <ListBox.Item id="file" textValue="File">
+                                                File
                                                 <ListBox.ItemIndicator />
                                             </ListBox.Item>
                                         </ListBox>
@@ -454,7 +480,23 @@ export default function TypeForm({
                                     </>
                                 ) : null}
 
-                                {draft?.type === 'image' ? null : (
+                                {draft?.type === 'file' ? (
+                                    <TextField
+                                        value={draft.extensions}
+                                        variant="secondary"
+                                        onChange={(extensions) =>
+                                            setDraft((current) => current && { ...current, extensions })
+                                        }
+                                    >
+                                        <Label>Allowed file types</Label>
+                                        <Input placeholder="pdf, docx, zip" />
+                                        <p className="text-xs text-muted">
+                                            Comma-separated extensions. Leave empty to allow any safe file.
+                                        </p>
+                                    </TextField>
+                                ) : null}
+
+                                {draft?.type === 'image' || draft?.type === 'file' ? null : (
                                     <TextField
                                         value={draft?.defaultValue ?? ''}
                                         variant="secondary"

@@ -1,6 +1,6 @@
-// Package media implements the image uploads of api/openapi.yaml. The admin
+// Package files implements the file uploads of api/openapi.yaml. The admin
 // panel calls the same endpoints the API agents do.
-package media
+package files
 
 import (
 	"errors"
@@ -23,9 +23,7 @@ type uploadInput struct {
 
 func (f *uploadInput) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.File, rule.Required, rule.Max(8192), rule.Mimes(
-			"image/jpeg", "image/png", "image/gif", "image/bmp", "image/webp", "image/svg+xml",
-		)),
+		rule.Field(&f.File, rule.Required, rule.Max(8192)),
 		rule.Field(&f.Name, rule.Max(200)),
 	)
 }
@@ -40,8 +38,8 @@ func (f *renameInput) Rules() validation.Rules {
 	)
 }
 
-// Media is the API shape of one uploaded image.
-type Media struct {
+// File is the API shape of one uploaded file.
+type File struct {
 	ID          string    `json:"id"`
 	URL         string    `json:"url"`
 	Name        string    `json:"name"`
@@ -51,7 +49,7 @@ type Media struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
-// Store uploads an image for the site and answers 201.
+// Store uploads a file for the site and answers 201.
 func Store(r *web.Request) *web.Response {
 	siteID, err := siteID(r)
 	if err != nil {
@@ -68,24 +66,25 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	created, err := actions.CreateMedia(r, actor, siteID, form.File, form.Name)
+	created, err := actions.CreateFile(r, actor, siteID, form.File, form.Name)
 	if err != nil {
 		return Error(r, err)
 	}
 
-	return web.Created(ToMedia(created))
+	return web.Created(ToFile(created))
 }
 
-// Update renames an image, which is what the layout renders as its alt text.
+// Update renames a file, which is what a layout renders as its link text or
+// an image as its alt text.
 func Update(r *web.Request) *web.Response {
 	siteID, err := siteID(r)
 	if err != nil {
 		return api.NotFound(r, "no such site")
 	}
 
-	mediaID, err := mediaID(r)
+	fileID, err := fileID(r)
 	if err != nil {
-		return api.NotFound(r, "no such image")
+		return api.NotFound(r, "no such file")
 	}
 
 	actor, err := actor(r)
@@ -98,24 +97,24 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	updated, err := actions.RenameMedia(r, actor, siteID, mediaID, form.Name)
+	updated, err := actions.RenameFile(r, actor, siteID, fileID, form.Name)
 	if err != nil {
 		return Error(r, err)
 	}
 
-	return web.JSON(ToMedia(updated))
+	return web.JSON(ToFile(updated))
 }
 
-// Error maps the media action errors to the API contract.
+// Error maps the file action errors to the API contract.
 func Error(r *web.Request, err error) *web.Response {
 	switch {
 	case errors.Is(err, actions.ErrSiteNotFound):
 		return api.NotFound(r, "no such site")
-	case errors.Is(err, actions.ErrMediaNotFound):
-		return api.NotFound(r, "no such image")
+	case errors.Is(err, actions.ErrFileNotFound):
+		return api.NotFound(r, "no such file")
 	}
 
-	var invalid *actions.MediaInvalidError
+	var invalid *actions.FileInvalidError
 	if errors.As(err, &invalid) {
 		field := invalid.Field
 		if field == "" {
@@ -128,9 +127,9 @@ func Error(r *web.Request, err error) *web.Response {
 	return web.Fail(err)
 }
 
-// ToMedia converts one stored image to its API shape.
-func ToMedia(found actions.Media) Media {
-	return Media{
+// ToFile converts one stored file to its API shape.
+func ToFile(found actions.File) File {
+	return File{
 		ID:          found.ID.String(),
 		URL:         found.URL(),
 		Name:        found.Name,
@@ -141,11 +140,11 @@ func ToMedia(found actions.Media) Media {
 	}
 }
 
-// ToMediaList converts stored images to their API shape.
-func ToMediaList(found []actions.Media) []Media {
-	out := make([]Media, 0, len(found))
+// ToFileList converts stored files to their API shape.
+func ToFileList(found []actions.File) []File {
+	out := make([]File, 0, len(found))
 	for _, item := range found {
-		out = append(out, ToMedia(item))
+		out = append(out, ToFile(item))
 	}
 
 	return out
@@ -154,7 +153,7 @@ func ToMediaList(found []actions.Media) []Media {
 func actor(r *web.Request) (actions.Actor, error) {
 	user := models.CurrentUser(r)
 	if user == nil {
-		return actions.Actor{}, errors.New("media: no signed-in user")
+		return actions.Actor{}, errors.New("files: no signed-in user")
 	}
 
 	workspace, err := models.Can(r, models.PermissionSiteManage)
@@ -169,6 +168,6 @@ func siteID(r *web.Request) (uuid.UUID, error) {
 	return uuid.Parse(r.PathValue("site"))
 }
 
-func mediaID(r *web.Request) (uuid.UUID, error) {
-	return uuid.Parse(r.PathValue("media"))
+func fileID(r *web.Request) (uuid.UUID, error) {
+	return uuid.Parse(r.PathValue("file"))
 }

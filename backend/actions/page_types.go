@@ -3,6 +3,8 @@ package actions
 import (
 	"context"
 	"errors"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -14,9 +16,12 @@ import (
 	"app/support/tenant"
 )
 
+var extensionPattern = regexp.MustCompile(`^[a-z0-9]+$`)
+
 // PageTypeVariable is one field a page type asks the editor to fill. Type is
-// "text" or "number"; Settings holds the kind's options and is nil for text.
-// Default is optional: a page version without a value for the key renders it.
+// "text", "number", "image" or "file"; Settings holds the kind's options and
+// is nil for text and image. Default is optional: a page version without a
+// value for the key renders it.
 type PageTypeVariable struct {
 	Key      string            `json:"key"`
 	Label    string            `json:"label"`
@@ -25,12 +30,59 @@ type PageTypeVariable struct {
 	Settings *VariableSettings `json:"settings"`
 }
 
-// VariableSettings are the options of a number variable. Step is the allowed
-// increment from zero and "1" means integers; min and max are inclusive.
+// VariableSettings are the options of a number or file variable: numeric
+// bounds and step for a number, allowed extensions for a file. An empty
+// extension list accepts any safe file.
 type VariableSettings struct {
-	Min  *numeric.Decimal `json:"min"`
-	Max  *numeric.Decimal `json:"max"`
-	Step *numeric.Decimal `json:"step"`
+	Min        *numeric.Decimal `json:"min"`
+	Max        *numeric.Decimal `json:"max"`
+	Step       *numeric.Decimal `json:"step"`
+	Extensions []string         `json:"extensions,omitempty"`
+}
+
+// NormalizeFileExtensions trims, lower-cases and validates the accepted
+// extensions of a file variable. Active content types cannot be accepted.
+func NormalizeFileExtensions(values []string) ([]string, string) {
+	normalized := make([]string, 0, len(values))
+	seen := make(map[string]struct{}, len(values))
+	for _, value := range values {
+		extension := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(value)), ".")
+		if extension == "" {
+			continue
+		}
+		if len(extension) > 16 || !extensionPattern.MatchString(extension) {
+			return nil, "File extensions use a-z and 0-9."
+		}
+		if extension == "svg" || isActiveContent("", extension) {
+			return nil, "The extension " + extension + " is not allowed."
+		}
+		if _, duplicate := seen[extension]; duplicate {
+			continue
+		}
+		seen[extension] = struct{}{}
+		normalized = append(normalized, extension)
+	}
+	if len(normalized) > 50 {
+		return nil, "A file variable accepts at most 50 extensions."
+	}
+
+	return normalized, ""
+}
+
+// AcceptsFile reports whether a stored file satisfies the variable's kind and
+// allowed extensions.
+func (v PageTypeVariable) AcceptsFile(file File) bool {
+	if v.Type == "image" {
+		return strings.HasPrefix(file.ContentType, "image/")
+	}
+	if strings.EqualFold(file.Extension(), "svg") || isActiveContent(file.ContentType, file.Extension()) {
+		return false
+	}
+	if v.Settings == nil || len(v.Settings.Extensions) == 0 {
+		return true
+	}
+
+	return slices.Contains(v.Settings.Extensions, file.Extension())
 }
 
 // NormalizeValue validates a value against the variable and returns its
@@ -47,6 +99,16 @@ func (v PageTypeVariable) NormalizeValue(value string) (string, string) {
 		id, err := uuid.Parse(value)
 		if err != nil {
 			return "", "Choose an image."
+		}
+
+		return id.String(), ""
+	case "file":
+		if value == "" {
+			return "", ""
+		}
+		id, err := uuid.Parse(value)
+		if err != nil {
+			return "", "Choose a file."
 		}
 
 		return id.String(), ""

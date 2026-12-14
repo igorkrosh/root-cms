@@ -10,7 +10,8 @@ import (
 )
 
 // PublicVariable is one value the page's layout renders. Type is "text",
-// "number" or "image"; an image's Value is its public URL and Alt its alt text.
+// "number", "image" or "file"; an image or file carries its public URL in
+// Value and its editor-facing name in Alt.
 type PublicVariable struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
@@ -89,9 +90,9 @@ func PublishedPageByPath(ctx context.Context, siteID uuid.UUID, path string) (Pu
 			layout = *row.Layout
 		}
 
-		imageIDs := make([]uuid.UUID, 0)
+		fileIDs := make([]uuid.UUID, 0)
 		for _, defined := range row.TypeVariables.V {
-			if defined.Type != "image" {
+			if defined.Type != "image" && defined.Type != "file" {
 				continue
 			}
 			value, ok := row.Variables.V[defined.Key]
@@ -99,16 +100,16 @@ func PublishedPageByPath(ctx context.Context, siteID uuid.UUID, path string) (Pu
 				value = defined.Default
 			}
 			if id, err := uuid.Parse(value); err == nil {
-				imageIDs = append(imageIDs, id)
+				fileIDs = append(fileIDs, id)
 			}
 		}
-		images, err := listMedia(ctx, siteID, imageIDs)
+		files, err := listFiles(ctx, siteID, fileIDs)
 		if err != nil {
 			return PublicPage{}, err
 		}
-		imagesByID := make(map[uuid.UUID]Media, len(images))
-		for _, image := range images {
-			imagesByID[image.ID] = image
+		filesByID := make(map[uuid.UUID]File, len(files))
+		for _, file := range files {
+			filesByID[file.ID] = file
 		}
 
 		variables := make([]PublicVariable, 0, len(row.TypeVariables.V))
@@ -118,14 +119,14 @@ func PublishedPageByPath(ctx context.Context, siteID uuid.UUID, path string) (Pu
 				value = defined.Default
 			}
 			alt := ""
-			if defined.Type == "image" {
-				url, imageAlt := "", ""
+			if defined.Type == "image" || defined.Type == "file" {
+				url, fileName := "", ""
 				if id, err := uuid.Parse(value); err == nil {
-					if image, ok := imagesByID[id]; ok {
-						url, imageAlt = image.URL(), image.Alt()
+					if file, ok := filesByID[id]; ok {
+						url, fileName = file.URL(), file.Alt()
 					}
 				}
-				value, alt = url, imageAlt
+				value, alt = url, fileName
 			}
 			variables = append(variables, PublicVariable{
 				Key:   defined.Key,

@@ -5,10 +5,10 @@ import type { FormEvent } from 'react';
 
 import CreateVersionButton from '@/components/pages/CreateVersionButton';
 import DeletePageButton from '@/components/pages/DeletePageButton';
-import ImageField from '@/components/pages/ImageField';
+import FileField from '@/components/pages/FileField';
 import VersionList from '@/components/pages/VersionList';
 import FormError from '@/components/FormError';
-import type { List, Media, Page, PageType, PageTypeVersion, SharedProps, Version } from '@/shared/types';
+import type { List, Page, PageType, PageTypeVersion, SharedProps, StoredFile, Version } from '@/shared/types';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
@@ -28,7 +28,7 @@ interface Props {
     types: List<PageType>;
     typeVersions: List<PageTypeVersion>;
     typeVersion: PageTypeVersion | null;
-    media: Media[];
+    files: StoredFile[];
     canWrite: boolean;
     canPublish: boolean;
 }
@@ -42,7 +42,7 @@ export default function Show({
     types,
     typeVersions,
     typeVersion,
-    media,
+    files,
     canWrite,
     canPublish,
 }: Props) {
@@ -91,7 +91,7 @@ export default function Show({
             types={types}
             typeVersion={typeVersion}
             typeVersions={typeVersions}
-            media={media}
+            files={files}
             version={version}
             versions={versions}
         />
@@ -107,7 +107,7 @@ function VersionEditor({
     types,
     typeVersions,
     typeVersion,
-    media,
+    files,
     canWrite,
     canPublish,
     publicHost,
@@ -120,7 +120,7 @@ function VersionEditor({
     types: List<PageType>;
     typeVersions: List<PageTypeVersion>;
     typeVersion: PageTypeVersion | null;
-    media: Media[];
+    files: StoredFile[];
     canWrite: boolean;
     canPublish: boolean;
     publicHost?: string;
@@ -594,7 +594,7 @@ function VersionEditor({
                             <Card.Header>
                                 <Card.Title>{pageType?.name ?? 'Page'} content</Card.Title>
                                 <Card.Description>
-                                    These text fields belong to this version and render through the{' '}
+                                    These fields belong to this version and render through the{' '}
                                     <code className="text-foreground">{typeVersion.layout}</code> layout
                                     {page.type_version_id
                                         ? ' of a pinned type version.'
@@ -606,14 +606,16 @@ function VersionEditor({
                                     <p className="text-sm text-muted">This type defines no fields.</p>
                                 ) : (
                                     typeVersion.variables.map((variable) => {
-                                        if (variable.type === 'image') {
+                                        if (variable.type === 'image' || variable.type === 'file') {
                                             return (
-                                                <ImageField
+                                                <FileField
                                                     key={variable.key}
                                                     error={form.errors[`variables.${variable.key}`]}
+                                                    extensions={variable.settings?.extensions ?? []}
+                                                    files={files}
                                                     isDisabled={!canWrite}
+                                                    kind={variable.type}
                                                     label={variable.label}
-                                                    media={media}
                                                     siteID={siteID}
                                                     value={form.data.variables[variable.key] ?? ''}
                                                     onChange={(value) =>

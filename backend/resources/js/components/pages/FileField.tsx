@@ -1,16 +1,20 @@
 import { Button, Input, Label, TextField } from '@heroui/react';
-import { ImagePlus, Trash2 } from 'lucide-react';
+import { ImagePlus, Trash2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import FormError from '@/components/FormError';
-import type { Media } from '@/shared/types';
+import type { StoredFile } from '@/shared/types';
 
-/** Uploads an image for a page version and edits its name (the alt text). */
-export default function ImageField({
+const imageTypes = 'image/jpeg,image/png,image/gif,image/bmp,image/webp,image/svg+xml';
+
+/** Uploads a file or image for a page version and edits its display name. */
+export default function FileField({
     siteID,
     label,
     value,
-    media,
+    files,
+    kind,
+    extensions,
     isDisabled,
     error,
     onChange,
@@ -18,30 +22,41 @@ export default function ImageField({
     siteID: string;
     label: string;
     value: string;
-    media: Media[];
+    files: StoredFile[];
+    kind: 'image' | 'file';
+    extensions?: string[];
     isDisabled: boolean;
     error?: string;
     onChange: (value: string) => void;
 }) {
     const fileInput = useRef<HTMLInputElement>(null);
-    const [added, setAdded] = useState<Media[]>([]);
+    const [added, setAdded] = useState<StoredFile[]>([]);
     const [names, setNames] = useState<Record<string, string>>({});
     const [draftName, setDraftName] = useState<string | null>(null);
     const [uploading, setUploading] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
 
-    const items = [...media, ...added.filter((item) => !media.some((known) => known.id === item.id))];
+    const items = [...files, ...added.filter((item) => !files.some((known) => known.id === item.id))];
     const current = items.find((item) => item.id === value) ?? null;
     const name = current ? (draftName ?? names[current.id] ?? current.name) : '';
+    const isImage = kind === 'image';
+    const accept = isImage
+        ? imageTypes
+        : extensions && extensions.length > 0
+          ? extensions.map((extension) => `.${extension}`).join(',')
+          : undefined;
 
     async function upload(file: File) {
         setMessage(null);
         setUploading(true);
         const body = new FormData();
         body.append('file', file);
+        if (!isImage && file.name !== '') {
+            body.append('name', file.name.slice(0, 200));
+        }
 
         try {
-            const response = await fetch(`/api/v1/sites/${siteID}/media`, {
+            const response = await fetch(`/api/v1/sites/${siteID}/files`, {
                 method: 'POST',
                 headers: { Accept: 'application/json' },
                 body,
@@ -53,11 +68,11 @@ export default function ImageField({
                 return;
             }
 
-            setAdded((items) => [...items, data as Media]);
+            setAdded((items) => [...items, data as StoredFile]);
             setDraftName(null);
-            onChange((data as Media).id);
+            onChange((data as StoredFile).id);
         } catch {
-            setMessage('The image could not be uploaded.');
+            setMessage(isImage ? 'The image could not be uploaded.' : 'The file could not be uploaded.');
         } finally {
             setUploading(false);
         }
@@ -72,7 +87,7 @@ export default function ImageField({
 
         setMessage(null);
         try {
-            const response = await fetch(`/api/v1/sites/${siteID}/media/${current.id}`, {
+            const response = await fetch(`/api/v1/sites/${siteID}/files/${current.id}`, {
                 method: 'PATCH',
                 headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
                 body: JSON.stringify({ name: draftName }),
@@ -84,7 +99,7 @@ export default function ImageField({
                 return;
             }
 
-            setNames((known) => ({ ...known, [current.id]: (data as Media).name }));
+            setNames((known) => ({ ...known, [current.id]: (data as StoredFile).name }));
             setDraftName(null);
         } catch {
             setMessage('The name could not be saved.');
@@ -95,14 +110,26 @@ export default function ImageField({
         <div className="flex flex-col gap-2">
             <Label>{label}</Label>
             {current ? (
-                <img
-                    alt={name || current.id}
-                    className="max-h-48 w-fit rounded-lg border border-border object-contain"
-                    src={current.url}
-                />
+                isImage ? (
+                    <img
+                        alt={name || current.id}
+                        className="max-h-48 w-fit rounded-lg border border-border object-contain"
+                        src={current.url}
+                    />
+                ) : (
+                    <a className="w-fit text-sm font-medium text-foreground underline" download href={current.url}>
+                        {name || current.alt || current.url}
+                    </a>
+                )
             ) : (
                 <p className="text-sm text-muted">
-                    {value === '' ? 'No image yet.' : 'The image is no longer available.'}
+                    {value === ''
+                        ? isImage
+                            ? 'No image yet.'
+                            : 'No file yet.'
+                        : isImage
+                          ? 'The image is no longer available.'
+                          : 'The file is no longer available.'}
                 </p>
             )}
 
@@ -114,8 +141,16 @@ export default function ImageField({
                     variant="secondary"
                     onPress={() => fileInput.current?.click()}
                 >
-                    <ImagePlus aria-hidden className="size-4" />
-                    {uploading ? 'Uploading…' : current ? 'Replace image' : 'Upload image'}
+                    {isImage ? <ImagePlus aria-hidden className="size-4" /> : <Upload aria-hidden className="size-4" />}
+                    {uploading
+                        ? 'Uploading…'
+                        : isImage
+                          ? current
+                              ? 'Replace image'
+                              : 'Upload image'
+                          : current
+                            ? 'Replace file'
+                            : 'Upload file'}
                 </Button>
                 {current ? (
                     <Button
@@ -134,7 +169,7 @@ export default function ImageField({
                 ) : null}
                 <input
                     ref={fileInput}
-                    accept="image/jpeg,image/png,image/gif,image/bmp,image/webp,image/svg+xml"
+                    accept={accept}
                     className="hidden"
                     type="file"
                     onChange={(event) => {
@@ -149,7 +184,7 @@ export default function ImageField({
 
             {current ? (
                 <TextField isDisabled={isDisabled} value={name} variant="secondary" onChange={setDraftName}>
-                    <Label>Name (alt text)</Label>
+                    <Label>{isImage ? 'Name (alt text)' : 'Name'}</Label>
                     <Input
                         placeholder={current.id}
                         onBlur={() => {
@@ -176,5 +211,5 @@ function problem(data: unknown): string {
         }
     }
 
-    return 'The image could not be saved.';
+    return 'The file could not be saved.';
 }

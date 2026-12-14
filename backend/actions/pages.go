@@ -977,17 +977,29 @@ func cleanVariables(ctx context.Context, siteID, pageID uuid.UUID, values map[st
 		if reason != "" {
 			return nil, &VariableError{Key: key, Reason: reason}
 		}
-		if variable.Type == "image" && normalized != "" {
-			mediaID, err := uuid.Parse(normalized)
+		if (variable.Type == "image" || variable.Type == "file") && normalized != "" {
+			fileID, err := uuid.Parse(normalized)
 			if err != nil {
-				return nil, &VariableError{Key: key, Reason: "Choose an image."}
+				if variable.Type == "image" {
+					return nil, &VariableError{Key: key, Reason: "Choose an image."}
+				}
+
+				return nil, &VariableError{Key: key, Reason: "Choose a file."}
 			}
-			if err := requireMedia(ctx, siteID, mediaID); err != nil {
-				if errors.Is(err, ErrMediaNotFound) {
-					return nil, &VariableError{Key: key, Reason: "The image does not exist in this site."}
+			file, err := fileByID(ctx, siteID, fileID)
+			if err != nil {
+				if errors.Is(err, ErrFileNotFound) {
+					return nil, &VariableError{Key: key, Reason: "The file does not exist in this site."}
 				}
 
 				return nil, err
+			}
+			if !variable.AcceptsFile(file) {
+				if variable.Type == "image" {
+					return nil, &VariableError{Key: key, Reason: "Choose an image."}
+				}
+
+				return nil, &VariableError{Key: key, Reason: "This file type is not allowed."}
 			}
 		}
 		clean[key] = normalized

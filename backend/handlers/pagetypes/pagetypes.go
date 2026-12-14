@@ -25,7 +25,7 @@ import (
 
 // Variable is one field of a page type. Default is optional; null and an
 // empty string both mean the variable has none. Settings holds the options of
-// a number variable and is null for text.
+// a number or file variable and is null for text and image.
 type Variable struct {
 	Key      string                    `json:"key"`
 	Label    string                    `json:"label"`
@@ -361,8 +361,21 @@ func NormalizeVariables(items []Variable) ([]actions.PageTypeVariable, *web.Resp
 			if defaultValue != "" {
 				return nil, web.Invalid("variables", "An image variable has no default.")
 			}
+		case "file":
+			if defaultValue != "" {
+				return nil, web.Invalid("variables", "A file variable has no default.")
+			}
+			var extensionsInput []string
+			if item.Settings != nil {
+				extensionsInput = item.Settings.Extensions
+			}
+			extensions, reason := actions.NormalizeFileExtensions(extensionsInput)
+			if reason != "" {
+				return nil, web.Invalid("variables", reason)
+			}
+			settings = &actions.VariableSettings{Extensions: extensions}
 		default:
-			return nil, web.Invalid("variables", "Only text, number and image variables exist.")
+			return nil, web.Invalid("variables", "Only text, number, image and file variables exist.")
 		}
 
 		variable := actions.PageTypeVariable{

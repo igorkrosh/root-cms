@@ -22,11 +22,11 @@ tags:
       Site-scoped page types: the code layout and the typed variables a page
       renders through. A type owns versions; one version is active and pages
       follow it unless they pin another.
-  - name: media
+  - name: files
     description: >
-      Uploaded images. A file lives on the public disk and is addressed by its
-      id, which an image variable stores. The admin panel uploads through the
-      same endpoints.
+      Uploaded files. Images are files with an image content type. A file lives
+      on the public disk and is addressed by its id, which an image or file
+      variable stores. The admin panel uploads through the same endpoints.
   - name: layouts
     description: >
       The page layouts the code ships. A page type names one; a layout is a
@@ -1605,7 +1605,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
 
-  /api/v1/sites/{siteID}/media:
+  /api/v1/sites/{siteID}/files:
     parameters:
       - name: siteID
         in: path
@@ -1614,14 +1614,16 @@ paths:
           type: string
           format: uuid
     post:
-      operationId: uploadMedia
-      tags: [media]
-      summary: Upload an image
+      operationId: uploadFile
+      tags: [files]
+      summary: Upload a file
       description: >
-        Requires `content:write`. Accepts JPEG, PNG, GIF, BMP, WebP and a safe
-        subset of SVG (no scripts, event handlers, styles or external
-        references) up to 8 MiB. The response `id` is what an image variable
-        stores; `url` is a public path under `/storage`.
+        Requires `content:write`. Accepts any safe file up to 8 MiB; active
+        content that could execute on a site host (HTML, XHTML, JavaScript,
+        XML) is rejected. SVG is accepted only after passing a drawing-only
+        allowlist (no scripts, event handlers, styles or external references).
+        The response `id` is what an image or file variable stores; `url` is a
+        public path under `/storage`.
       requestBody:
         required: true
         content:
@@ -1638,15 +1640,16 @@ paths:
                   type: string
                   maxLength: 200
                   description: >
-                    The alt text the layout renders. Empty by default and
-                    editable later; an empty name falls back to the file's uuid.
+                    The editor-facing name, used as link text or alt text.
+                    Empty by default and editable later; an empty name falls
+                    back to the file's uuid.
       responses:
         "201":
-          description: The stored image.
+          description: The stored file.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Media"
+                $ref: "#/components/schemas/File"
         "401":
           description: No valid session.
           content:
@@ -1667,13 +1670,13 @@ paths:
                 $ref: "#/components/schemas/Error"
         "422":
           description: >
-            The file is missing, not an allowed image, too large, or an SVG
-            outside the allowed subset; `problems` points at `file`.
+            The file is missing, too large, active content, or an SVG outside
+            the allowed subset; `problems` points at `file`.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-  /api/v1/sites/{siteID}/media/{mediaID}:
+  /api/v1/sites/{siteID}/files/{fileID}:
     parameters:
       - name: siteID
         in: path
@@ -1681,19 +1684,19 @@ paths:
         schema:
           type: string
           format: uuid
-      - name: mediaID
+      - name: fileID
         in: path
         required: true
         schema:
           type: string
           format: uuid
     patch:
-      operationId: renameMedia
-      tags: [media]
-      summary: Rename an image
+      operationId: renameFile
+      tags: [files]
+      summary: Rename a file
       description: >
-        Requires `content:write`. The name is the alt text; an empty name falls
-        back to the file's uuid.
+        Requires `content:write`. The name is the link or alt text; an empty
+        name falls back to the file's uuid.
       requestBody:
         required: true
         content:
@@ -1707,11 +1710,11 @@ paths:
                   maxLength: 200
       responses:
         "200":
-          description: The renamed image.
+          description: The renamed file.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Media"
+                $ref: "#/components/schemas/File"
         "401":
           description: No valid session.
           content:
@@ -1725,7 +1728,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: No such site or image.
+          description: No such site or file.
           content:
             application/json:
               schema:
@@ -1892,7 +1895,7 @@ components:
           format: uuid
           nullable: true
           description: >
-            The page type; it names the layout and the text variables the
+            The page type; it names the layout and the variables the
             versions fill. Null means a free-form page.
         type_version_id:
           type: string
@@ -1963,13 +1966,15 @@ components:
           maxLength: 100
         type:
           type: string
-          enum: [text, number, image]
+          enum: [text, number, image, file]
           default: text
           description: >
             The kind of field. `text` is free text; `number` is a decimal
             number stored and returned as a string; `image` stores the id of a
-            `Media` row. Always present in responses; an omitted or empty value
-            on input means `text`, and an unknown kind is rejected with 422.
+            `File` row and must be an image; `file` stores the id of a `File`
+            row matching its allowed extensions. Always present in responses;
+            an omitted or empty value on input means `text`, and an unknown
+            kind is rejected with 422.
         default:
           type: string
           maxLength: 10000
@@ -1979,32 +1984,43 @@ components:
             An explicit empty value is kept as empty. Optional on input, where
             null and an empty string both mean no default; always present in
             responses, where an empty string means no default. A number default
-            must satisfy the variable's settings.
+            must satisfy the variable's settings; image and file variables have
+            no default.
         settings:
           type: object
           nullable: true
           additionalProperties: false
           description: >
-            The options of a `number` variable, as decimal strings; null for
-            text and ignored for text. Min and max are inclusive bounds; step
-            is the allowed increment from zero and `"1"` means integers. An
-            omitted or null step on input means `"1"`.
+            The options of a `number` or `file` variable; null for text and
+            image. For a number, min and max are inclusive bounds, step is the
+            allowed increment from zero and `"1"` means integers; an omitted or
+            null step on input means `"1"`. For a file, extensions lists the
+            accepted lower-case extensions without dots; an empty list accepts
+            any safe file, while active content types (HTML, XHTML, JavaScript,
+            XML, SVG) are always rejected.
           properties:
             min:
               type: string
               nullable: true
-              description: The lowest accepted value.
+              description: The lowest accepted value of a number.
             max:
               type: string
               nullable: true
-              description: The highest accepted value.
+              description: The highest accepted value of a number.
             step:
               type: string
               nullable: true
               description: >
                 The allowed increment from zero; a value must be a whole number
                 of steps away from zero. `"1"` means integers.
-    Media:
+            extensions:
+              type: array
+              maxItems: 50
+              description: Allowed file extensions of a `file` variable, lower-case without dots.
+              items:
+                type: string
+                pattern: "^[a-z0-9]+$"
+    File:
       type: object
       additionalProperties: false
       required: [id, url, name, alt, content_type, size, created_at]
@@ -2012,21 +2028,21 @@ components:
         id:
           type: string
           format: uuid
-          description: The id an image variable stores.
+          description: The id an image or file variable stores.
         url:
           type: string
           description: >
             The public path of the file on the public disk, such as
-            `/storage/media/…`. Relative so it works on every site host.
+            `/storage/files/…`. Relative so it works on every site host.
         name:
           type: string
           maxLength: 200
-          description: The editor-facing name, which is the alt text.
+          description: The editor-facing name, used as link or alt text.
         alt:
           type: string
           description: >
             The name, or the stored file's uuid when the name is empty. The
-            layout renders it as the image's alt text.
+            layout renders it as link or alt text.
         content_type:
           type: string
           description: The detected content type, never the client-supplied one.
@@ -2062,7 +2078,7 @@ components:
             active version's pages render through.
         variables:
           type: array
-          description: The text fields of the active version.
+          description: The variables of the active version.
           items:
             $ref: "#/components/schemas/PageTypeVariable"
         created_at:
@@ -2284,8 +2300,8 @@ components:
             type: string
           description: >
             The values of the page type's variables, keyed by variable key.
-            Number values are decimal strings and image values are media ids.
-            Keys the type no longer declares may remain stored.
+            Number values are decimal strings; image and file values are file
+            ids. Keys the type no longer declares may remain stored.
         author:
           $ref: "#/components/schemas/User"
         actor_kind:
@@ -2392,8 +2408,8 @@ components:
           additionalProperties:
             type: string
           description: >
-            The text values of the page type's variables. Omit to keep the
-            stored values; unknown keys are rejected with 422.
+            The values of the page type's variables. Omit to keep the stored
+            values; unknown keys are rejected with 422.
         name:
           type: string
           maxLength: 500
@@ -2422,7 +2438,8 @@ components:
             422. A null or empty value is an explicit empty string, while an
             omitted key renders the variable's default. Number values are
             decimal strings validated against the variable's settings; an
-            image value is the id of a `Media` row of the site. An invalid
+            image or file value is the id of a `File` row of the site, checked
+            against the variable's kind and allowed extensions. An invalid
             value answers 422 with the key's pointer.
         name:
           type: string

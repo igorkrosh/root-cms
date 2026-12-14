@@ -13,7 +13,7 @@ import (
 	"app/tests"
 )
 
-type mediaJSON struct {
+type fileJSON struct {
 	ID          string `json:"id"`
 	URL         string `json:"url"`
 	Name        string `json:"name"`
@@ -28,10 +28,10 @@ func TestAnAdminUploadsAnImage(t *testing.T) {
 	client = client.ActingAs(admin)
 	site := createSite(t, client, "Site A", "site-a.localhost")
 
-	uploaded := client.Upload("/api/v1/sites/"+site+"/media", url.Values{"name": {"A cat"}},
+	uploaded := client.Upload("/api/v1/sites/"+site+"/files", url.Values{"name": {"A cat"}},
 		webtest.FakeImage("file", "photo.png", 4, 3)).
 		AssertStatus(201).
-		JSON[mediaJSON]()
+		JSON[fileJSON]()
 
 	if uploaded.ID == "" || uploaded.ContentType != "image/png" || uploaded.Name != "A cat" {
 		t.Fatalf("upload = %+v", uploaded)
@@ -39,41 +39,64 @@ func TestAnAdminUploadsAnImage(t *testing.T) {
 	if uploaded.Alt != "A cat" {
 		t.Fatalf("alt = %q, want the name", uploaded.Alt)
 	}
-	if uploaded.URL != "/storage/media/"+site+"/"+uploaded.ID+".png" {
+	if uploaded.URL != "/storage/files/"+site+"/"+uploaded.ID+".png" {
 		t.Fatalf("url = %q", uploaded.URL)
 	}
 
-	client.AssertDatabaseHas("media", db.Values{"id": uploaded.ID, "site_id": site, "content_type": "image/png"})
+	client.AssertDatabaseHas("files", db.Values{"id": uploaded.ID, "site_id": site, "content_type": "image/png"})
 
 	disk := storage.From(client.Context()).Disk("public")
-	exists, err := disk.Exists(client.Context(), "media/"+site+"/"+uploaded.ID+".png")
+	exists, err := disk.Exists(client.Context(), "files/"+site+"/"+uploaded.ID+".png")
 	if err != nil || !exists {
 		t.Fatalf("stored file exists = %v, err = %v", exists, err)
 	}
 
-	renamed := client.PatchJSON("/api/v1/sites/"+site+"/media/"+uploaded.ID, map[string]string{
+	renamed := client.PatchJSON("/api/v1/sites/"+site+"/files/"+uploaded.ID, map[string]string{
 		"name": "A sleeping cat",
-	}).AssertOK().JSON[mediaJSON]()
+	}).AssertOK().JSON[fileJSON]()
 	if renamed.Name != "A sleeping cat" || renamed.Alt != "A sleeping cat" {
 		t.Fatalf("renamed = %+v", renamed)
 	}
 
-	cleared := client.PatchJSON("/api/v1/sites/"+site+"/media/"+uploaded.ID, map[string]string{
+	cleared := client.PatchJSON("/api/v1/sites/"+site+"/files/"+uploaded.ID, map[string]string{
 		"name": "",
-	}).AssertOK().JSON[mediaJSON]()
+	}).AssertOK().JSON[fileJSON]()
 	if cleared.Alt != uploaded.ID {
 		t.Fatalf("alt = %q, want the file uuid", cleared.Alt)
 	}
 }
 
-func TestUploadRejectsNonImages(t *testing.T) {
+func TestAnAdminUploadsAFile(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk("public"))
 	admin := newUser(t, client, "admin@example.com", true, models.RoleAdmin)
 	client = client.ActingAs(admin)
 	site := createSite(t, client, "Site A", "site-a.localhost")
 
-	client.Upload("/api/v1/sites/"+site+"/media", nil,
-		webtest.FakeFile("file", "notes.txt", 1)).
+	uploaded := client.Upload("/api/v1/sites/"+site+"/files", url.Values{"name": {"Brochure"}},
+		webtest.File{Field: "file", Name: "brochure.pdf", Content: []byte("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n")}).
+		AssertStatus(201).
+		JSON[fileJSON]()
+
+	if uploaded.ContentType != "application/pdf" || uploaded.Name != "Brochure" {
+		t.Fatalf("upload = %+v", uploaded)
+	}
+	if uploaded.URL != "/storage/files/"+site+"/"+uploaded.ID+".pdf" {
+		t.Fatalf("url = %q", uploaded.URL)
+	}
+}
+
+func TestUploadRejectsActiveContent(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk("public"))
+	admin := newUser(t, client, "admin@example.com", true, models.RoleAdmin)
+	client = client.ActingAs(admin)
+	site := createSite(t, client, "Site A", "site-a.localhost")
+	path := "/api/v1/sites/" + site + "/files"
+
+	client.Upload(path, nil,
+		webtest.File{Field: "file", Name: "page.html", Content: []byte("<!doctype html><html><body>hi</body></html>")}).
+		AssertStatus(422)
+	client.Upload(path, nil,
+		webtest.File{Field: "file", Name: "data.xml", Content: []byte(`<?xml version="1.0"?><root/>`)}).
 		AssertStatus(422)
 }
 
@@ -82,7 +105,7 @@ func TestUploadRejectsUnsafeSVG(t *testing.T) {
 	admin := newUser(t, client, "admin@example.com", true, models.RoleAdmin)
 	client = client.ActingAs(admin)
 	site := createSite(t, client, "Site A", "site-a.localhost")
-	path := "/api/v1/sites/" + site + "/media"
+	path := "/api/v1/sites/" + site + "/files"
 
 	safe := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0h10v10H0z" fill="#000"/></svg>`
 	client.Upload(path, nil, webtest.File{Field: "file", Name: "icon.svg", Content: []byte(safe)}).
@@ -112,7 +135,7 @@ func TestAMemberWithoutWriteCannotUpload(t *testing.T) {
 	grantMembership(t, client, site, member.ID)
 	client = client.ActingAs(member)
 
-	client.Upload("/api/v1/sites/"+site+"/media", nil,
+	client.Upload("/api/v1/sites/"+site+"/files", nil,
 		webtest.FakeImage("file", "photo.png", 2, 2)).
 		AssertStatus(403)
 }

@@ -15,7 +15,7 @@ export default function Index({ sites, canManage }: Props) {
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="space-y-1">
                     <h1 className="text-2xl font-semibold tracking-tight">Sites</h1>
-                    <p className="text-sm text-muted">Every site has its own pages, media and domains.</p>
+                    <p className="text-sm text-muted">Every site has its own pages, files and domains.</p>
                 </div>
                 {canManage ? <CreateSiteButton /> : null}
             </div>

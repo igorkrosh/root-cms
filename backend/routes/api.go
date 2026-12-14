@@ -6,8 +6,8 @@ import (
 	"go.laravel.com/routing"
 
 	"app/handlers/auth"
+	"app/handlers/files"
 	"app/handlers/layouts"
-	"app/handlers/media"
 	"app/handlers/pagepublications"
 	"app/handlers/pages"
 	"app/handlers/pagetypes"
@@ -109,10 +109,10 @@ func API(route *routing.Router, cfg *config.Config) {
 		Where("site", routing.UUID).
 		Where("page", routing.UUID)
 
-	writer.Post("/v1/sites/{site}/media", media.Store).Where("site", routing.UUID)
-	writer.Patch("/v1/sites/{site}/media/{media}", media.Update).
+	writer.Post("/v1/sites/{site}/files", files.Store).Where("site", routing.UUID)
+	writer.Patch("/v1/sites/{site}/files/{file}", files.Update).
 		Where("site", routing.UUID).
-		Where("media", routing.UUID)
+		Where("file", routing.UUID)
 
 	writer.Post("/v1/sites/{site}/pages/{page}/versions", pageversions.Store).
 		Where("site", routing.UUID).

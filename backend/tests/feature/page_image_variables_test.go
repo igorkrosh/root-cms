@@ -17,10 +17,10 @@ func TestAPageVersionStoresAnImage(t *testing.T) {
 	client = client.ActingAs(admin)
 	site := createSite(t, client, "Site A", "site-a.localhost")
 
-	uploaded := client.Upload("/api/v1/sites/"+site+"/media", nil,
+	uploaded := client.Upload("/api/v1/sites/"+site+"/files", nil,
 		webtest.FakeImage("file", "photo.png", 4, 3)).
 		AssertStatus(201).
-		JSON[mediaJSON]()
+		JSON[fileJSON]()
 
 	created := client.PostJSON("/api/v1/sites/"+site+"/page-types", map[string]any{
 		"name": "News", "layout": "base",
@@ -42,7 +42,7 @@ func TestAPageVersionStoresAnImage(t *testing.T) {
 		"variables": map[string]string{"photo": uploaded.ID},
 	}).AssertOK().JSON[versionJSON]()
 	if saved.Variables["photo"] != uploaded.ID {
-		t.Fatalf("variables = %+v, want the media id", saved.Variables)
+		t.Fatalf("variables = %+v, want the file id", saved.Variables)
 	}
 
 	client.PutJSON("/api/v1/sites/"+site+"/pages/"+page+"/versions/"+version, map[string]any{
@@ -88,10 +88,10 @@ func TestAPublishedPageRendersAnImage(t *testing.T) {
 	client = client.ActingAs(admin)
 	site := createSite(t, client, "Site A", "site-a.localhost")
 
-	uploaded := client.Upload("/api/v1/sites/"+site+"/media", url.Values{"name": {"A cat"}},
+	uploaded := client.Upload("/api/v1/sites/"+site+"/files", url.Values{"name": {"A cat"}},
 		webtest.FakeImage("file", "photo.png", 4, 3)).
 		AssertStatus(201).
-		JSON[mediaJSON]()
+		JSON[fileJSON]()
 
 	created := client.PostJSON("/api/v1/sites/"+site+"/page-types", map[string]any{
 		"name": "News", "layout": "base",
@@ -114,7 +114,7 @@ func TestAPublishedPageRendersAnImage(t *testing.T) {
 
 	client.Get("https://site-a.localhost/news/photo").
 		AssertOK().
-		AssertSeeHTML(`<img src="/storage/media/` + site + `/` + uploaded.ID + `.png"`).
+		AssertSeeHTML(`<img src="/storage/files/` + site + `/` + uploaded.ID + `.png"`).
 		AssertSeeHTML(`alt="A cat"`)
 
 	file := client.Get("https://site-a.localhost" + uploaded.URL)

@@ -24,8 +24,8 @@ export interface Page {
     updated_at: string;
 }
 
-/** One uploaded image: `alt` is the name, or the file's uuid when it is unset. */
-export interface Media {
+/** One uploaded file; an image is a file with an image content type. */
+export interface StoredFile {
     id: string;
     url: string;
     name: string;
@@ -35,18 +35,19 @@ export interface Media {
     created_at: string;
 }
 
-/** Options of a number variable: step is the increment from zero, '1' means integers. */
+/** Options of a number or file variable: numeric bounds/step or allowed extensions. */
 export interface VariableSettings {
     min: string | null;
     max: string | null;
     step: string | null;
+    extensions?: string[];
 }
 
 /** One field a page type asks the editor to fill. */
 export interface PageTypeVariable {
     key: string;
     label: string;
-    type: 'text' | 'number' | 'image';
+    type: 'text' | 'number' | 'image' | 'file';
     default: string;
     settings: VariableSettings | null;
 }
@@ -57,7 +58,7 @@ export interface PageTypeLayout {
     title: string;
 }
 
-/** One version of a page type: its layout and text fields. */
+/** One version of a page type: its layout and variables. */
 export interface PageTypeVersion {
     id: string;
     type_id: string;

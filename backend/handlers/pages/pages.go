@@ -16,7 +16,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
-	"app/handlers/media"
+	"app/handlers/files"
 	"app/handlers/pagetypes"
 	"app/models"
 	"app/support/api"
@@ -247,18 +247,18 @@ func Show(r *web.Request) *web.Response {
 		typeVersion = pagetypes.ToPageTypeVersionPtr(effective)
 	}
 
-	imageIDs := make([]uuid.UUID, 0)
+	fileIDs := make([]uuid.UUID, 0)
 	if selected != nil && typeVersion != nil {
 		for _, variable := range typeVersion.Variables {
-			if variable.Type != "image" {
+			if variable.Type != "image" && variable.Type != "file" {
 				continue
 			}
 			if id, err := uuid.Parse(selected.Variables[variable.Key]); err == nil {
-				imageIDs = append(imageIDs, id)
+				fileIDs = append(fileIDs, id)
 			}
 		}
 	}
-	images, err := actions.ListMediaByID(r, viewer, siteID, imageIDs)
+	storedFiles, err := actions.ListFilesByID(r, viewer, siteID, fileIDs)
 	if err != nil {
 		return Error(r, err)
 	}
@@ -274,7 +274,7 @@ func Show(r *web.Request) *web.Response {
 		"types":            pagetypes.PageTypeList{Items: pagetypes.ToPageTypes(types), Total: typeTotal},
 		"typeVersions":     typeVersions,
 		"typeVersion":      typeVersion,
-		"media":            media.ToMediaList(images),
+		"files":            files.ToFileList(storedFiles),
 		"canWrite":         canWrite,
 		"canPublish":       canPublish,
 	})
