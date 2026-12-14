@@ -78,17 +78,22 @@ empty value stays empty. A layout is any top-level Laravel view under
 hidden partial, an optional `{{/* title: … */}}` comment localizes the panel name)
 and `GET /api/v1/layouts` lists them; the public renderer renders the effective
 type version's layout (or `base`) with the title, SEO and variables. Variables
-are `text`, `number`, `image` or `file`: a number is a decimal string with
-optional inclusive `min`/`max` and a `step` from zero (`1` means whole numbers);
-an image is a file with an image content type and no settings; a file stores a
-file id and `settings.extensions` lists its accepted extensions (empty accepts
-any safe file, active content like HTML/JS/SVG/XML is always rejected). Page
-values are validated against the variable and its file must belong to the site.
-Files: `POST /api/v1/sites/{site}/files` stores any safe file up to 8 MiB (SVG
-only after the drawing-only allowlist) on the public disk under
+are `text`, `number`, `image`, `file` or `array`: a number is a decimal string
+with optional inclusive `min`/`max` and a `step` from zero (`1` means whole
+numbers); an image is a file with an image content type and no settings; a file
+stores a file id and `settings.extensions` lists its accepted extensions (empty
+accepts any safe file, active content like HTML/JS/SVG/XML is always rejected);
+an array stores a list of objects with `settings.maxItems` (default 100) and
+`settings.fields` (ordered scalar `text`/`number`/`image`/`file` fields, no
+nested arrays). Page values are validated against the variable; files and
+nested array item files must belong to the site. Files:
+`POST /api/v1/sites/{site}/files` stores any safe file up to 8 MiB (SVG only
+after the drawing-only allowlist) on the public disk under
 `storage/app/public/files/`, and `PATCH …/files/{id}` renames it; the panel
-uploads through the same endpoints. More kinds add their options to
-`settings`; blocks, preview links and the `theme/` renderer are not ported.
+uploads through the same endpoints. The public renderer expands array items
+(`Items` with ordered `Fields`) and resolves nested file ids to URLs. More kinds
+add their options to `settings`; blocks, preview links and the `theme/` renderer
+are not ported.
 Tokens, Users and Settings are “Soon”.
 
 The auth and content tables are a new baseline for this Go application, not an

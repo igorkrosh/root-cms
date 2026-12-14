@@ -6,8 +6,10 @@ package pagetypes
 import (
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 	"uuid"
 
 	"go.laravel.com/head"
@@ -23,9 +25,11 @@ import (
 	"app/support/layouts"
 )
 
+var variableKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+
 // Variable is one field of a page type. Default is optional; null and an
 // empty string both mean the variable has none. Settings holds the options of
-// a number or file variable and is null for text and image.
+// a number, file or array variable and is null for text and image.
 type Variable struct {
 	Key      string                    `json:"key"`
 	Label    string                    `json:"label"`
@@ -328,25 +332,54 @@ func NormalizeLayout(layout string) (string, *web.Response) {
 
 // NormalizeVariables checks the keys, labels and kinds of a type's variables.
 func NormalizeVariables(items []Variable) ([]actions.PageTypeVariable, *web.Response) {
+	if len(items) > 50 {
+		return nil, web.Invalid("variables", "A page type accepts at most 50 variables.")
+	}
+	normalized := make([]actions.PageTypeVariable, 0, len(items))
+	for _, item := range items {
+		defaultValue := ""
+		if item.Default != nil {
+			defaultValue = *item.Default
+		}
+		normalized = append(normalized, actions.PageTypeVariable{
+			Key:      item.Key,
+			Label:    item.Label,
+			Type:     item.Type,
+			Default:  defaultValue,
+			Settings: item.Settings,
+		})
+	}
+
+	return normalizeVariableList(normalized, true)
+}
+
+func normalizeVariableList(items []actions.PageTypeVariable, allowArray bool) ([]actions.PageTypeVariable, *web.Response) {
 	seen := make(map[string]struct{}, len(items))
 	variables := make([]actions.PageTypeVariable, 0, len(items))
 	for _, item := range items {
 		key := strings.TrimSpace(item.Key)
+		if !variableKeyPattern.MatchString(key) || len(key) > 64 {
+			return nil, web.Invalid("variables", "Variable keys start with a letter and use a-z, 0-9 or _.")
+		}
 		if _, duplicate := seen[key]; duplicate {
 			return nil, web.Invalid("variables", "Variable keys must be unique.")
 		}
 		seen[key] = struct{}{}
+
+		label := strings.TrimSpace(item.Label)
+		if label == "" {
+			return nil, web.Invalid("variables", "Variable labels are required.")
+		}
+		if utf8.RuneCountInString(label) > 100 {
+			return nil, web.Invalid("variables", "The variable label is too long.")
+		}
 
 		kind := strings.TrimSpace(item.Type)
 		if kind == "" {
 			kind = "text"
 		}
 
-		defaultValue := ""
-		if item.Default != nil {
-			defaultValue = *item.Default
-		}
-
+		defaultValue := item.Default
 		var settings *actions.VariableSettings
 		switch kind {
 		case "text":
@@ -374,19 +407,46 @@ func NormalizeVariables(items []Variable) ([]actions.PageTypeVariable, *web.Resp
 				return nil, web.Invalid("variables", reason)
 			}
 			settings = &actions.VariableSettings{Extensions: extensions}
+		case "array":
+			if !allowArray {
+				return nil, web.Invalid("variables", "Nested arrays are not supported.")
+			}
+			if defaultValue != "" {
+				return nil, web.Invalid("variables", "An array variable has no default.")
+			}
+			if item.Settings == nil || len(item.Settings.Fields) == 0 {
+				return nil, web.Invalid("variables", "An array variable needs at least one field.")
+			}
+			if len(item.Settings.Fields) > actions.MaxArrayFields {
+				return nil, web.Invalid("variables", "An array accepts at most 50 fields.")
+			}
+			fields, invalid := normalizeVariableList(item.Settings.Fields, false)
+			if invalid != nil {
+				return nil, invalid
+			}
+			if item.Settings.MaxItems != nil &&
+				(*item.Settings.MaxItems < 1 || *item.Settings.MaxItems > actions.MaxArrayItems) {
+				return nil, web.Invalid("variables", "The maximum number of items must be between 1 and 1000.")
+			}
+			settings = &actions.VariableSettings{
+				MaxItems: item.Settings.MaxItems,
+				Fields:   fields,
+			}
 		default:
-			return nil, web.Invalid("variables", "Only text, number, image and file variables exist.")
+			return nil, web.Invalid("variables", "Only text, number, image, file and array variables exist.")
 		}
 
 		variable := actions.PageTypeVariable{
 			Key:      key,
-			Label:    strings.TrimSpace(item.Label),
+			Label:    label,
 			Type:     kind,
 			Default:  defaultValue,
 			Settings: settings,
 		}
-		if _, reason := variable.NormalizeValue(defaultValue); reason != "" {
-			return nil, web.Invalid("variables", "The default of "+variable.Label+" is invalid: "+reason)
+		if kind != "array" {
+			if _, reason := variable.NormalizeValue(defaultValue); reason != "" {
+				return nil, web.Invalid("variables", "The default of "+variable.Label+" is invalid: "+reason)
+			}
 		}
 		variables = append(variables, variable)
 	}

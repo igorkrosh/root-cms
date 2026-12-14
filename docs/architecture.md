@@ -169,6 +169,8 @@ full model is in [content-model.md](content-model.md) and
   answers `404` for `draft`, `hidden` and missing paths. It renders the layout
   of the effective page type version (the page's pin or the type's active
   version, or `base`) with the version title, SEO and the type's variables.
+  Scalar variables render as text or media; array variables expose their
+  ordered items and each item's fields, with nested file ids resolved to URLs.
 - Site hosts answer from the public renderer; only the `APP_URL` host reaches
   the panel. The renderer resolves `Host` → site → published page on every
   request.

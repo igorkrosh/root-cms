@@ -3,6 +3,7 @@ package actions
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -106,7 +107,7 @@ type Version struct {
 	PageID              uuid.UUID
 	Title               string
 	SEO                 SEO
-	Variables           map[string]string
+	Variables           map[string]any
 	Author              *Author
 	ActorKind           string
 	Name                string
@@ -494,7 +495,7 @@ func CreateVersion(
 			return err
 		}
 
-		variables := map[string]string{}
+		variables := map[string]any{}
 		if fromVersionID != nil {
 			source, err := getVersion(ctx, siteID, pageID, *fromVersionID)
 			if err != nil {
@@ -536,7 +537,7 @@ func SaveVersion(
 	seo SEO,
 	name *string,
 	comment *string,
-	variables map[string]string,
+	variables map[string]any,
 	expectedRevision int64,
 ) (Version, error) {
 	title, err := normalizeTitle(title)
@@ -811,7 +812,7 @@ type versionRow struct {
 	PageID              uuid.UUID
 	Title               string
 	SEO                 db.JSON[SEO]
-	Variables           db.JSON[map[string]string]
+	Variables           db.JSON[map[string]any]
 	ActorKind           string
 	Name                string
 	Comment             string
@@ -856,7 +857,7 @@ func pageFromRow(row pageRow) Page {
 func versionFromRow(row versionRow) Version {
 	variables := row.Variables.V
 	if variables == nil {
-		variables = map[string]string{}
+		variables = map[string]any{}
 	}
 
 	return Version{
@@ -942,9 +943,10 @@ func getVersion(ctx context.Context, siteID, pageID, versionID uuid.UUID) (Versi
 
 // cleanVariables keeps only the keys the page type declares and validates each
 // value against its kind. A missing key stays missing, so the renderer falls
-// back to the variable's default; an explicit empty value is kept. A page
-// without a type accepts no variables.
-func cleanVariables(ctx context.Context, siteID, pageID uuid.UUID, values map[string]string) (map[string]string, error) {
+// back to the variable's default; an explicit empty value is kept. An array
+// value is a list of objects whose fields are filled from their defaults when
+// omitted. A page without a type accepts no variables.
+func cleanVariables(ctx context.Context, siteID, pageID uuid.UUID, values map[string]any) (map[string]any, error) {
 	var declared []PageTypeVariable
 	row, err := db.SelectOne[pageTypeVariablesRow](ctx, `
 		SELECT v.variables
@@ -967,45 +969,150 @@ func cleanVariables(ctx context.Context, siteID, pageID uuid.UUID, values map[st
 		declaredByKey[variable.Key] = variable
 	}
 
-	clean := make(map[string]string, len(declared))
-	for key, value := range values {
+	clean := make(map[string]any, len(declared))
+	for key, raw := range values {
 		variable, ok := declaredByKey[key]
 		if !ok {
 			return nil, &VariableError{Key: key, Reason: "The page type does not declare this variable."}
 		}
-		normalized, reason := variable.NormalizeValue(value)
-		if reason != "" {
-			return nil, &VariableError{Key: key, Reason: reason}
-		}
-		if (variable.Type == "image" || variable.Type == "file") && normalized != "" {
-			fileID, err := uuid.Parse(normalized)
+		if variable.Type == "array" {
+			items, err := cleanArrayValue(ctx, siteID, key, variable, raw)
 			if err != nil {
-				if variable.Type == "image" {
-					return nil, &VariableError{Key: key, Reason: "Choose an image."}
-				}
-
-				return nil, &VariableError{Key: key, Reason: "Choose a file."}
-			}
-			file, err := fileByID(ctx, siteID, fileID)
-			if err != nil {
-				if errors.Is(err, ErrFileNotFound) {
-					return nil, &VariableError{Key: key, Reason: "The file does not exist in this site."}
-				}
-
 				return nil, err
 			}
-			if !variable.AcceptsFile(file) {
-				if variable.Type == "image" {
-					return nil, &VariableError{Key: key, Reason: "Choose an image."}
-				}
-
-				return nil, &VariableError{Key: key, Reason: "This file type is not allowed."}
-			}
+			clean[key] = items
+			continue
+		}
+		normalized, reason, err := cleanScalarValue(ctx, siteID, variable, raw)
+		if err != nil {
+			return nil, err
+		}
+		if reason != "" {
+			return nil, &VariableError{Key: key, Reason: reason}
 		}
 		clean[key] = normalized
 	}
 
 	return clean, nil
+}
+
+// cleanScalarValue validates one scalar variable value and resolves its file
+// reference when the kind stores one.
+func cleanScalarValue(ctx context.Context, siteID uuid.UUID, variable PageTypeVariable, raw any) (string, string, error) {
+	value := ""
+	if raw != nil {
+		text, ok := raw.(string)
+		if !ok {
+			return "", "The value must be a string.", nil
+		}
+		value = text
+	}
+	normalized, reason := variable.NormalizeValue(value)
+	if reason != "" {
+		return "", reason, nil
+	}
+	if (variable.Type == "image" || variable.Type == "file") && normalized != "" {
+		fileID, err := uuid.Parse(normalized)
+		if err != nil {
+			if variable.Type == "image" {
+				return "", "Choose an image.", nil
+			}
+
+			return "", "Choose a file.", nil
+		}
+		file, err := fileByID(ctx, siteID, fileID)
+		if err != nil {
+			if errors.Is(err, ErrFileNotFound) {
+				return "", "The file does not exist in this site.", nil
+			}
+
+			return "", "", err
+		}
+		if !variable.AcceptsFile(file) {
+			if variable.Type == "image" {
+				return "", "Choose an image.", nil
+			}
+
+			return "", "This file type is not allowed.", nil
+		}
+	}
+
+	return normalized, "", nil
+}
+
+// cleanArrayValue validates every item of an array variable against its
+// declared element fields.
+func cleanArrayValue(
+	ctx context.Context,
+	siteID uuid.UUID,
+	key string,
+	variable PageTypeVariable,
+	raw any,
+) ([]map[string]string, error) {
+	items := []map[string]string{}
+	if raw == nil {
+		return items, nil
+	}
+	input, ok := raw.([]any)
+	if !ok {
+		return nil, &VariableError{Key: key, Reason: "The value must be an array."}
+	}
+	limit := variable.Settings.ArrayMaxItems()
+	if len(input) > limit {
+		return nil, &VariableError{
+			Key:    key,
+			Reason: "The array has more than " + strconv.Itoa(limit) + " items.",
+		}
+	}
+
+	fields := []PageTypeVariable{}
+	if variable.Settings != nil {
+		fields = variable.Settings.Fields
+	}
+	fieldsByKey := make(map[string]PageTypeVariable, len(fields))
+	for _, field := range fields {
+		fieldsByKey[field.Key] = field
+	}
+
+	for index, entry := range input {
+		row, ok := entry.(map[string]any)
+		if !ok {
+			return nil, &VariableError{
+				Key:    key + "." + strconv.Itoa(index),
+				Reason: "Each item must be an object.",
+			}
+		}
+		for fieldKey := range row {
+			if _, declared := fieldsByKey[fieldKey]; !declared {
+				return nil, &VariableError{
+					Key:    key + "." + strconv.Itoa(index) + "." + fieldKey,
+					Reason: "The array does not declare this field.",
+				}
+			}
+		}
+
+		clean := make(map[string]string, len(fields))
+		for _, field := range fields {
+			rawValue, ok := row[field.Key]
+			if !ok {
+				rawValue = field.Default
+			}
+			normalized, reason, err := cleanScalarValue(ctx, siteID, field, rawValue)
+			if err != nil {
+				return nil, err
+			}
+			if reason != "" {
+				return nil, &VariableError{
+					Key:    key + "." + strconv.Itoa(index) + "." + field.Key,
+					Reason: reason,
+				}
+			}
+			clean[field.Key] = normalized
+		}
+		items = append(items, clean)
+	}
+
+	return items, nil
 }
 
 func requirePage(ctx context.Context, siteID, pageID uuid.UUID) error {

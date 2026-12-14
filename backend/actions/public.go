@@ -10,20 +10,27 @@ import (
 )
 
 // PublicVariable is one value the page's layout renders. Type is "text",
-// "number", "image" or "file"; an image or file carries its public URL in
-// Value and its editor-facing name in Alt.
+// "number", "image", "file" or "array"; an image or file carries its public
+// URL in Value and its editor-facing name in Alt; an array carries its ordered
+// Items.
 type PublicVariable struct {
-	Key   string `json:"key"`
-	Label string `json:"label"`
-	Type  string `json:"type"`
-	Value string `json:"value"`
-	Alt   string `json:"alt"`
+	Key   string       `json:"key"`
+	Label string       `json:"label"`
+	Type  string       `json:"type"`
+	Value string       `json:"value"`
+	Alt   string       `json:"alt"`
+	Items []PublicItem `json:"items,omitempty"`
+}
+
+// PublicItem is one object of an array variable, with its fields in the order
+// the page type declares them.
+type PublicItem struct {
+	Fields []PublicVariable `json:"fields"`
 }
 
 // PublicPage is what the public renderer needs: the site name, the title and
 // SEO of the version a published page rolls out, the layout to render through
-// and the text values of the page type. It never carries draft or hidden
-// content.
+// and the values of the page type. It never carries draft or hidden content.
 type PublicPage struct {
 	SiteName  string           `json:"site_name"`
 	Path      string           `json:"path"`
@@ -40,7 +47,7 @@ type publicPageRow struct {
 	SEO           db.JSON[SEO]                `db:"seo"`
 	Layout        *string                     `db:"layout"`
 	TypeVariables db.JSON[[]PageTypeVariable] `db:"type_variables"`
-	Variables     db.JSON[map[string]string]  `db:"variables"`
+	Variables     db.JSON[map[string]any]     `db:"variables"`
 }
 
 // SiteByHost resolves a public host to its site. It runs with only app.host
@@ -61,8 +68,8 @@ func SiteByHost(ctx context.Context, host string) (Site, error) {
 }
 
 // PublishedPageByPath returns the version a published page rolls out, the
-// layout its type names and the text values that layout renders. Draft and
-// hidden pages are not visible; the caller answers 404.
+// layout its type names and the values that layout renders. Draft and hidden
+// pages are not visible; the caller answers 404.
 func PublishedPageByPath(ctx context.Context, siteID uuid.UUID, path string) (PublicPage, error) {
 	return tenant.Value(ctx, tenant.Scope{SiteID: siteID}, func(ctx context.Context) (PublicPage, error) {
 		row, err := db.SelectOne[publicPageRow](ctx, `
@@ -90,20 +97,7 @@ func PublishedPageByPath(ctx context.Context, siteID uuid.UUID, path string) (Pu
 			layout = *row.Layout
 		}
 
-		fileIDs := make([]uuid.UUID, 0)
-		for _, defined := range row.TypeVariables.V {
-			if defined.Type != "image" && defined.Type != "file" {
-				continue
-			}
-			value, ok := row.Variables.V[defined.Key]
-			if !ok {
-				value = defined.Default
-			}
-			if id, err := uuid.Parse(value); err == nil {
-				fileIDs = append(fileIDs, id)
-			}
-		}
-		files, err := listFiles(ctx, siteID, fileIDs)
+		files, err := listFiles(ctx, siteID, FileIDs(row.TypeVariables.V, row.Variables.V))
 		if err != nil {
 			return PublicPage{}, err
 		}
@@ -114,27 +108,11 @@ func PublishedPageByPath(ctx context.Context, siteID uuid.UUID, path string) (Pu
 
 		variables := make([]PublicVariable, 0, len(row.TypeVariables.V))
 		for _, defined := range row.TypeVariables.V {
-			value, ok := row.Variables.V[defined.Key]
-			if !ok {
-				value = defined.Default
+			raw, ok := row.Variables.V[defined.Key]
+			if !ok && defined.Type != "array" {
+				raw = defined.Default
 			}
-			alt := ""
-			if defined.Type == "image" || defined.Type == "file" {
-				url, fileName := "", ""
-				if id, err := uuid.Parse(value); err == nil {
-					if file, ok := filesByID[id]; ok {
-						url, fileName = file.URL(), file.Alt()
-					}
-				}
-				value, alt = url, fileName
-			}
-			variables = append(variables, PublicVariable{
-				Key:   defined.Key,
-				Label: defined.Label,
-				Type:  defined.Type,
-				Value: value,
-				Alt:   alt,
-			})
+			variables = append(variables, publicVariable(defined, raw, filesByID))
 		}
 
 		return PublicPage{
@@ -146,4 +124,50 @@ func PublishedPageByPath(ctx context.Context, siteID uuid.UUID, path string) (Pu
 			Variables: variables,
 		}, nil
 	})
+}
+
+// publicVariable turns one stored variable value into its public shape, turning
+// file ids into public URLs and expanding array items in field order.
+func publicVariable(defined PageTypeVariable, raw any, files map[uuid.UUID]File) PublicVariable {
+	out := PublicVariable{
+		Key:   defined.Key,
+		Label: defined.Label,
+		Type:  defined.Type,
+	}
+	if defined.Type == "array" {
+		out.Items = []PublicItem{}
+		if defined.Settings == nil {
+			return out
+		}
+		for _, row := range arrayRows(raw) {
+			fields := make([]PublicVariable, 0, len(defined.Settings.Fields))
+			for _, field := range defined.Settings.Fields {
+				value, ok := row[field.Key]
+				if !ok {
+					value = field.Default
+				}
+				fields = append(fields, publicVariable(field, value, files))
+			}
+			out.Items = append(out.Items, PublicItem{Fields: fields})
+		}
+
+		return out
+	}
+
+	value := scalarValue(raw)
+	if defined.Type == "image" || defined.Type == "file" {
+		url, name := "", ""
+		if id, err := uuid.Parse(value); err == nil {
+			if file, ok := files[id]; ok {
+				url, name = file.URL(), file.Alt()
+			}
+		}
+		out.Value = url
+		out.Alt = name
+
+		return out
+	}
+	out.Value = value
+
+	return out
 }

@@ -1950,6 +1950,86 @@ components:
             $ref: "#/components/schemas/Layout"
         total:
           type: integer
+    VariableSettings:
+      type: object
+      nullable: true
+      additionalProperties: false
+      description: >
+        The options of a `number`, `file` or `array` variable; null for text and
+        image. For a number, min and max are inclusive bounds, step is the
+        allowed increment from zero and `"1"` means integers; an omitted or null
+        step on input means `"1"`. For a file, extensions lists the accepted
+        lower-case extensions without dots; an empty list accepts any safe file,
+        while active content types (HTML, XHTML, JavaScript, XML, SVG) are
+        always rejected. For an array, fields declares the element fields and
+        maxItems limits the number of items (default 100).
+      properties:
+        min:
+          type: string
+          nullable: true
+          description: The lowest accepted value of a number.
+        max:
+          type: string
+          nullable: true
+          description: The highest accepted value of a number.
+        step:
+          type: string
+          nullable: true
+          description: >
+            The allowed increment from zero; a value must be a whole number
+            of steps away from zero. `"1"` means integers.
+        extensions:
+          type: array
+          maxItems: 50
+          description: Allowed file extensions of a `file` variable, lower-case without dots.
+          items:
+            type: string
+            pattern: "^[a-z0-9]+$"
+        maxItems:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 1000
+          description: The maximum number of items of an `array` variable.
+        fields:
+          type: array
+          maxItems: 50
+          description: The ordered fields of every item of an `array` variable.
+          items:
+            $ref: "#/components/schemas/PageTypeField"
+    PageTypeField:
+      type: object
+      additionalProperties: false
+      required: [key, label]
+      description: >
+        One field of an `array` variable's elements. Fields cannot themselves be
+        arrays.
+      properties:
+        key:
+          type: string
+          maxLength: 64
+          pattern: "^[a-z][a-z0-9_]*$"
+          description: The field name; unique within the array.
+        label:
+          type: string
+          minLength: 1
+          maxLength: 100
+        type:
+          type: string
+          enum: [text, number, image, file]
+          default: text
+          description: >
+            The kind of field. An omitted or empty value means `text`; arrays
+            are rejected inside an array with 422.
+        default:
+          type: string
+          maxLength: 10000
+          nullable: true
+          description: >
+            The value an item renders when it omits the field. Image and file
+            fields have no default.
+        settings:
+          $ref: "#/components/schemas/VariableSettings"
     PageTypeVariable:
       type: object
       additionalProperties: false
@@ -1966,15 +2046,16 @@ components:
           maxLength: 100
         type:
           type: string
-          enum: [text, number, image, file]
+          enum: [text, number, image, file, array]
           default: text
           description: >
             The kind of field. `text` is free text; `number` is a decimal
             number stored and returned as a string; `image` stores the id of a
             `File` row and must be an image; `file` stores the id of a `File`
-            row matching its allowed extensions. Always present in responses;
-            an omitted or empty value on input means `text`, and an unknown
-            kind is rejected with 422.
+            row matching its allowed extensions; `array` stores an ordered list
+            of objects whose fields are declared in `settings.fields`. Always
+            present in responses; an omitted or empty value on input means
+            `text`, and an unknown kind is rejected with 422.
         default:
           type: string
           maxLength: 10000
@@ -1984,42 +2065,10 @@ components:
             An explicit empty value is kept as empty. Optional on input, where
             null and an empty string both mean no default; always present in
             responses, where an empty string means no default. A number default
-            must satisfy the variable's settings; image and file variables have
-            no default.
+            must satisfy the variable's settings; image, file and array
+            variables have no default.
         settings:
-          type: object
-          nullable: true
-          additionalProperties: false
-          description: >
-            The options of a `number` or `file` variable; null for text and
-            image. For a number, min and max are inclusive bounds, step is the
-            allowed increment from zero and `"1"` means integers; an omitted or
-            null step on input means `"1"`. For a file, extensions lists the
-            accepted lower-case extensions without dots; an empty list accepts
-            any safe file, while active content types (HTML, XHTML, JavaScript,
-            XML, SVG) are always rejected.
-          properties:
-            min:
-              type: string
-              nullable: true
-              description: The lowest accepted value of a number.
-            max:
-              type: string
-              nullable: true
-              description: The highest accepted value of a number.
-            step:
-              type: string
-              nullable: true
-              description: >
-                The allowed increment from zero; a value must be a whole number
-                of steps away from zero. `"1"` means integers.
-            extensions:
-              type: array
-              maxItems: 50
-              description: Allowed file extensions of a `file` variable, lower-case without dots.
-              items:
-                type: string
-                pattern: "^[a-z0-9]+$"
+          $ref: "#/components/schemas/VariableSettings"
     File:
       type: object
       additionalProperties: false
@@ -2268,6 +2317,19 @@ components:
         revision:
           type: integer
           minimum: 1
+    VariableValue:
+      description: >
+        A stored variable value: scalar kinds are strings, an array is a list
+        of objects keyed by field key with string values. A null scalar reads
+        as an empty string.
+      oneOf:
+        - type: string
+          nullable: true
+        - type: array
+          items:
+            type: object
+            additionalProperties:
+              type: string
     PageVersion:
       type: object
       additionalProperties: false
@@ -2297,11 +2359,12 @@ components:
         variables:
           type: object
           additionalProperties:
-            type: string
+            $ref: "#/components/schemas/VariableValue"
           description: >
             The values of the page type's variables, keyed by variable key.
             Number values are decimal strings; image and file values are file
-            ids. Keys the type no longer declares may remain stored.
+            ids; array values are lists of objects keyed by field key. Keys the
+            type no longer declares may remain stored.
         author:
           $ref: "#/components/schemas/User"
         actor_kind:
@@ -2406,7 +2469,7 @@ components:
         variables:
           type: object
           additionalProperties:
-            type: string
+            $ref: "#/components/schemas/VariableValue"
           description: >
             The values of the page type's variables. Omit to keep the stored
             values; unknown keys are rejected with 422.
@@ -2430,8 +2493,7 @@ components:
         variables:
           type: object
           additionalProperties:
-            type: string
-            nullable: true
+            $ref: "#/components/schemas/VariableValue"
           description: >
             The values of the page type's variables, keyed by variable key.
             Omit to keep the stored values; unknown keys are rejected with
@@ -2439,8 +2501,12 @@ components:
             omitted key renders the variable's default. Number values are
             decimal strings validated against the variable's settings; an
             image or file value is the id of a `File` row of the site, checked
-            against the variable's kind and allowed extensions. An invalid
-            value answers 422 with the key's pointer.
+            against the variable's kind and allowed extensions. An array value
+            is a list of objects with the declared fields; missing fields use
+            their defaults, unknown fields are rejected, and the list is capped
+            by `settings.maxItems` (100 when unset). An invalid value answers
+            422 with a pointer such as `variables.slider` or
+            `variables.slider.0.image`.
         name:
           type: string
           maxLength: 500

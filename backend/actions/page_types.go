@@ -18,10 +18,19 @@ import (
 
 var extensionPattern = regexp.MustCompile(`^[a-z0-9]+$`)
 
+const (
+	// DefaultArrayMaxItems is the item cap when an array variable sets none.
+	DefaultArrayMaxItems = 100
+	// MaxArrayItems is the highest cap an array variable may set.
+	MaxArrayItems = 1000
+	// MaxArrayFields is the number of fields one array element may declare.
+	MaxArrayFields = 50
+)
+
 // PageTypeVariable is one field a page type asks the editor to fill. Type is
-// "text", "number", "image" or "file"; Settings holds the kind's options and
-// is nil for text and image. Default is optional: a page version without a
-// value for the key renders it.
+// "text", "number", "image", "file" or "array"; Settings holds the kind's
+// options and is nil for text and image. Default is optional: a page version
+// without a value for the key renders it.
 type PageTypeVariable struct {
 	Key      string            `json:"key"`
 	Label    string            `json:"label"`
@@ -30,14 +39,100 @@ type PageTypeVariable struct {
 	Settings *VariableSettings `json:"settings"`
 }
 
-// VariableSettings are the options of a number or file variable: numeric
-// bounds and step for a number, allowed extensions for a file. An empty
-// extension list accepts any safe file.
+// VariableSettings are the options of a number, file or array variable:
+// numeric bounds and step for a number, allowed extensions for a file, the
+// item fields and item cap for an array. An empty extension list accepts any
+// safe file.
 type VariableSettings struct {
-	Min        *numeric.Decimal `json:"min"`
-	Max        *numeric.Decimal `json:"max"`
-	Step       *numeric.Decimal `json:"step"`
-	Extensions []string         `json:"extensions,omitempty"`
+	Min        *numeric.Decimal   `json:"min"`
+	Max        *numeric.Decimal   `json:"max"`
+	Step       *numeric.Decimal   `json:"step"`
+	Extensions []string           `json:"extensions,omitempty"`
+	MaxItems   *int               `json:"maxItems,omitempty"`
+	Fields     []PageTypeVariable `json:"fields,omitempty"`
+}
+
+// ArrayMaxItems returns the item cap of an array variable.
+func (s *VariableSettings) ArrayMaxItems() int {
+	if s != nil && s.MaxItems != nil {
+		return *s.MaxItems
+	}
+
+	return DefaultArrayMaxItems
+}
+
+// scalarValue reads a stored string variable value; other JSON kinds are empty.
+func scalarValue(raw any) string {
+	if value, ok := raw.(string); ok {
+		return value
+	}
+
+	return ""
+}
+
+// arrayRows reads a stored array variable value as a list of objects.
+func arrayRows(raw any) []map[string]any {
+	items, ok := raw.([]any)
+	if !ok {
+		return []map[string]any{}
+	}
+	rows := make([]map[string]any, 0, len(items))
+	for _, item := range items {
+		row, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		rows = append(rows, row)
+	}
+
+	return rows
+}
+
+// FileIDs collects the unique file ids referenced by image, file and array
+// variables in a version.
+func FileIDs(variables []PageTypeVariable, values map[string]any) []uuid.UUID {
+	ids := []uuid.UUID{}
+	seen := map[uuid.UUID]struct{}{}
+	add := func(raw any) {
+		id, err := uuid.Parse(scalarValue(raw))
+		if err != nil {
+			return
+		}
+		if _, duplicate := seen[id]; duplicate {
+			return
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+
+	for _, variable := range variables {
+		raw, ok := values[variable.Key]
+		if !ok {
+			raw = variable.Default
+		}
+		switch variable.Type {
+		case "image", "file":
+			add(raw)
+		case "array":
+			if variable.Settings == nil {
+				continue
+			}
+			for _, item := range arrayRows(raw) {
+				for _, field := range variable.Settings.Fields {
+					if field.Type != "image" && field.Type != "file" {
+						continue
+					}
+					value, ok := item[field.Key]
+					if !ok {
+						value = field.Default
+					}
+					add(value)
+				}
+			}
+		}
+	}
+
+	return ids
 }
 
 // NormalizeFileExtensions trims, lower-cases and validates the accepted

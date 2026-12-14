@@ -35,19 +35,27 @@ export interface StoredFile {
     created_at: string;
 }
 
-/** Options of a number or file variable: numeric bounds/step or allowed extensions. */
+/** One element of an array variable, keyed by its field keys. */
+export type ArrayItem = Record<string, string>;
+
+/** A stored variable value: scalar kinds are strings, arrays are item lists. */
+export type VariableValue = string | ArrayItem[];
+
+/** Options of a number, file or array variable. */
 export interface VariableSettings {
     min: string | null;
     max: string | null;
     step: string | null;
     extensions?: string[];
+    maxItems?: number | null;
+    fields?: PageTypeVariable[];
 }
 
 /** One field a page type asks the editor to fill. */
 export interface PageTypeVariable {
     key: string;
     label: string;
-    type: 'text' | 'number' | 'image' | 'file';
+    type: 'text' | 'number' | 'image' | 'file' | 'array';
     default: string;
     settings: VariableSettings | null;
 }
@@ -98,7 +106,7 @@ export interface Version {
     page_id: string;
     title: string;
     seo: SEO;
-    variables: Record<string, string>;
+    variables: Record<string, VariableValue>;
     author?: Author;
     actor_kind: string;
     name: string;

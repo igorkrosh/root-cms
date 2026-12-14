@@ -56,19 +56,19 @@ type PageList struct {
 
 // Version is the API shape of a version.
 type Version struct {
-	ID                  uuid.UUID         `json:"id"`
-	PageID              uuid.UUID         `json:"page_id"`
-	Title               string            `json:"title"`
-	SEO                 SEO               `json:"seo"`
-	Variables           map[string]string `json:"variables"`
-	Author              *Author           `json:"author,omitempty"`
-	ActorKind           string            `json:"actor_kind"`
-	Name                string            `json:"name"`
-	Comment             string            `json:"comment"`
-	ForkedFromVersionID *uuid.UUID        `json:"forked_from_version_id"`
-	Revision            int64             `json:"revision"`
-	CreatedAt           time.Time         `json:"created_at"`
-	UpdatedAt           time.Time         `json:"updated_at"`
+	ID                  uuid.UUID      `json:"id"`
+	PageID              uuid.UUID      `json:"page_id"`
+	Title               string         `json:"title"`
+	SEO                 SEO            `json:"seo"`
+	Variables           map[string]any `json:"variables"`
+	Author              *Author        `json:"author,omitempty"`
+	ActorKind           string         `json:"actor_kind"`
+	Name                string         `json:"name"`
+	Comment             string         `json:"comment"`
+	ForkedFromVersionID *uuid.UUID     `json:"forked_from_version_id"`
+	Revision            int64          `json:"revision"`
+	CreatedAt           time.Time      `json:"created_at"`
+	UpdatedAt           time.Time      `json:"updated_at"`
 }
 
 // VersionList is a page of versions.
@@ -226,6 +226,7 @@ func Show(r *web.Request) *web.Response {
 
 	typeVersions := pagetypes.PageTypeVersionList{Items: []pagetypes.PageTypeVersion{}}
 	var typeVersion *pagetypes.PageTypeVersion
+	var effective *actions.PageTypeVersion
 	if detail.Page.TypeID != nil {
 		// shortcut: the page editor loads up to 100 type versions without
 		// paging; add selector paging when a type grows past that.
@@ -240,23 +241,16 @@ func Show(r *web.Request) *web.Response {
 			Total: foundTotal,
 		}
 
-		effective, err := actions.PageTypeVersionForPage(r, viewer, siteID, pageID)
+		effective, err = actions.PageTypeVersionForPage(r, viewer, siteID, pageID)
 		if err != nil {
 			return Error(r, err)
 		}
 		typeVersion = pagetypes.ToPageTypeVersionPtr(effective)
 	}
 
-	fileIDs := make([]uuid.UUID, 0)
-	if selected != nil && typeVersion != nil {
-		for _, variable := range typeVersion.Variables {
-			if variable.Type != "image" && variable.Type != "file" {
-				continue
-			}
-			if id, err := uuid.Parse(selected.Variables[variable.Key]); err == nil {
-				fileIDs = append(fileIDs, id)
-			}
-		}
+	fileIDs := []uuid.UUID{}
+	if selected != nil && effective != nil {
+		fileIDs = actions.FileIDs(effective.Variables, selected.Variables)
 	}
 	storedFiles, err := actions.ListFilesByID(r, viewer, siteID, fileIDs)
 	if err != nil {

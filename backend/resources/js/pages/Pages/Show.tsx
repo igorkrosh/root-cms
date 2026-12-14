@@ -3,6 +3,7 @@ import { Button, Card, Input, Label, ListBox, Select, Tabs, TextArea, TextField 
 import { ExternalLink, Eye, EyeOff, Save, Upload } from 'lucide-react';
 import type { FormEvent } from 'react';
 
+import ArrayField from '@/components/pages/ArrayField';
 import CreateVersionButton from '@/components/pages/CreateVersionButton';
 import DeletePageButton from '@/components/pages/DeletePageButton';
 import FileField from '@/components/pages/FileField';
@@ -152,10 +153,14 @@ function VersionEditor({
             ...data,
             variables: typeVersion
                 ? Object.fromEntries(
-                      typeVersion.variables.map((variable) => [
-                          variable.key,
-                          data.variables[variable.key] ?? variable.default,
-                      ]),
+                      typeVersion.variables.map((variable) => {
+                          const value = data.variables[variable.key];
+                          if (variable.type === 'array') {
+                              return [variable.key, Array.isArray(value) ? value : []];
+                          }
+
+                          return [variable.key, typeof value === 'string' ? value : variable.default];
+                      }),
                   )
                 : {},
         }));
@@ -606,6 +611,27 @@ function VersionEditor({
                                     <p className="text-sm text-muted">This type defines no fields.</p>
                                 ) : (
                                     typeVersion.variables.map((variable) => {
+                                        const raw = form.data.variables[variable.key];
+                                        if (variable.type === 'array') {
+                                            return (
+                                                <ArrayField
+                                                    key={variable.key}
+                                                    errors={form.errors}
+                                                    files={files}
+                                                    isDisabled={!canWrite}
+                                                    path={`variables.${variable.key}`}
+                                                    siteID={siteID}
+                                                    value={Array.isArray(raw) ? raw : []}
+                                                    variable={variable}
+                                                    onChange={(value) =>
+                                                        form.setData('variables', {
+                                                            ...form.data.variables,
+                                                            [variable.key]: value,
+                                                        })
+                                                    }
+                                                />
+                                            );
+                                        }
                                         if (variable.type === 'image' || variable.type === 'file') {
                                             return (
                                                 <FileField
@@ -617,7 +643,7 @@ function VersionEditor({
                                                     kind={variable.type}
                                                     label={variable.label}
                                                     siteID={siteID}
-                                                    value={form.data.variables[variable.key] ?? ''}
+                                                    value={typeof raw === 'string' ? raw : ''}
                                                     onChange={(value) =>
                                                         form.setData('variables', {
                                                             ...form.data.variables,
@@ -632,7 +658,7 @@ function VersionEditor({
                                             <TextField
                                                 isDisabled={!canWrite}
                                                 key={variable.key}
-                                                value={form.data.variables[variable.key] ?? variable.default}
+                                                value={typeof raw === 'string' ? raw : variable.default}
                                                 variant="secondary"
                                                 onChange={(value) =>
                                                     form.setData('variables', {

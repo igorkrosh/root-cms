@@ -135,6 +135,20 @@ the variables belong to its versions:
       "type": "file",
       "default": "",
       "settings": { "extensions": ["pdf", "docx"] }
+    },
+    {
+      "key": "slider",
+      "label": "Slider",
+      "type": "array",
+      "default": "",
+      "settings": {
+        "maxItems": 10,
+        "fields": [
+          { "key": "image", "label": "Image", "type": "image", "default": "", "settings": null },
+          { "key": "title", "label": "Title", "type": "text", "default": "", "settings": null },
+          { "key": "link", "label": "Link", "type": "text", "default": "", "settings": null }
+        ]
+      }
     }
   ]
 }
@@ -151,9 +165,9 @@ the variables belong to its versions:
 - `name` is unique within the site and is not versioned. `key` is unique within
   the version and matches `^[a-z][a-z0-9_]*$`; `label` is the editor-facing name.
   A version also carries an optional name and comment for editors.
-- Every variable carries a `type`; `text`, `number`, `image` and `file` exist
-  today and an omitted or empty value reads as `text`; an unknown kind is
-  rejected with `422`. More kinds add their options to `settings`.
+- Every variable carries a `type`; `text`, `number`, `image`, `file` and
+  `array` exist today and an omitted or empty value reads as `text`; an unknown
+  kind is rejected with `422`. More kinds add their options to `settings`.
 - A `number` variable is a decimal stored and returned as a string, never as a
   float. Its `settings` object holds optional inclusive `min` and `max` and a
   `step`; text variables' `settings` is null. The step is the allowed increment
@@ -172,10 +186,20 @@ the variables belong to its versions:
   types (`html`, `js`, `svg`, `xml` and similar) can never be accepted. The
   renderer turns the id into the file's public URL and passes the name as the
   link text. A file outside the allowed extensions is rejected with `422`.
-- Every variable may carry a `default`; an empty string means none. A page
-  version that has no value for the key renders the default, while an explicit
-  empty value stays empty. Saving a version no longer fills the missing keys, so
-  absence and emptiness are different states.
+- An `array` variable stores an ordered list of objects. Its `settings` holds
+  `maxItems` (an optional cap from 1 to 1000; 100 when omitted) and `fields`,
+  an ordered list of element fields `{key, label, type, default, settings}`.
+  Element fields may be `text`, `number`, `image` or `file`; nested arrays are
+  rejected with `422`. Field keys are unique within the array and defaults work
+  like top-level variables. A page version stores the list under the variable
+  key; each item is an object keyed by field key, missing fields are filled
+  from their defaults on save, unknown fields and values failing a field's
+  rules are rejected with `422`. The renderer exposes `Items`, each with
+  ordered `Fields`, turning nested file ids into public URLs and names.
+- Text, number, image and file variables may carry a `default`; an empty string
+  means none. A page version that has no value for the key renders the default,
+  while an explicit empty value stays empty. Saving a version no longer fills
+  the missing keys, so absence and emptiness are different states.
 - Creating a type writes version 1, named `Initial version`, and makes it
   active. A version is one mutable structure with a name, an optional comment
   and a `revision`; a save sends the revision it read and a stale one is
