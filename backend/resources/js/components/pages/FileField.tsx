@@ -18,6 +18,7 @@ export default function FileField({
     isDisabled,
     error,
     onChange,
+    onUploaded,
 }: {
     siteID: string;
     label: string;
@@ -28,6 +29,7 @@ export default function FileField({
     isDisabled: boolean;
     error?: string;
     onChange: (value: string) => void;
+    onUploaded?: (file: StoredFile) => void;
 }) {
     const fileInput = useRef<HTMLInputElement>(null);
     const [added, setAdded] = useState<StoredFile[]>([]);
@@ -70,6 +72,7 @@ export default function FileField({
 
             setAdded((items) => [...items, data as StoredFile]);
             setDraftName(null);
+            onUploaded?.(data as StoredFile);
             onChange((data as StoredFile).id);
         } catch {
             setMessage(isImage ? 'The image could not be uploaded.' : 'The file could not be uploaded.');
