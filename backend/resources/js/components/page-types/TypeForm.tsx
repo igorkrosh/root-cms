@@ -789,70 +789,121 @@ export default function TypeForm({
                                                             Add at least one field for each item.
                                                         </p>
                                                     ) : (
-                                                        draft.fields.map((field, index) => (
-                                                            <div
-                                                                key={`${field.key}-${index}`}
-                                                                className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2"
-                                                            >
-                                                                <div className="min-w-0">
-                                                                    <div className="truncate text-sm font-medium text-foreground">
-                                                                        {field.label}
-                                                                    </div>
-                                                                    <div className="text-xs text-muted">
-                                                                        <code>{field.key}</code> ·{' '}
-                                                                        {typeLabel(field.type)}
-                                                                    </div>
-                                                                </div>
-                                                                <div className="flex items-center gap-1">
-                                                                    <Button
-                                                                        isIconOnly
-                                                                        aria-label={`Move ${field.label} up`}
-                                                                        className="text-muted"
-                                                                        isDisabled={index === 0}
-                                                                        size="sm"
-                                                                        type="button"
-                                                                        variant="ghost"
-                                                                        onPress={() => moveField(index, -1)}
-                                                                    >
-                                                                        <ArrowUp aria-hidden className="size-4" />
-                                                                    </Button>
-                                                                    <Button
-                                                                        isIconOnly
-                                                                        aria-label={`Move ${field.label} down`}
-                                                                        className="text-muted"
-                                                                        isDisabled={index === draft.fields.length - 1}
-                                                                        size="sm"
-                                                                        type="button"
-                                                                        variant="ghost"
-                                                                        onPress={() => moveField(index, 1)}
-                                                                    >
-                                                                        <ArrowDown aria-hidden className="size-4" />
-                                                                    </Button>
-                                                                    <Button
-                                                                        isIconOnly
-                                                                        aria-label={`Edit ${field.label}`}
-                                                                        className="text-muted"
-                                                                        size="sm"
-                                                                        type="button"
-                                                                        variant="ghost"
-                                                                        onPress={() => openFieldDraft(index)}
-                                                                    >
-                                                                        <Pencil aria-hidden className="size-4" />
-                                                                    </Button>
-                                                                    <Button
-                                                                        isIconOnly
-                                                                        aria-label={`Delete ${field.label}`}
-                                                                        className="text-danger"
-                                                                        size="sm"
-                                                                        type="button"
-                                                                        variant="ghost"
-                                                                        onPress={() => removeField(index)}
-                                                                    >
-                                                                        <Trash2 aria-hidden className="size-4" />
-                                                                    </Button>
-                                                                </div>
-                                                            </div>
-                                                        ))
+                                                        <Table>
+                                                            <Table.ScrollContainer>
+                                                                <Table.Content
+                                                                    aria-label="Item fields"
+                                                                    className="min-w-[520px]"
+                                                                >
+                                                                    <Table.Header>
+                                                                        <Table.Column isRowHeader>Name</Table.Column>
+                                                                        <Table.Column className="w-[160px]">
+                                                                            Key
+                                                                        </Table.Column>
+                                                                        <Table.Column className="w-[110px]">
+                                                                            Type
+                                                                        </Table.Column>
+                                                                        <Table.Column className="w-[160px]">
+                                                                            <span className="sr-only">Actions</span>
+                                                                        </Table.Column>
+                                                                    </Table.Header>
+                                                                    <Table.Body>
+                                                                        {draft.fields.map((field, index) => (
+                                                                            <Table.Row key={`${field.key}-${index}`}>
+                                                                                <Table.Cell>
+                                                                                    <div className="truncate font-medium text-foreground">
+                                                                                        {field.label}
+                                                                                    </div>
+                                                                                </Table.Cell>
+                                                                                <Table.Cell className="w-[160px]">
+                                                                                    <code className="text-sm text-muted">
+                                                                                        {field.key}
+                                                                                    </code>
+                                                                                </Table.Cell>
+                                                                                <Table.Cell className="w-[110px]">
+                                                                                    <span className="text-sm text-muted">
+                                                                                        {typeLabel(field.type)}
+                                                                                    </span>
+                                                                                </Table.Cell>
+                                                                                <Table.Cell className="w-[160px]">
+                                                                                    <div className="flex items-center justify-end gap-1">
+                                                                                        <Button
+                                                                                            isIconOnly
+                                                                                            aria-label={`Move ${field.label} up`}
+                                                                                            className="text-muted"
+                                                                                            isDisabled={index === 0}
+                                                                                            size="sm"
+                                                                                            type="button"
+                                                                                            variant="ghost"
+                                                                                            onPress={() =>
+                                                                                                moveField(index, -1)
+                                                                                            }
+                                                                                        >
+                                                                                            <ArrowUp
+                                                                                                aria-hidden
+                                                                                                className="size-4"
+                                                                                            />
+                                                                                        </Button>
+                                                                                        <Button
+                                                                                            isIconOnly
+                                                                                            aria-label={`Move ${field.label} down`}
+                                                                                            className="text-muted"
+                                                                                            isDisabled={
+                                                                                                index ===
+                                                                                                draft.fields.length - 1
+                                                                                            }
+                                                                                            size="sm"
+                                                                                            type="button"
+                                                                                            variant="ghost"
+                                                                                            onPress={() =>
+                                                                                                moveField(index, 1)
+                                                                                            }
+                                                                                        >
+                                                                                            <ArrowDown
+                                                                                                aria-hidden
+                                                                                                className="size-4"
+                                                                                            />
+                                                                                        </Button>
+                                                                                        <Button
+                                                                                            isIconOnly
+                                                                                            aria-label={`Edit ${field.label}`}
+                                                                                            className="text-muted"
+                                                                                            size="sm"
+                                                                                            type="button"
+                                                                                            variant="ghost"
+                                                                                            onPress={() =>
+                                                                                                openFieldDraft(index)
+                                                                                            }
+                                                                                        >
+                                                                                            <Pencil
+                                                                                                aria-hidden
+                                                                                                className="size-4"
+                                                                                            />
+                                                                                        </Button>
+                                                                                        <Button
+                                                                                            isIconOnly
+                                                                                            aria-label={`Delete ${field.label}`}
+                                                                                            className="text-danger"
+                                                                                            size="sm"
+                                                                                            type="button"
+                                                                                            variant="ghost"
+                                                                                            onPress={() =>
+                                                                                                removeField(index)
+                                                                                            }
+                                                                                        >
+                                                                                            <Trash2
+                                                                                                aria-hidden
+                                                                                                className="size-4"
+                                                                                            />
+                                                                                        </Button>
+                                                                                    </div>
+                                                                                </Table.Cell>
+                                                                            </Table.Row>
+                                                                        ))}
+                                                                    </Table.Body>
+                                                                </Table.Content>
+                                                            </Table.ScrollContainer>
+                                                        </Table>
                                                     )}
                                                 </div>
                                             </>
