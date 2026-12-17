@@ -257,21 +257,32 @@ function VersionEditor({
         );
     }
 
-    const variableBlocks: { group: string; variables: PageTypeVariable[] }[] = [];
+    const ungroupedVariables = (typeVersion?.variables ?? []).filter((variable) => variable.group === '');
+    const groupBlocks: { group: string; variables: PageTypeVariable[] }[] = [];
     for (const variable of typeVersion?.variables ?? []) {
-        const last = variableBlocks[variableBlocks.length - 1];
-        if (variable.group !== '' && last?.group === variable.group) {
+        if (variable.group === '') {
+            continue;
+        }
+        const last = groupBlocks[groupBlocks.length - 1];
+        if (last?.group === variable.group) {
             last.variables.push(variable);
         } else {
-            variableBlocks.push({ group: variable.group, variables: [variable] });
+            groupBlocks.push({ group: variable.group, variables: [variable] });
         }
     }
     const groupColors = new Map<string, GroupColor>();
-    for (const block of variableBlocks) {
-        if (block.group !== '' && !groupColors.has(block.group)) {
+    for (const block of groupBlocks) {
+        if (!groupColors.has(block.group)) {
             groupColors.set(block.group, groupColor(block.group));
         }
     }
+    const contentNote = typeVersion ? (
+        <>
+            These fields belong to this version and render through the{' '}
+            <code className="text-foreground">{typeVersion.layout}</code> layout
+            {page.type_version_id ? ' of a pinned type version.' : ' of the active type version.'}
+        </>
+    ) : null;
 
     return (
         <div className="flex w-full flex-col gap-6">
@@ -693,38 +704,54 @@ function VersionEditor({
 
                 <Tabs.Panel className="pt-4" id="content">
                     {typeVersion ? (
-                        <Card>
-                            <Card.Header>
-                                <Card.Title>{pageType?.name ?? 'Page'} content</Card.Title>
-                                <Card.Description>
-                                    These fields belong to this version and render through the{' '}
-                                    <code className="text-foreground">{typeVersion.layout}</code> layout
-                                    {page.type_version_id
-                                        ? ' of a pinned type version.'
-                                        : ' of the active type version.'}
-                                </Card.Description>
-                            </Card.Header>
-                            <Card.Content className="flex flex-col gap-4">
-                                {typeVersion.variables.length === 0 ? (
+                        typeVersion.variables.length === 0 ? (
+                            <Card>
+                                <Card.Header>
+                                    <Card.Title>{pageType?.name ?? 'Page'} content</Card.Title>
+                                    <Card.Description>{contentNote}</Card.Description>
+                                </Card.Header>
+                                <Card.Content>
                                     <p className="text-sm text-muted">This type defines no fields.</p>
+                                </Card.Content>
+                            </Card>
+                        ) : (
+                            <div className="flex flex-col gap-4">
+                                {ungroupedVariables.length === 0 ? (
+                                    <div className="space-y-1">
+                                        <h2 className="text-lg font-semibold tracking-tight">
+                                            {pageType?.name ?? 'Page'} content
+                                        </h2>
+                                        <p className="text-sm text-muted">{contentNote}</p>
+                                    </div>
                                 ) : (
-                                    variableBlocks.map((block) => {
-                                        const color = groupColors.get(block.group);
-                                        return block.group === '' ? (
-                                            block.variables.map((variable) => renderVariable(variable))
-                                        ) : (
-                                            <section
-                                                key={`${block.group}-${block.variables[0].key}`}
-                                                className={`flex flex-col gap-4 rounded-medium p-4 ${color?.section ?? ''}`}
-                                            >
-                                                <h3 className="text-sm font-semibold text-foreground">{block.group}</h3>
-                                                {block.variables.map((variable) => renderVariable(variable))}
-                                            </section>
-                                        );
-                                    })
+                                    <Card>
+                                        <Card.Header>
+                                            <Card.Title>{pageType?.name ?? 'Page'} content</Card.Title>
+                                            <Card.Description>{contentNote}</Card.Description>
+                                        </Card.Header>
+                                        <Card.Content className="flex flex-col gap-4">
+                                            {ungroupedVariables.map((variable) => renderVariable(variable))}
+                                        </Card.Content>
+                                    </Card>
                                 )}
-                            </Card.Content>
-                        </Card>
+                                {groupBlocks.map((block) => {
+                                    const color = groupColors.get(block.group);
+                                    return (
+                                        <Card
+                                            key={`${block.group}-${block.variables[0].key}`}
+                                            className={`shadow-none ${color?.section ?? ''}`}
+                                        >
+                                            <Card.Header>
+                                                <Card.Title>{block.group}</Card.Title>
+                                            </Card.Header>
+                                            <Card.Content className="flex flex-col gap-4">
+                                                {block.variables.map((variable) => renderVariable(variable))}
+                                            </Card.Content>
+                                        </Card>
+                                    );
+                                })}
+                            </div>
+                        )
                     ) : (
                         <Card>
                             <Card.Header>
