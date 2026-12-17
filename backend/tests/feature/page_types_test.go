@@ -26,6 +26,7 @@ type pageTypeVariableJSON struct {
 	Label    string                `json:"label"`
 	Type     string                `json:"type"`
 	Default  string                `json:"default"`
+	Group    string                `json:"group"`
 	Settings *variableSettingsJSON `json:"settings"`
 }
 
@@ -330,6 +331,61 @@ func TestAPageTypeVariableKeepsItsDefault(t *testing.T) {
 	if len(fork.Variables) != 1 || fork.Variables[0].Default != "Write a lead" {
 		t.Fatalf("fork variables = %+v, want the default copied", fork.Variables)
 	}
+}
+
+func TestPageTypeVariablesCanBeGrouped(t *testing.T) {
+	client := tests.New(t)
+	admin := newUser(t, client, "admin@example.com", true, models.RoleAdmin)
+	client = client.ActingAs(admin)
+	site := createSite(t, client, "Site A", "site-a.localhost")
+	base := "/api/v1/sites/" + site + "/page-types"
+
+	created := client.PostJSON(base, map[string]any{
+		"name": "Landing", "layout": "base",
+		"variables": []map[string]string{
+			{"key": "lead", "label": "Lead"},
+			{"key": "image", "label": "Image", "type": "image", "group": " Slider "},
+			{"key": "title", "label": "Title", "type": "text", "group": "Slider"},
+			{"key": "link", "label": "Link", "type": "text", "group": "Slider"},
+			{"key": "footer", "label": "Footer"},
+		},
+	}).AssertStatus(201).JSON[pageTypeJSON]()
+
+	if len(created.Variables) != 5 || created.Variables[0].Group != "" ||
+		created.Variables[1].Group != "Slider" || created.Variables[3].Group != "Slider" ||
+		created.Variables[4].Group != "" {
+		t.Fatalf("variables = %+v, want the Slider group kept together", created.Variables)
+	}
+
+	client.PostJSON(base, map[string]any{
+		"name": "Split", "layout": "base",
+		"variables": []map[string]string{
+			{"key": "image", "label": "Image", "group": "Slider"},
+			{"key": "lead", "label": "Lead"},
+			{"key": "title", "label": "Title", "group": "Slider"},
+		},
+	}).AssertStatus(422)
+
+	client.PostJSON(base, map[string]any{
+		"name": "Nested", "layout": "base",
+		"variables": []map[string]any{{
+			"key": "slider", "label": "Slider", "type": "array",
+			"settings": map[string]any{"fields": []map[string]string{
+				{"key": "image", "label": "Image", "type": "image", "group": "Slider"},
+			}},
+		}},
+	}).AssertStatus(422)
+
+	long := make([]byte, 101)
+	for i := range long {
+		long[i] = 'a'
+	}
+	client.PostJSON(base, map[string]any{
+		"name": "Long", "layout": "base",
+		"variables": []map[string]string{
+			{"key": "lead", "label": "Lead", "group": string(long)},
+		},
+	}).AssertStatus(422)
 }
 
 func TestAVersionFillsTheVariablesOfItsType(t *testing.T) {

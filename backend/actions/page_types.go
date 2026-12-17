@@ -36,6 +36,7 @@ type PageTypeVariable struct {
 	Label    string            `json:"label"`
 	Type     string            `json:"type"`
 	Default  string            `json:"default"`
+	Group    string            `json:"group"`
 	Settings *VariableSettings `json:"settings"`
 }
 

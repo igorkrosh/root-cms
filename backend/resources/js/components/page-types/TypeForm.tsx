@@ -1,10 +1,12 @@
 import { Button, Card, Input, Label, ListBox, Modal, Select, Table, TextField } from '@heroui/react';
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { InertiaFormProps } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
 import FormError from '@/components/FormError';
+import { groupColor } from '@/shared/groupColors';
+import type { GroupColor } from '@/shared/groupColors';
 import type { List, PageTypeLayout, PageTypeVariable } from '@/shared/types';
 
 export interface TypeFormData {
@@ -31,6 +33,13 @@ interface Draft {
     defaultValue: string;
     maxItems: string;
     fields: PageTypeVariable[];
+    group: string;
+}
+
+interface VariableBlock {
+    group: string;
+    start: number;
+    length: number;
 }
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
@@ -39,6 +48,38 @@ const dateFormat = new Intl.DateTimeFormat(undefined, {
 });
 
 const keyPattern = /^[a-z][a-z0-9_]*$/;
+
+function variableBlocks(variables: PageTypeVariable[]): VariableBlock[] {
+    const blocks: VariableBlock[] = [];
+    let index = 0;
+    while (index < variables.length) {
+        const group = variables[index].group;
+        if (group === '') {
+            blocks.push({ group, start: index, length: 1 });
+            index += 1;
+            continue;
+        }
+        let end = index + 1;
+        while (end < variables.length && variables[end].group === group) {
+            end += 1;
+        }
+        blocks.push({ group, start: index, length: end - index });
+        index = end;
+    }
+
+    return blocks;
+}
+
+function lastGroupIndex(variables: PageTypeVariable[], group: string): number {
+    let last = -1;
+    variables.forEach((variable, index) => {
+        if (variable.group === group) {
+            last = index;
+        }
+    });
+
+    return last;
+}
 
 function typeLabel(type: VariableType): string {
     switch (type) {
@@ -74,15 +115,72 @@ export default function TypeForm({
     const [draft, setDraft] = useState<Draft | null>(null);
     const [fieldDraft, setFieldDraft] = useState<Draft | null>(null);
     const [draftError, setDraftError] = useState<string | null>(null);
+    const [renaming, setRenaming] = useState<string | null>(null);
+    const [renameValue, setRenameValue] = useState('');
+    const [renameError, setRenameError] = useState<string | null>(null);
 
-    function move(index: number, delta: number) {
-        const target = index + delta;
-        const next = [...form.data.variables];
-        if (target < 0 || target >= next.length) {
+    const blocks = variableBlocks(form.data.variables);
+    const existingGroups = Array.from(
+        new Set(form.data.variables.map((variable) => variable.group).filter((group) => group !== '')),
+    );
+    const groupColors = new Map<string, GroupColor>();
+    for (const variable of form.data.variables) {
+        if (variable.group !== '' && !groupColors.has(variable.group)) {
+            groupColors.set(variable.group, groupColor(variable.group));
+        }
+    }
+
+    function moveBlock(blockIndex: number, delta: number) {
+        const target = blockIndex + delta;
+        const current = blocks[blockIndex];
+        const other = blocks[target];
+        if (!current || !other) {
             return;
         }
+        const variables = form.data.variables;
+        const [first, second] = current.start < other.start ? [current, other] : [other, current];
+        form.setData('variables', [
+            ...variables.slice(0, first.start),
+            ...variables.slice(second.start, second.start + second.length),
+            ...variables.slice(first.start, first.start + first.length),
+            ...variables.slice(second.start + second.length),
+        ]);
+    }
+
+    function moveWithinGroup(index: number, delta: number) {
+        const variables = form.data.variables;
+        const target = index + delta;
+        if (target < 0 || target >= variables.length || variables[target].group !== variables[index].group) {
+            return;
+        }
+        const next = [...variables];
         [next[index], next[target]] = [next[target], next[index]];
         form.setData('variables', next);
+    }
+
+    function openRename(group: string) {
+        setRenaming(group);
+        setRenameValue(group);
+        setRenameError(null);
+    }
+
+    function confirmRename() {
+        if (renaming === null) {
+            return;
+        }
+        const nextName = renameValue.trim();
+        if (nextName !== '' && nextName !== renaming && existingGroups.includes(nextName)) {
+            setRenameError('A group with this name already exists.');
+            return;
+        }
+        form.setData(
+            'variables',
+            form.data.variables.map((variable) =>
+                variable.group === renaming ? { ...variable, group: nextName } : variable,
+            ),
+        );
+        setRenaming(null);
+        setRenameError(null);
     }
 
     function remove(index: number) {
@@ -112,6 +210,7 @@ export default function TypeForm({
             defaultValue: variable?.default ?? '',
             maxItems: settings?.maxItems != null ? String(settings.maxItems) : '',
             fields: settings?.fields ?? [],
+            group: variable?.group ?? '',
         });
     }
 
@@ -216,17 +315,33 @@ export default function TypeForm({
             }
         }
 
+        const group = draft.group.trim();
         const variable: PageTypeVariable = {
             key,
             label,
             type: draft.type,
             default: defaultValue,
+            group,
             settings,
         };
         if (draft.index === null) {
-            next.push(variable);
-        } else {
+            if (group !== '') {
+                const last = lastGroupIndex(next, group);
+                if (last >= 0) {
+                    next.splice(last + 1, 0, variable);
+                } else {
+                    next.push(variable);
+                }
+            } else {
+                next.push(variable);
+            }
+        } else if (next[draft.index].group === group) {
             next[draft.index] = variable;
+        } else {
+            const oldIndex = draft.index;
+            next.splice(oldIndex, 1);
+            const last = group === '' ? -1 : lastGroupIndex(next, group);
+            next.splice(last >= 0 ? last + 1 : Math.min(oldIndex, next.length), 0, variable);
         }
         form.setData('variables', next);
         setDraft(null);
@@ -255,6 +370,7 @@ export default function TypeForm({
             defaultValue: field?.default ?? '',
             maxItems: '',
             fields: [],
+            group: '',
         });
     }
 
@@ -286,6 +402,7 @@ export default function TypeForm({
             label,
             type: fieldDraft.type,
             default: fieldDraft.type === 'image' || fieldDraft.type === 'file' ? '' : fieldDraft.defaultValue,
+            group: '',
             settings: built.settings,
         };
         const fields = [...draft.fields];
@@ -394,6 +511,95 @@ export default function TypeForm({
         );
     }
 
+    function renderVariableRow(
+        variable: PageTypeVariable,
+        index: number,
+        grouped: boolean,
+        upDisabled: boolean,
+        downDisabled: boolean,
+        onUp: () => void,
+        onDown: () => void,
+    ) {
+        const trailing = grouped ? ' border-b-0' : '';
+
+        return (
+            <Table.Row key={`${variable.key}-${index}`} className={grouped ? 'border-b-0' : undefined}>
+                <Table.Cell className={grouped ? 'pl-8 border-b-0' : undefined}>
+                    <div className="font-medium text-foreground">{variable.label}</div>
+                    <FormError>{form.errors[`variables.${index}.label`]}</FormError>
+                </Table.Cell>
+                <Table.Cell className={`w-[180px]${trailing}`}>
+                    <code className="text-sm text-muted">{variable.key}</code>
+                    <FormError>{form.errors[`variables.${index}.key`]}</FormError>
+                </Table.Cell>
+                <Table.Cell className={`w-[140px]${trailing}`}>
+                    <span className="text-sm text-muted">
+                        {variable.type === 'array'
+                            ? `Array · ${variable.settings?.fields?.length ?? 0} fields`
+                            : typeLabel(variable.type)}
+                    </span>
+                </Table.Cell>
+                <Table.Cell className={`w-[180px]${trailing}`}>
+                    <span className="whitespace-nowrap text-sm text-muted">
+                        {dateFormat.format(new Date(updatedAt))}
+                    </span>
+                </Table.Cell>
+                <Table.Cell className={`w-[200px]${trailing}`}>
+                    {canManage ? (
+                        <div className="flex items-center justify-end gap-1">
+                            <Button
+                                isIconOnly
+                                aria-label={`Move ${variable.label} up`}
+                                className="text-muted"
+                                isDisabled={upDisabled}
+                                size="sm"
+                                type="button"
+                                variant="ghost"
+                                onPress={onUp}
+                            >
+                                <ArrowUp aria-hidden className="size-4" />
+                            </Button>
+                            <Button
+                                isIconOnly
+                                aria-label={`Move ${variable.label} down`}
+                                className="text-muted"
+                                isDisabled={downDisabled}
+                                size="sm"
+                                type="button"
+                                variant="ghost"
+                                onPress={onDown}
+                            >
+                                <ArrowDown aria-hidden className="size-4" />
+                            </Button>
+                            <Button
+                                isIconOnly
+                                aria-label={`Edit ${variable.label}`}
+                                className="text-muted"
+                                size="sm"
+                                type="button"
+                                variant="ghost"
+                                onPress={() => openDraft(index)}
+                            >
+                                <Pencil aria-hidden className="size-4" />
+                            </Button>
+                            <Button
+                                isIconOnly
+                                aria-label={`Delete ${variable.label}`}
+                                className="text-danger"
+                                size="sm"
+                                type="button"
+                                variant="ghost"
+                                onPress={() => remove(index)}
+                            >
+                                <Trash2 aria-hidden className="size-4" />
+                            </Button>
+                        </div>
+                    ) : null}
+                </Table.Cell>
+            </Table.Row>
+        );
+    }
+
     return (
         <form className="flex flex-col gap-6" onSubmit={onSubmit}>
             <FormError>{form.errors.revision}</FormError>
@@ -479,82 +685,91 @@ export default function TypeForm({
                                     </Table.Column>
                                 </Table.Header>
                                 <Table.Body>
-                                    {form.data.variables.map((variable, index) => (
-                                        <Table.Row key={`${variable.key}-${index}`}>
-                                            <Table.Cell>
-                                                <div className="font-medium text-foreground">{variable.label}</div>
-                                                <FormError>{form.errors[`variables.${index}.label`]}</FormError>
-                                            </Table.Cell>
-                                            <Table.Cell className="w-[180px]">
-                                                <code className="text-sm text-muted">{variable.key}</code>
-                                                <FormError>{form.errors[`variables.${index}.key`]}</FormError>
-                                            </Table.Cell>
-                                            <Table.Cell className="w-[140px]">
-                                                <span className="text-sm text-muted">
-                                                    {variable.type === 'array'
-                                                        ? `Array · ${variable.settings?.fields?.length ?? 0} fields`
-                                                        : typeLabel(variable.type)}
-                                                </span>
-                                            </Table.Cell>
-                                            <Table.Cell className="w-[180px]">
-                                                <span className="whitespace-nowrap text-sm text-muted">
-                                                    {dateFormat.format(new Date(updatedAt))}
-                                                </span>
-                                            </Table.Cell>
-                                            <Table.Cell className="w-[200px]">
-                                                {canManage ? (
-                                                    <div className="flex items-center justify-end gap-1">
-                                                        <Button
-                                                            isIconOnly
-                                                            aria-label={`Move ${variable.label} up`}
-                                                            className="text-muted"
-                                                            isDisabled={index === 0}
-                                                            size="sm"
-                                                            type="button"
-                                                            variant="ghost"
-                                                            onPress={() => move(index, -1)}
-                                                        >
-                                                            <ArrowUp aria-hidden className="size-4" />
-                                                        </Button>
-                                                        <Button
-                                                            isIconOnly
-                                                            aria-label={`Move ${variable.label} down`}
-                                                            className="text-muted"
-                                                            isDisabled={index === form.data.variables.length - 1}
-                                                            size="sm"
-                                                            type="button"
-                                                            variant="ghost"
-                                                            onPress={() => move(index, 1)}
-                                                        >
-                                                            <ArrowDown aria-hidden className="size-4" />
-                                                        </Button>
-                                                        <Button
-                                                            isIconOnly
-                                                            aria-label={`Edit ${variable.label}`}
-                                                            className="text-muted"
-                                                            size="sm"
-                                                            type="button"
-                                                            variant="ghost"
-                                                            onPress={() => openDraft(index)}
-                                                        >
-                                                            <Pencil aria-hidden className="size-4" />
-                                                        </Button>
-                                                        <Button
-                                                            isIconOnly
-                                                            aria-label={`Delete ${variable.label}`}
-                                                            className="text-danger"
-                                                            size="sm"
-                                                            type="button"
-                                                            variant="ghost"
-                                                            onPress={() => remove(index)}
-                                                        >
-                                                            <Trash2 aria-hidden className="size-4" />
-                                                        </Button>
-                                                    </div>
-                                                ) : null}
-                                            </Table.Cell>
-                                        </Table.Row>
-                                    ))}
+                                    {blocks.map((block, blockIndex) => {
+                                        const color = block.group === '' ? undefined : groupColors.get(block.group);
+                                        if (block.group === '') {
+                                            const variable = form.data.variables[block.start];
+                                            return renderVariableRow(
+                                                variable,
+                                                block.start,
+                                                false,
+                                                blockIndex === 0,
+                                                blockIndex === blocks.length - 1,
+                                                () => moveBlock(blockIndex, -1),
+                                                () => moveBlock(blockIndex, 1),
+                                            );
+                                        }
+
+                                        return (
+                                            <Fragment key={`${block.group}-${block.start}`}>
+                                                <Table.Row className="border-b-0">
+                                                    <Table.Cell
+                                                        className={`border-b-0 ${color?.headerRow ?? ''}`}
+                                                        colSpan={5}
+                                                    >
+                                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                                            <span className="text-sm font-semibold text-foreground">
+                                                                {block.group}
+                                                            </span>
+                                                            {canManage ? (
+                                                                <div className="flex items-center gap-1">
+                                                                    <Button
+                                                                        isIconOnly
+                                                                        aria-label={`Rename group ${block.group}`}
+                                                                        className="text-muted"
+                                                                        size="sm"
+                                                                        type="button"
+                                                                        variant="ghost"
+                                                                        onPress={() => openRename(block.group)}
+                                                                    >
+                                                                        <Pencil aria-hidden className="size-4" />
+                                                                    </Button>
+                                                                    <Button
+                                                                        isIconOnly
+                                                                        aria-label={`Move group ${block.group} up`}
+                                                                        className="text-muted"
+                                                                        isDisabled={blockIndex === 0}
+                                                                        size="sm"
+                                                                        type="button"
+                                                                        variant="ghost"
+                                                                        onPress={() => moveBlock(blockIndex, -1)}
+                                                                    >
+                                                                        <ArrowUp aria-hidden className="size-4" />
+                                                                    </Button>
+                                                                    <Button
+                                                                        isIconOnly
+                                                                        aria-label={`Move group ${block.group} down`}
+                                                                        className="text-muted"
+                                                                        isDisabled={blockIndex === blocks.length - 1}
+                                                                        size="sm"
+                                                                        type="button"
+                                                                        variant="ghost"
+                                                                        onPress={() => moveBlock(blockIndex, 1)}
+                                                                    >
+                                                                        <ArrowDown aria-hidden className="size-4" />
+                                                                    </Button>
+                                                                </div>
+                                                            ) : null}
+                                                        </div>
+                                                    </Table.Cell>
+                                                </Table.Row>
+                                                {form.data.variables
+                                                    .slice(block.start, block.start + block.length)
+                                                    .map((variable, offset) => {
+                                                        const index = block.start + offset;
+                                                        return renderVariableRow(
+                                                            variable,
+                                                            index,
+                                                            true,
+                                                            offset === 0,
+                                                            offset === block.length - 1,
+                                                            () => moveWithinGroup(index, -1),
+                                                            () => moveWithinGroup(index, 1),
+                                                        );
+                                                    })}
+                                            </Fragment>
+                                        );
+                                    })}
                                 </Table.Body>
                             </Table.Content>
                         </Table.ScrollContainer>
@@ -769,6 +984,38 @@ export default function TypeForm({
                                             </TextField>
                                         </div>
 
+                                        <div className="flex flex-col gap-2">
+                                            <TextField
+                                                value={draft?.group ?? ''}
+                                                variant="secondary"
+                                                onChange={(group) => updateDraft({ group })}
+                                            >
+                                                <Label>Group</Label>
+                                                <Input placeholder="Optional, e.g. Slider" />
+                                                <p className="text-xs text-muted">
+                                                    Variables in the same group stay together and move as one block.
+                                                </p>
+                                            </TextField>
+                                            {existingGroups.length > 0 ? (
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className="text-xs text-muted">Existing groups:</span>
+                                                    {existingGroups.map((group) => (
+                                                        <Button
+                                                            key={group}
+                                                            size="sm"
+                                                            type="button"
+                                                            variant={
+                                                                draft?.group.trim() === group ? 'primary' : 'secondary'
+                                                            }
+                                                            onPress={() => updateDraft({ group })}
+                                                        >
+                                                            {group}
+                                                        </Button>
+                                                    ))}
+                                                </div>
+                                            ) : null}
+                                        </div>
+
                                         {draft?.type === 'array' ? (
                                             <>
                                                 <div className="flex flex-col gap-2">
@@ -932,6 +1179,56 @@ export default function TypeForm({
                                 </Modal.Body>
                             </>
                         )}
+                    </Modal.Dialog>
+                </Modal.Container>
+            </Modal.Backdrop>
+
+            <Modal.Backdrop
+                isOpen={renaming !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setRenaming(null);
+                        setRenameError(null);
+                    }
+                }}
+            >
+                <Modal.Container>
+                    <Modal.Dialog className="w-full max-w-[calc(100vw-2rem)] sm:max-w-md">
+                        <Modal.CloseTrigger />
+                        <Modal.Header>
+                            <Modal.Heading>Rename group</Modal.Heading>
+                            <p className="mt-1.5 text-sm text-muted">
+                                Every variable in this group gets the new name. Leave it empty to ungroup them.
+                            </p>
+                        </Modal.Header>
+                        <Modal.Body>
+                            <div className="flex flex-col gap-4">
+                                <TextField
+                                    value={renameValue}
+                                    variant="secondary"
+                                    onChange={(value) => setRenameValue(value)}
+                                >
+                                    <Label>Group name</Label>
+                                    <Input autoFocus placeholder="Slider" />
+                                </TextField>
+                                <FormError>{renameError}</FormError>
+                                <div className="flex justify-end gap-2">
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        onPress={() => {
+                                            setRenaming(null);
+                                            setRenameError(null);
+                                        }}
+                                    >
+                                        Cancel
+                                    </Button>
+                                    <Button type="button" onPress={confirmRename}>
+                                        Save group
+                                    </Button>
+                                </div>
+                            </div>
+                        </Modal.Body>
                     </Modal.Dialog>
                 </Modal.Container>
             </Modal.Backdrop>

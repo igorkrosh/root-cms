@@ -35,6 +35,7 @@ type Variable struct {
 	Label    string                    `json:"label"`
 	Type     string                    `json:"type"`
 	Default  *string                   `json:"default"`
+	Group    string                    `json:"group"`
 	Settings *actions.VariableSettings `json:"settings"`
 }
 
@@ -43,6 +44,7 @@ func (f *Variable) Rules() validation.Rules {
 		rule.Field(&f.Key, rule.Required, rule.Max(64), rule.Regex(`^[a-z][a-z0-9_]*$`)),
 		rule.Field(&f.Label, rule.Required, rule.Max(100)),
 		rule.Field(&f.Default, rule.Max(10000)),
+		rule.Field(&f.Group, rule.Max(100)),
 	)
 }
 
@@ -346,6 +348,7 @@ func NormalizeVariables(items []Variable) ([]actions.PageTypeVariable, *web.Resp
 			Label:    item.Label,
 			Type:     item.Type,
 			Default:  defaultValue,
+			Group:    item.Group,
 			Settings: item.Settings,
 		})
 	}
@@ -355,6 +358,8 @@ func NormalizeVariables(items []Variable) ([]actions.PageTypeVariable, *web.Resp
 
 func normalizeVariableList(items []actions.PageTypeVariable, allowArray bool) ([]actions.PageTypeVariable, *web.Response) {
 	seen := make(map[string]struct{}, len(items))
+	closedGroups := map[string]struct{}{}
+	previousGroup := ""
 	variables := make([]actions.PageTypeVariable, 0, len(items))
 	for _, item := range items {
 		key := strings.TrimSpace(item.Key)
@@ -373,6 +378,23 @@ func normalizeVariableList(items []actions.PageTypeVariable, allowArray bool) ([
 		if utf8.RuneCountInString(label) > 100 {
 			return nil, web.Invalid("variables", "The variable label is too long.")
 		}
+
+		group := strings.TrimSpace(item.Group)
+		if !allowArray && group != "" {
+			return nil, web.Invalid("variables", "Array item fields cannot belong to a group.")
+		}
+		if utf8.RuneCountInString(group) > 100 {
+			return nil, web.Invalid("variables", "The variable group name is too long.")
+		}
+		if group != "" {
+			if _, closed := closedGroups[group]; closed {
+				return nil, web.Invalid("variables", "Variables of a group must stay together.")
+			}
+		}
+		if previousGroup != "" && previousGroup != group {
+			closedGroups[previousGroup] = struct{}{}
+		}
+		previousGroup = group
 
 		kind := strings.TrimSpace(item.Type)
 		if kind == "" {
@@ -441,6 +463,7 @@ func normalizeVariableList(items []actions.PageTypeVariable, allowArray bool) ([
 			Label:    label,
 			Type:     kind,
 			Default:  defaultValue,
+			Group:    group,
 			Settings: settings,
 		}
 		if kind != "array" {
@@ -628,7 +651,7 @@ func variableJSON(variable actions.PageTypeVariable) Variable {
 
 	return Variable{
 		Key: variable.Key, Label: variable.Label, Type: variable.Type,
-		Default: &defaultValue, Settings: variable.Settings,
+		Default: &defaultValue, Group: variable.Group, Settings: variable.Settings,
 	}
 }
 

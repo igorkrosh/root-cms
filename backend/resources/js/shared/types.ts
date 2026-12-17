@@ -57,6 +57,7 @@ export interface PageTypeVariable {
     label: string;
     type: 'text' | 'number' | 'image' | 'file' | 'array';
     default: string;
+    group: string;
     settings: VariableSettings | null;
 }
 

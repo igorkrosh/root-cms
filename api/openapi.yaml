@@ -2067,6 +2067,17 @@ components:
             responses, where an empty string means no default. A number default
             must satisfy the variable's settings; image, file and array
             variables have no default.
+        group:
+          type: string
+          maxLength: 100
+          default: ""
+          description: >
+            The editor-facing group the variable belongs to, or an empty string
+            for none. Variables of the same group must be adjacent in the list
+            and the panel moves them as one block; array item fields cannot be
+            grouped. Optional on input, where an omitted value means no group;
+            always present in responses, where an empty string means no group.
+            Purely organizational: it changes neither page values nor rendering.
         settings:
           $ref: "#/components/schemas/VariableSettings"
     File:

@@ -68,7 +68,8 @@ faces: Inertia props for the panel and JSON for the API (`/api/v1/*`), with
 Page types are implemented and their structure is versioned: a type stores a
 name and an `active_version_id`, each version stores a name, an optional comment,
 a registered layout and
-`{key,label,type,default,settings}` variables, a page pins one type
+`{key,label,type,default,group,settings}` variables (a non-empty `group` keeps
+adjacent top-level variables together and the panel moves them as one block), a page pins one type
 (`pages.type_id`) and may pin one of its versions (`pages.type_version_id`), and
 a page version stores the values in `page_versions.variables`. The public
 renderer reads the effective version (the pin or the active one) and renders a

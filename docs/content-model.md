@@ -196,6 +196,11 @@ the variables belong to its versions:
   from their defaults on save, unknown fields and values failing a field's
   rules are rejected with `422`. The renderer exposes `Items`, each with
   ordered `Fields`, turning nested file ids into public URLs and names.
+- A top-level variable may carry a `group` name (an empty string means none).
+  Variables of the same non-empty group must be adjacent in the ordered list;
+  the panel shows them as one block and moves the whole block, while the
+  variables inside keep their own order. Nested array fields cannot be grouped.
+  Grouping is purely organizational: page values and rendering are unchanged.
 - Text, number, image and file variables may carry a `default`; an empty string
   means none. A page version that has no value for the key renders the default,
   while an explicit empty value stays empty. Saving a version no longer fills

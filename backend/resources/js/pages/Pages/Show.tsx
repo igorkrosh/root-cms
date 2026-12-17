@@ -9,7 +9,18 @@ import DeletePageButton from '@/components/pages/DeletePageButton';
 import FileField from '@/components/pages/FileField';
 import VersionList from '@/components/pages/VersionList';
 import FormError from '@/components/FormError';
-import type { List, Page, PageType, PageTypeVersion, SharedProps, StoredFile, Version } from '@/shared/types';
+import { groupColor } from '@/shared/groupColors';
+import type { GroupColor } from '@/shared/groupColors';
+import type {
+    List,
+    Page,
+    PageType,
+    PageTypeVariable,
+    PageTypeVersion,
+    SharedProps,
+    StoredFile,
+    Version,
+} from '@/shared/types';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
@@ -175,6 +186,93 @@ function VersionEditor({
         event.preventDefault();
         pathForm.patch(`/sites/${siteID}/pages/${page.id}`, { preserveScroll: true });
     }
+
+    function renderVariable(variable: PageTypeVariable) {
+        const raw = form.data.variables[variable.key];
+        if (variable.type === 'array') {
+            return (
+                <ArrayField
+                    key={variable.key}
+                    errors={form.errors}
+                    files={files}
+                    isDisabled={!canWrite}
+                    path={`variables.${variable.key}`}
+                    siteID={siteID}
+                    value={Array.isArray(raw) ? raw : []}
+                    variable={variable}
+                    onChange={(value) =>
+                        form.setData('variables', {
+                            ...form.data.variables,
+                            [variable.key]: value,
+                        })
+                    }
+                />
+            );
+        }
+        if (variable.type === 'image' || variable.type === 'file') {
+            return (
+                <FileField
+                    key={variable.key}
+                    error={form.errors[`variables.${variable.key}`]}
+                    extensions={variable.settings?.extensions ?? []}
+                    files={files}
+                    isDisabled={!canWrite}
+                    kind={variable.type}
+                    label={variable.label}
+                    siteID={siteID}
+                    value={typeof raw === 'string' ? raw : ''}
+                    onChange={(value) =>
+                        form.setData('variables', {
+                            ...form.data.variables,
+                            [variable.key]: value,
+                        })
+                    }
+                />
+            );
+        }
+
+        return (
+            <TextField
+                isDisabled={!canWrite}
+                key={variable.key}
+                value={typeof raw === 'string' ? raw : variable.default}
+                variant="secondary"
+                onChange={(value) =>
+                    form.setData('variables', {
+                        ...form.data.variables,
+                        [variable.key]: value,
+                    })
+                }
+            >
+                <Label>{variable.label}</Label>
+                <Input
+                    max={variable.type === 'number' ? (variable.settings?.max ?? undefined) : undefined}
+                    min={variable.type === 'number' ? (variable.settings?.min ?? undefined) : undefined}
+                    placeholder={variable.type === 'number' ? undefined : variable.label}
+                    step={variable.type === 'number' ? (variable.settings?.step ?? '1') : undefined}
+                    type={variable.type === 'number' ? 'number' : 'text'}
+                />
+                <FormError>{form.errors[`variables.${variable.key}`]}</FormError>
+            </TextField>
+        );
+    }
+
+    const variableBlocks: { group: string; variables: PageTypeVariable[] }[] = [];
+    for (const variable of typeVersion?.variables ?? []) {
+        const last = variableBlocks[variableBlocks.length - 1];
+        if (variable.group !== '' && last?.group === variable.group) {
+            last.variables.push(variable);
+        } else {
+            variableBlocks.push({ group: variable.group, variables: [variable] });
+        }
+    }
+    const groupColors = new Map<string, GroupColor>();
+    for (const block of variableBlocks) {
+        if (block.group !== '' && !groupColors.has(block.group)) {
+            groupColors.set(block.group, groupColor(block.group));
+        }
+    }
+
     return (
         <div className="flex w-full flex-col gap-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
@@ -610,87 +708,18 @@ function VersionEditor({
                                 {typeVersion.variables.length === 0 ? (
                                     <p className="text-sm text-muted">This type defines no fields.</p>
                                 ) : (
-                                    typeVersion.variables.map((variable) => {
-                                        const raw = form.data.variables[variable.key];
-                                        if (variable.type === 'array') {
-                                            return (
-                                                <ArrayField
-                                                    key={variable.key}
-                                                    errors={form.errors}
-                                                    files={files}
-                                                    isDisabled={!canWrite}
-                                                    path={`variables.${variable.key}`}
-                                                    siteID={siteID}
-                                                    value={Array.isArray(raw) ? raw : []}
-                                                    variable={variable}
-                                                    onChange={(value) =>
-                                                        form.setData('variables', {
-                                                            ...form.data.variables,
-                                                            [variable.key]: value,
-                                                        })
-                                                    }
-                                                />
-                                            );
-                                        }
-                                        if (variable.type === 'image' || variable.type === 'file') {
-                                            return (
-                                                <FileField
-                                                    key={variable.key}
-                                                    error={form.errors[`variables.${variable.key}`]}
-                                                    extensions={variable.settings?.extensions ?? []}
-                                                    files={files}
-                                                    isDisabled={!canWrite}
-                                                    kind={variable.type}
-                                                    label={variable.label}
-                                                    siteID={siteID}
-                                                    value={typeof raw === 'string' ? raw : ''}
-                                                    onChange={(value) =>
-                                                        form.setData('variables', {
-                                                            ...form.data.variables,
-                                                            [variable.key]: value,
-                                                        })
-                                                    }
-                                                />
-                                            );
-                                        }
-
-                                        return (
-                                            <TextField
-                                                isDisabled={!canWrite}
-                                                key={variable.key}
-                                                value={typeof raw === 'string' ? raw : variable.default}
-                                                variant="secondary"
-                                                onChange={(value) =>
-                                                    form.setData('variables', {
-                                                        ...form.data.variables,
-                                                        [variable.key]: value,
-                                                    })
-                                                }
+                                    variableBlocks.map((block) => {
+                                        const color = groupColors.get(block.group);
+                                        return block.group === '' ? (
+                                            block.variables.map((variable) => renderVariable(variable))
+                                        ) : (
+                                            <section
+                                                key={`${block.group}-${block.variables[0].key}`}
+                                                className={`flex flex-col gap-4 rounded-medium p-4 ${color?.section ?? ''}`}
                                             >
-                                                <Label>{variable.label}</Label>
-                                                <Input
-                                                    max={
-                                                        variable.type === 'number'
-                                                            ? (variable.settings?.max ?? undefined)
-                                                            : undefined
-                                                    }
-                                                    min={
-                                                        variable.type === 'number'
-                                                            ? (variable.settings?.min ?? undefined)
-                                                            : undefined
-                                                    }
-                                                    placeholder={
-                                                        variable.type === 'number' ? undefined : variable.label
-                                                    }
-                                                    step={
-                                                        variable.type === 'number'
-                                                            ? (variable.settings?.step ?? '1')
-                                                            : undefined
-                                                    }
-                                                    type={variable.type === 'number' ? 'number' : 'text'}
-                                                />
-                                                <FormError>{form.errors[`variables.${variable.key}`]}</FormError>
-                                            </TextField>
+                                                <h3 className="text-sm font-semibold text-foreground">{block.group}</h3>
+                                                {block.variables.map((variable) => renderVariable(variable))}
+                                            </section>
                                         );
                                     })
                                 )}
