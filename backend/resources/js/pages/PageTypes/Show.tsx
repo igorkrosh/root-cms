@@ -172,7 +172,6 @@ function TypeEditor({
                         form={form}
                         layouts={layouts}
                         onSubmit={submit}
-                        updatedAt={version.updated_at}
                     />
                 </Tabs.Panel>
 

@@ -1,4 +1,14 @@
-import { FileText, Globe, KeyRound, LayoutDashboard, Layers, Settings, Users, type LucideIcon } from 'lucide-react';
+import {
+    FileText,
+    Globe,
+    KeyRound,
+    LayoutDashboard,
+    Layers,
+    Settings,
+    Users,
+    Variable,
+    type LucideIcon,
+} from 'lucide-react';
 
 /** One sidebar entry. `soon` means the page does not exist yet. */
 export interface NavItem {
@@ -15,6 +25,7 @@ export const SITE_NAV_ITEMS: NavItem[] = [
     { label: 'Dashboard', href: '/', icon: LayoutDashboard, exact: true },
     { label: 'Pages', href: '/pages', icon: FileText },
     { label: 'Types', href: '/page-types', icon: Layers },
+    { label: 'Variables', href: '/variables', icon: Variable },
     { label: 'Tokens', href: '/tokens', icon: KeyRound, soon: true },
 ];
 

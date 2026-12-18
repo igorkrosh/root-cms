@@ -65,6 +65,14 @@ action is one handler with two
 faces: Inertia props for the panel and JSON for the API (`/api/v1/*`), with
 `api/openapi.yaml` as the contract.
 
+Site-wide variables live in `site_variables` (one row per site, same typed
+definitions as page-type variables, values validated by the shared variable
+rules) and are edited at `/sites/{site}/variables`. Saving is live, without
+versions or publishing, and every public layout receives them as `.Globals`
+keyed by variable key. Page-type variables and global variables share the
+definition and value validation in `actions`; the panel shares the variable
+definition and value editors under `resources/js/components/variables/`.
+
 Page types are implemented and their structure is versioned: a type stores a
 name and an `active_version_id`, each version stores a name, an optional comment,
 a registered layout and
@@ -119,12 +127,13 @@ The previous implementation is on `main` and in this branch's history.
   services.
 - `routes/` — `web.go`, `api.go`, `channels.go`.
 - `handlers/` — one package per resource (`sites`, `sitedomains`, `pages`,
-  `pageversions`, `pagepublications`, `pagetypes`, `pagetypeversions`, `files`,
-  `tlsallow`, `public`, `auth`);
+  `pageversions`, `pagepublications`, `pagetypes`, `pagetypeversions`,
+  `sitevariables`, `files`, `tlsallow`, `public`, `auth`);
   each action
   serves the panel and the API, except `public`, which serves site hosts.
 - `actions/` — the multi-step domain operations (`sites.go`, `pages.go`,
-  `page_types.go`, `files.go`) and their SQL; every site-scoped query runs inside
+  `page_types.go`, `site_variables.go`, `variables.go`, `files.go`) and their
+  SQL; every site-scoped query runs inside
   `support/tenant`.
 - `support/` — shared plumbing: `tenant` applies the RLS scope in a
   transaction, `api` holds the JSON error body and the Inertia/API face check,
@@ -135,13 +144,14 @@ The previous implementation is on `main` and in this branch's history.
 - `database/` — migrations, factories, seeders, schema dumps.
 - `resources/` — `js/pages/` (Inertia pages: `Auth/Login`, `Dashboard`,
   `Profile`, `Sites/Index`, `Sites/Show`, `Pages/Index`, `Pages/Show`,
-  `PageTypes/Index`, `PageTypes/Show`, `Error`),
+  `PageTypes/Index`, `PageTypes/Show`, `Variables/Show`, `Error`),
   `js/layouts/Admin.tsx`, `js/shared/` (`types.ts`, `paths.ts`,
   `ui/` — the sidebar, page header, site switcher, user menu, navigation and
   theme helpers it shares with the pages), `js/components/` (`FormError`,
   `Flash` shows the session `status` flash as a toast and mounts once per
-  layout, `sites/`, `pages/` and `page-types/` hold the tables, the version
-  lists, the type editor and the create modal), `js/app.tsx`,
+  layout, `variables/` holds the shared variable definition and value editors,
+  `sites/`, `pages/` and `page-types/` hold the tables, the version lists, the
+  type editor and the create modal), `js/app.tsx`,
   `css/app.css` (Tailwind v4 + HeroUI styles), `views/app.html` (root view and
   the pre-paint theme script), `views/layouts/` (public page layouts — Laravel
   views) and `views/public/not_found.html`.

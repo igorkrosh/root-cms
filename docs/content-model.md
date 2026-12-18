@@ -240,6 +240,36 @@ type version (the page's pin or the type's active version), passes the title, SE
 and the ordered variables to that view and falls back to `base` for a page
 without a type or an unknown name.
 
+## Global variables
+
+Global variables are site-wide typed values that are independent of page types:
+a phone number, contacts or a social link can be filled once per site and read
+by every layout.
+
+- They live in `site_variables`, one row per site, with `variables` (the
+  ordered definitions), `values` (the current values keyed by variable key) and
+  a `revision`. The definitions use the same shape and validation as page-type
+  variables: `key`, `label`, `type`, `default`, `group` and `settings`, with the
+  same `text`, `number`, `image`, `file` and `array` kinds. Values are validated
+  by the same code as page-version values; image and file ids must belong to the
+  site and match the variable's kind and extensions.
+- Values are live. Saving takes effect on every public page immediately; there
+  are no versions, drafts or publishing steps. A stale `revision` answers
+  `409 revision_conflict`. A save requires `content:write`; reading requires
+  site membership.
+- Every public layout receives the variables as `.Globals`, keyed by variable
+  key and resolved like page variables: file ids become public URLs with their
+  names as `alt` or link text, arrays expose ordered `Items` and `Fields`, and a
+  missing value renders the variable's default. A key that is not declared
+  renders as an empty value. Page variables stay in `.Variables`.
+- Saving requires a value for every declared variable: non-empty text or
+  number, a file for image/file and at least one item for an array.
+- Deleting a variable drops its value; renaming its key does not rewrite
+  layouts, so keys are stable identifiers referenced by template code.
+- The panel edits definitions and current values on `/sites/{site}/variables`.
+  The REST contract is `GET` and `PUT /api/v1/sites/{site}/variables` in
+  [`api/openapi.yaml`](../api/openapi.yaml).
+
 ## Blocks
 
 A page is an ordered list of blocks:

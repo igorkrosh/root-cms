@@ -6,15 +6,12 @@ package pagetypes
 import (
 	"errors"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
-	"unicode/utf8"
 	"uuid"
 
 	"go.laravel.com/head"
 	"go.laravel.com/inertia"
-	"go.laravel.com/numeric"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -24,8 +21,6 @@ import (
 	"app/support/api"
 	"app/support/layouts"
 )
-
-var variableKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 
 // Variable is one field of a page type. Default is optional; null and an
 // empty string both mean the variable has none. Settings holds the options of
@@ -352,150 +347,12 @@ func NormalizeVariables(items []Variable) ([]actions.PageTypeVariable, *web.Resp
 			Settings: item.Settings,
 		})
 	}
-
-	return normalizeVariableList(normalized, true)
-}
-
-func normalizeVariableList(items []actions.PageTypeVariable, allowArray bool) ([]actions.PageTypeVariable, *web.Response) {
-	seen := make(map[string]struct{}, len(items))
-	closedGroups := map[string]struct{}{}
-	previousGroup := ""
-	variables := make([]actions.PageTypeVariable, 0, len(items))
-	for _, item := range items {
-		key := strings.TrimSpace(item.Key)
-		if !variableKeyPattern.MatchString(key) || len(key) > 64 {
-			return nil, web.Invalid("variables", "Variable keys start with a letter and use a-z, 0-9 or _.")
-		}
-		if _, duplicate := seen[key]; duplicate {
-			return nil, web.Invalid("variables", "Variable keys must be unique.")
-		}
-		seen[key] = struct{}{}
-
-		label := strings.TrimSpace(item.Label)
-		if label == "" {
-			return nil, web.Invalid("variables", "Variable labels are required.")
-		}
-		if utf8.RuneCountInString(label) > 100 {
-			return nil, web.Invalid("variables", "The variable label is too long.")
-		}
-
-		group := strings.TrimSpace(item.Group)
-		if !allowArray && group != "" {
-			return nil, web.Invalid("variables", "Array item fields cannot belong to a group.")
-		}
-		if utf8.RuneCountInString(group) > 100 {
-			return nil, web.Invalid("variables", "The variable group name is too long.")
-		}
-		if group != "" {
-			if _, closed := closedGroups[group]; closed {
-				return nil, web.Invalid("variables", "Variables of a group must stay together.")
-			}
-		}
-		if previousGroup != "" && previousGroup != group {
-			closedGroups[previousGroup] = struct{}{}
-		}
-		previousGroup = group
-
-		kind := strings.TrimSpace(item.Type)
-		if kind == "" {
-			kind = "text"
-		}
-
-		defaultValue := item.Default
-		var settings *actions.VariableSettings
-		switch kind {
-		case "text":
-			// Text variables have no settings.
-		case "number":
-			var reason string
-			settings, reason = normalizeNumberSettings(item.Settings)
-			if reason != "" {
-				return nil, web.Invalid("variables", reason)
-			}
-		case "image":
-			if defaultValue != "" {
-				return nil, web.Invalid("variables", "An image variable has no default.")
-			}
-		case "file":
-			if defaultValue != "" {
-				return nil, web.Invalid("variables", "A file variable has no default.")
-			}
-			var extensionsInput []string
-			if item.Settings != nil {
-				extensionsInput = item.Settings.Extensions
-			}
-			extensions, reason := actions.NormalizeFileExtensions(extensionsInput)
-			if reason != "" {
-				return nil, web.Invalid("variables", reason)
-			}
-			settings = &actions.VariableSettings{Extensions: extensions}
-		case "array":
-			if !allowArray {
-				return nil, web.Invalid("variables", "Nested arrays are not supported.")
-			}
-			if defaultValue != "" {
-				return nil, web.Invalid("variables", "An array variable has no default.")
-			}
-			if item.Settings == nil || len(item.Settings.Fields) == 0 {
-				return nil, web.Invalid("variables", "An array variable needs at least one field.")
-			}
-			if len(item.Settings.Fields) > actions.MaxArrayFields {
-				return nil, web.Invalid("variables", "An array accepts at most 50 fields.")
-			}
-			fields, invalid := normalizeVariableList(item.Settings.Fields, false)
-			if invalid != nil {
-				return nil, invalid
-			}
-			if item.Settings.MaxItems != nil &&
-				(*item.Settings.MaxItems < 1 || *item.Settings.MaxItems > actions.MaxArrayItems) {
-				return nil, web.Invalid("variables", "The maximum number of items must be between 1 and 1000.")
-			}
-			settings = &actions.VariableSettings{
-				MaxItems: item.Settings.MaxItems,
-				Fields:   fields,
-			}
-		default:
-			return nil, web.Invalid("variables", "Only text, number, image, file and array variables exist.")
-		}
-
-		variable := actions.PageTypeVariable{
-			Key:      key,
-			Label:    label,
-			Type:     kind,
-			Default:  defaultValue,
-			Group:    group,
-			Settings: settings,
-		}
-		if kind != "array" {
-			if _, reason := variable.NormalizeValue(defaultValue); reason != "" {
-				return nil, web.Invalid("variables", "The default of "+variable.Label+" is invalid: "+reason)
-			}
-		}
-		variables = append(variables, variable)
+	variables, reason := actions.NormalizeVariableDefinitions(normalized, true)
+	if reason != "" {
+		return nil, web.Invalid("variables", reason)
 	}
 
 	return variables, nil
-}
-
-// normalizeNumberSettings checks the limits of a number variable and always
-// stores a step, using 1 (integers) when the input names none.
-func normalizeNumberSettings(settings *actions.VariableSettings) (*actions.VariableSettings, string) {
-	step := numeric.FromInt(1)
-	normalized := &actions.VariableSettings{Step: &step}
-	if settings != nil {
-		normalized.Min, normalized.Max = settings.Min, settings.Max
-		if settings.Step != nil {
-			normalized.Step = settings.Step
-		}
-	}
-	if normalized.Step.Sign() <= 0 {
-		return nil, "The step must be greater than zero."
-	}
-	if normalized.Min != nil && normalized.Max != nil && normalized.Min.Cmp(*normalized.Max) > 0 {
-		return nil, "The minimum cannot be above the maximum."
-	}
-
-	return normalized, ""
 }
 
 func normalize(name, layout string, items []Variable) (string, string, []actions.PageTypeVariable, *web.Response) {

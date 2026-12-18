@@ -10,6 +10,7 @@ import type { ArrayItem, PageTypeVariable, StoredFile } from '@/shared/types';
 export default function ArrayField({
     siteID,
     variable,
+    label = variable.label,
     value,
     files,
     isDisabled,
@@ -19,6 +20,7 @@ export default function ArrayField({
 }: {
     siteID: string;
     variable: PageTypeVariable;
+    label?: string;
     value: ArrayItem[];
     files: StoredFile[];
     isDisabled: boolean;
@@ -79,13 +81,13 @@ export default function ArrayField({
 
     return (
         <div className="flex flex-col gap-3">
-            <Label>{variable.label}</Label>
+            <Label>{label}</Label>
             {value.length === 0 ? (
                 <p className="text-sm text-muted">No items yet.</p>
             ) : (
                 <Table>
                     <Table.ScrollContainer>
-                        <Table.Content aria-label={`${variable.label} items`} className="min-w-[560px]">
+                        <Table.Content aria-label={`${label} items`} className="min-w-[560px]">
                             <Table.Header>
                                 <Table.Column className="w-[48px]">#</Table.Column>
                                 {fields.map((field) => (
@@ -216,7 +218,7 @@ export default function ArrayField({
                         <Modal.Header>
                             <Modal.Heading>{editing?.index === null ? 'New item' : 'Edit item'}</Modal.Heading>
                             <p className="mt-1.5 text-sm text-muted">
-                                Fill the fields of this {variable.label.toLowerCase()} item.
+                                Fill the fields of this {label.toLowerCase()} item.
                             </p>
                         </Modal.Header>
                         <Modal.Body className="overflow-y-auto">

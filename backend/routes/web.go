@@ -16,6 +16,7 @@ import (
 	"app/handlers/pageversions"
 	"app/handlers/sitedomains"
 	"app/handlers/sites"
+	"app/handlers/sitevariables"
 	"app/models"
 )
 
@@ -88,6 +89,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 		Where("type", routing.UUID).
 		Where("version", routing.UUID)
 
+	panel.Get("/sites/{site}/variables", sitevariables.Show).
+		Name("sites.variables.show").
+		Where("site", routing.UUID)
+
 	panel.Get("/sites/{site}/pages", pages.Index).
 		Name("sites.pages.index").
 		Where("site", routing.UUID)
@@ -97,6 +102,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 		Where("page", routing.UUID)
 
 	writer := panel.Middleware(auth.RequirePermission(models.PermissionContentWrite))
+	writer.Put("/sites/{site}/variables", sitevariables.Update).
+		Name("sites.variables.update").
+		Where("site", routing.UUID)
 	writer.Post("/sites/{site}/pages", pages.Store).
 		Name("sites.pages.store").
 		Where("site", routing.UUID)

@@ -22,6 +22,11 @@ tags:
       Site-scoped page types: the code layout and the typed variables a page
       renders through. A type owns versions; one version is active and pages
       follow it unless they pin another.
+  - name: variables
+    description: >
+      Site-wide typed variables and their current values. They are available in
+      every public layout as `.Globals.key`; saving changes the public site
+      immediately.
   - name: files
     description: >
       Uploaded files. Images are files with an image content type. A file lives
@@ -958,6 +963,91 @@ paths:
                 $ref: "#/components/schemas/Error"
         "404":
           description: No such site or page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/variables:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getSiteVariables
+      tags: [variables]
+      summary: Site-wide variables
+      description: >
+        Requires membership in the site. Returns the definitions and their
+        current values; an untouched site has an empty list and revision 0.
+      responses:
+        "200":
+          description: The site-wide variables.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GlobalVariableList"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or the session is not a member of it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      operationId: saveSiteVariables
+      tags: [variables]
+      summary: Save site-wide variables
+      description: >
+        Requires `content:write`. Replaces the definitions and values as one
+        set; saving takes effect on the public site immediately. The revision
+        guards against overwriting another editor's changes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveSiteVariablesRequest"
+      responses:
+        "200":
+          description: The saved variables.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GlobalVariableList"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `content:write`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or the session is not a member of it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The variables changed since they were read.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Invalid definitions or values; see `problems`.
           content:
             application/json:
               schema:
@@ -2080,6 +2170,68 @@ components:
             Purely organizational: it changes neither page values nor rendering.
         settings:
           $ref: "#/components/schemas/VariableSettings"
+    GlobalVariable:
+      type: object
+      additionalProperties: false
+      required: [key, label, value]
+      properties:
+        key:
+          type: string
+          maxLength: 64
+          pattern: "^[a-z][a-z0-9_]*$"
+          description: The key layouts read as `.Globals.key`; unique within the site.
+        label:
+          type: string
+          minLength: 1
+          maxLength: 100
+        type:
+          type: string
+          enum: [text, number, image, file, array]
+          default: text
+        default:
+          type: string
+          maxLength: 10000
+          nullable: true
+          description: Value used when no explicit value is stored for the key.
+        group:
+          type: string
+          maxLength: 100
+          default: ""
+        settings:
+          $ref: "#/components/schemas/VariableSettings"
+        value:
+          description: >
+            The current value in the same shape as a page version variable:
+            scalar kinds are strings and arrays are lists of objects. Required:
+            text and number values are non-empty strings, image and file
+            values are file ids, and an array needs at least one item.
+          nullable: true
+    GlobalVariableList:
+      type: object
+      additionalProperties: false
+      required: [items, revision]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/GlobalVariable"
+        revision:
+          type: integer
+          minimum: 0
+          description: 0 until the site saves its variables for the first time.
+    SaveSiteVariablesRequest:
+      type: object
+      additionalProperties: false
+      required: [variables, revision]
+      properties:
+        revision:
+          type: integer
+          minimum: 0
+        variables:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/GlobalVariable"
     File:
       type: object
       additionalProperties: false

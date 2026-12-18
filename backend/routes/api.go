@@ -15,6 +15,7 @@ import (
 	"app/handlers/pageversions"
 	"app/handlers/sitedomains"
 	"app/handlers/sites"
+	"app/handlers/sitevariables"
 	"app/handlers/tlsallow"
 	"app/models"
 )
@@ -53,6 +54,8 @@ func API(route *routing.Router, cfg *config.Config) {
 	api.Get("/v1/sites/{site}/pages/{page}", pages.Show).
 		Where("site", routing.UUID).
 		Where("page", routing.UUID)
+
+	api.Get("/v1/sites/{site}/variables", sitevariables.Show).Where("site", routing.UUID)
 
 	api.Get("/v1/sites/{site}/page-types", pagetypes.Index).Where("site", routing.UUID)
 	api.Get("/v1/sites/{site}/page-types/{type}", pagetypes.Show).
@@ -101,6 +104,7 @@ func API(route *routing.Router, cfg *config.Config) {
 		Where("version", routing.UUID)
 
 	writer := api.Middleware(auth.RequirePermission(models.PermissionContentWrite))
+	writer.Put("/v1/sites/{site}/variables", sitevariables.Update).Where("site", routing.UUID)
 	writer.Post("/v1/sites/{site}/pages", pages.Store).Where("site", routing.UUID)
 	writer.Patch("/v1/sites/{site}/pages/{page}", pages.Update).
 		Where("site", routing.UUID).

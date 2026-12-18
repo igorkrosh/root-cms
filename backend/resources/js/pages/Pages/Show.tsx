@@ -3,11 +3,10 @@ import { Button, Card, Input, Label, ListBox, Select, Tabs, TextArea, TextField 
 import { ExternalLink, Eye, EyeOff, Save, Upload } from 'lucide-react';
 import type { FormEvent } from 'react';
 
-import ArrayField from '@/components/pages/ArrayField';
 import CreateVersionButton from '@/components/pages/CreateVersionButton';
 import DeletePageButton from '@/components/pages/DeletePageButton';
-import FileField from '@/components/pages/FileField';
 import VersionList from '@/components/pages/VersionList';
+import VariableValueField from '@/components/variables/VariableValueField';
 import FormError from '@/components/FormError';
 import { groupColor } from '@/shared/groupColors';
 import type { GroupColor } from '@/shared/groupColors';
@@ -188,72 +187,23 @@ function VersionEditor({
     }
 
     function renderVariable(variable: PageTypeVariable) {
-        const raw = form.data.variables[variable.key];
-        if (variable.type === 'array') {
-            return (
-                <ArrayField
-                    key={variable.key}
-                    errors={form.errors}
-                    files={files}
-                    isDisabled={!canWrite}
-                    path={`variables.${variable.key}`}
-                    siteID={siteID}
-                    value={Array.isArray(raw) ? raw : []}
-                    variable={variable}
-                    onChange={(value) =>
-                        form.setData('variables', {
-                            ...form.data.variables,
-                            [variable.key]: value,
-                        })
-                    }
-                />
-            );
-        }
-        if (variable.type === 'image' || variable.type === 'file') {
-            return (
-                <FileField
-                    key={variable.key}
-                    error={form.errors[`variables.${variable.key}`]}
-                    extensions={variable.settings?.extensions ?? []}
-                    files={files}
-                    isDisabled={!canWrite}
-                    kind={variable.type}
-                    label={variable.label}
-                    siteID={siteID}
-                    value={typeof raw === 'string' ? raw : ''}
-                    onChange={(value) =>
-                        form.setData('variables', {
-                            ...form.data.variables,
-                            [variable.key]: value,
-                        })
-                    }
-                />
-            );
-        }
-
         return (
-            <TextField
-                isDisabled={!canWrite}
+            <VariableValueField
                 key={variable.key}
-                value={typeof raw === 'string' ? raw : variable.default}
-                variant="secondary"
+                errors={form.errors}
+                files={files}
+                isDisabled={!canWrite}
+                path={`variables.${variable.key}`}
+                siteID={siteID}
+                value={form.data.variables[variable.key]}
+                variable={variable}
                 onChange={(value) =>
                     form.setData('variables', {
                         ...form.data.variables,
                         [variable.key]: value,
                     })
                 }
-            >
-                <Label>{variable.label}</Label>
-                <Input
-                    max={variable.type === 'number' ? (variable.settings?.max ?? undefined) : undefined}
-                    min={variable.type === 'number' ? (variable.settings?.min ?? undefined) : undefined}
-                    placeholder={variable.type === 'number' ? undefined : variable.label}
-                    step={variable.type === 'number' ? (variable.settings?.step ?? '1') : undefined}
-                    type={variable.type === 'number' ? 'number' : 'text'}
-                />
-                <FormError>{form.errors[`variables.${variable.key}`]}</FormError>
-            </TextField>
+            />
         );
     }
 

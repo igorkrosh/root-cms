@@ -32,12 +32,18 @@ type PublicItem struct {
 // SEO of the version a published page rolls out, the layout to render through
 // and the values of the page type. It never carries draft or hidden content.
 type PublicPage struct {
-	SiteName  string           `json:"site_name"`
-	Path      string           `json:"path"`
-	Title     string           `json:"title"`
-	SEO       SEO              `json:"seo"`
-	Layout    string           `json:"layout"`
-	Variables []PublicVariable `json:"variables"`
+	SiteName  string                    `json:"site_name"`
+	Path      string                    `json:"path"`
+	Title     string                    `json:"title"`
+	SEO       SEO                       `json:"seo"`
+	Layout    string                    `json:"layout"`
+	Variables []PublicVariable          `json:"variables"`
+	Globals   map[string]PublicVariable `json:"globals"`
+}
+
+type siteVariablesRow struct {
+	Variables db.JSON[[]PageTypeVariable] `db:"variables"`
+	Values    db.JSON[map[string]any]     `db:"values"`
 }
 
 type publicPageRow struct {
@@ -97,7 +103,18 @@ func PublishedPageByPath(ctx context.Context, siteID uuid.UUID, path string) (Pu
 			layout = *row.Layout
 		}
 
-		files, err := listFiles(ctx, siteID, FileIDs(row.TypeVariables.V, row.Variables.V))
+		var globalVariables siteVariablesRow
+		err = db.SelectOneInto(ctx, &globalVariables, `
+			SELECT variables, values FROM site_variables WHERE site_id = ?`, siteID)
+		if db.IsNotFound(err) {
+			globalVariables = siteVariablesRow{}
+		} else if err != nil {
+			return PublicPage{}, err
+		}
+
+		fileIDs := FileIDs(row.TypeVariables.V, row.Variables.V)
+		fileIDs = append(fileIDs, FileIDs(globalVariables.Variables.V, globalVariables.Values.V)...)
+		files, err := listFiles(ctx, siteID, fileIDs)
 		if err != nil {
 			return PublicPage{}, err
 		}
@@ -106,13 +123,11 @@ func PublishedPageByPath(ctx context.Context, siteID uuid.UUID, path string) (Pu
 			filesByID[file.ID] = file
 		}
 
-		variables := make([]PublicVariable, 0, len(row.TypeVariables.V))
-		for _, defined := range row.TypeVariables.V {
-			raw, ok := row.Variables.V[defined.Key]
-			if !ok && defined.Type != "array" {
-				raw = defined.Default
-			}
-			variables = append(variables, publicVariable(defined, raw, filesByID))
+		globals := make(map[string]PublicVariable, len(globalVariables.Variables.V))
+		for _, resolved := range ResolvePublicVariables(
+			globalVariables.Variables.V, globalVariables.Values.V, filesByID,
+		) {
+			globals[resolved.Key] = resolved
 		}
 
 		return PublicPage{
@@ -121,7 +136,8 @@ func PublishedPageByPath(ctx context.Context, siteID uuid.UUID, path string) (Pu
 			Title:     row.Title,
 			SEO:       row.SEO.V,
 			Layout:    layout,
-			Variables: variables,
+			Variables: ResolvePublicVariables(row.TypeVariables.V, row.Variables.V, filesByID),
+			Globals:   globals,
 		}, nil
 	})
 }

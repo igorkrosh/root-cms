@@ -61,6 +61,17 @@ export interface PageTypeVariable {
     settings: VariableSettings | null;
 }
 
+/** One site-wide variable with its current value. */
+export interface GlobalVariable extends PageTypeVariable {
+    value: VariableValue;
+}
+
+/** The site-wide variables and the revision they were read at. */
+export interface GlobalVariableList {
+    items: GlobalVariable[];
+    revision: number;
+}
+
 /** One layout the code ships; a page type renders through it. */
 export interface PageTypeLayout {
     name: string;
