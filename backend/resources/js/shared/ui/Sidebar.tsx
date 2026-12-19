@@ -2,6 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import { pathnameOf } from '../paths';
+import type { SharedProps } from '../types';
 import { isActivePath, resolveHref, SETTINGS_ITEM, SITE_NAV_ITEMS, WORKSPACE_NAV_ITEMS, type NavItem } from './nav';
 import UserMenu from './UserMenu';
 
@@ -14,50 +15,53 @@ function NavList({
     onNavigate?: () => void;
     basePath?: string;
 }) {
-    const { url } = usePage();
+    const { url, props } = usePage<SharedProps>();
     const pathname = pathnameOf(url);
+    const permissions = props.auth?.permissions ?? [];
 
     return (
         <ul className="flex flex-col gap-1">
-            {items.map((item) => {
-                const Icon = item.icon;
+            {items
+                .filter((item) => !item.permission || permissions.includes(item.permission))
+                .map((item) => {
+                    const Icon = item.icon;
 
-                if (item.soon) {
+                    if (item.soon) {
+                        return (
+                            <li key={item.label}>
+                                <span
+                                    aria-disabled="true"
+                                    className="flex cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2 text-sm text-muted/70"
+                                >
+                                    <Icon aria-hidden className="size-[18px] shrink-0" />
+                                    <span className="flex-1">{item.label}</span>
+                                    <span className="text-xs text-muted">Soon</span>
+                                </span>
+                            </li>
+                        );
+                    }
+
+                    const href = resolveHref(item.href, basePath);
+                    const active = item.exact ? pathname === href : isActivePath(pathname, href);
+
                     return (
                         <li key={item.label}>
-                            <span
-                                aria-disabled="true"
-                                className="flex cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2 text-sm text-muted/70"
+                            <Link
+                                aria-current={active ? 'page' : undefined}
+                                className={
+                                    active
+                                        ? 'flex items-center gap-3 rounded-lg bg-surface-secondary px-3 py-2 text-sm font-medium text-surface-secondary-foreground'
+                                        : 'flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-muted transition-colors hover:bg-surface-secondary hover:text-foreground'
+                                }
+                                href={href}
+                                onClick={onNavigate}
                             >
                                 <Icon aria-hidden className="size-[18px] shrink-0" />
-                                <span className="flex-1">{item.label}</span>
-                                <span className="text-xs text-muted">Soon</span>
-                            </span>
+                                {item.label}
+                            </Link>
                         </li>
                     );
-                }
-
-                const href = resolveHref(item.href, basePath);
-                const active = item.exact ? pathname === href : isActivePath(pathname, href);
-
-                return (
-                    <li key={item.label}>
-                        <Link
-                            aria-current={active ? 'page' : undefined}
-                            className={
-                                active
-                                    ? 'flex items-center gap-3 rounded-lg bg-surface-secondary px-3 py-2 text-sm font-medium text-surface-secondary-foreground'
-                                    : 'flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-muted transition-colors hover:bg-surface-secondary hover:text-foreground'
-                            }
-                            href={href}
-                            onClick={onNavigate}
-                        >
-                            <Icon aria-hidden className="size-[18px] shrink-0" />
-                            {item.label}
-                        </Link>
-                    </li>
-                );
-            })}
+                })}
         </ul>
     );
 }

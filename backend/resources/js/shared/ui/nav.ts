@@ -1,13 +1,4 @@
-import {
-    FileText,
-    KeyRound,
-    LayoutDashboard,
-    Layers,
-    Settings,
-    Users,
-    Variable,
-    type LucideIcon,
-} from 'lucide-react';
+import { FileText, KeyRound, LayoutDashboard, Layers, Settings, Users, Variable, type LucideIcon } from 'lucide-react';
 
 /** One sidebar entry. `soon` means the page does not exist yet. */
 export interface NavItem {
@@ -15,6 +6,8 @@ export interface NavItem {
     href: string;
     icon: LucideIcon;
     soon?: boolean;
+    /** Permission required to see the entry. */
+    permission?: string;
     /** Match the path exactly instead of also matching its children. */
     exact?: boolean;
 }
@@ -30,7 +23,7 @@ export const SITE_NAV_ITEMS: NavItem[] = [
 
 /** Workspace-wide navigation, independent of the current site. */
 export const WORKSPACE_NAV_ITEMS: NavItem[] = [
-    { label: 'Users', href: '/users', icon: Users, soon: true },
+    { label: 'Users', href: '/users', icon: Users, permission: 'users:manage' },
 ];
 
 /** The settings entry lives in the sidebar footer. */

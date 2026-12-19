@@ -5,6 +5,16 @@ export interface Site {
     host: string;
 }
 
+/** One panel-managed account and its predefined role. */
+export interface UserAccount {
+    id: string;
+    email: string;
+    role: string;
+    is_active: boolean;
+    created_at: string;
+    updated_at: string;
+}
+
 /** One host of a site. */
 export interface Domain {
     host: string;
