@@ -24,9 +24,9 @@ Monorepo: backend, admin frontend, infrastructure, documentation.
 
 Status: this is the Laravel Go migration branch. The previous backend and the
 admin panel are removed. `backend/` now holds a Laravel Go application that
-serves the Inertia admin panel (sign-in, dashboard, sites and domains, pages and
-versions with explicit publishing, versioned page types and their typed
-variables, and live site-wide global variables) and the
+serves the Inertia admin panel (sign-in, dashboard, users and their roles, sites
+and domains, pages and versions with explicit publishing, versioned page types
+and their typed variables, and live site-wide global variables) and the
 API under `/api/auth/*` and `/api/v1/*` with database-driven permissions.
 `caddy`, `db`, `redis` and `backend` run; sessions live in Postgres and the
 cache in Redis, while the queue is inline. A page type names a registered Laravel

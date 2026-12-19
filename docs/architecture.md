@@ -91,6 +91,15 @@ users with `admin:access` enter; a guest is redirected to `/login`.
 5. `POST /logout` ends the session and sends the browser to `/login`; the API
    face answers `204`. Both are idempotent.
 
+Accounts are listed and edited at `/users` by a user with `users:manage`. Two
+roles are predefined: `admin`, which holds every admin permission, and `user`,
+a public-site account for site features such as comments with no access to the
+admin panel. Administrators create accounts and change an account's email,
+role, password and active state; the last active administrator cannot be
+demoted or blocked, nobody can block their own account, and a new password or a
+block ends that account's sessions. `/api/v1/users` exposes the same operations
+to agents.
+
 Inertia forms carry the `XSRF-TOKEN` cookie value in `X-XSRF-TOKEN`, and
 `ValidateCSRFToken` runs on the web stack only — the JSON API stays token-free as
 before. `m.Proxies` trusts the compose network because Caddy is the only caller:

@@ -103,7 +103,14 @@ uploads through the same endpoints. The public renderer expands array items
 (`Items` with ordered `Fields`) and resolves nested file ids to URLs. More kinds
 add their options to `settings`; blocks, preview links and the `theme/` renderer
 are not ported.
-Tokens, Users and Settings are “Soon”.
+Users are managed at `/users` by accounts with `users:manage`. Two roles are
+predefined: `admin` manages the panel and holds every permission; `user` is a
+public-site account for site features such as comments, has no admin
+permissions and cannot sign in to the panel. The table lists email, role,
+status and lets an administrator create accounts and edit email, role, password
+and blocking. The last active administrator cannot be demoted or blocked, and
+nobody can block their own account. A new password or a block ends the
+account's existing sessions. Tokens and Settings are “Soon”.
 
 The auth and content tables are a new baseline for this Go application, not an
 in-place upgrade of the SQL schema in `db/migrations`: a volume that already ran
@@ -126,14 +133,14 @@ The previous implementation is on `main` and in this branch's history.
 - `bootstrap/app.go` — routes, middleware, drivers, migrations, commands,
   services.
 - `routes/` — `web.go`, `api.go`, `channels.go`.
-- `handlers/` — one package per resource (`sites`, `sitedomains`, `pages`,
-  `pageversions`, `pagepublications`, `pagetypes`, `pagetypeversions`,
-  `sitevariables`, `files`, `tlsallow`, `public`, `auth`);
+- `handlers/` — one package per resource (`users`, `sites`, `sitedomains`,
+  `pages`, `pageversions`, `pagepublications`, `pagetypes`,
+  `pagetypeversions`, `sitevariables`, `files`, `tlsallow`, `public`, `auth`);
   each action
   serves the panel and the API, except `public`, which serves site hosts.
-- `actions/` — the multi-step domain operations (`sites.go`, `pages.go`,
-  `page_types.go`, `site_variables.go`, `variables.go`, `files.go`) and their
-  SQL; every site-scoped query runs inside
+- `actions/` — the multi-step domain operations (`users.go`, `sites.go`,
+  `pages.go`, `page_types.go`, `site_variables.go`, `variables.go`,
+  `files.go`) and their SQL; every site-scoped query runs inside
   `support/tenant`.
 - `support/` — shared plumbing: `tenant` applies the RLS scope in a
   transaction, `api` holds the JSON error body and the Inertia/API face check,
@@ -143,15 +150,17 @@ The previous implementation is on `main` and in this branch's history.
   the framework discovers through `bootstrap`.
 - `database/` — migrations, factories, seeders, schema dumps.
 - `resources/` — `js/pages/` (Inertia pages: `Auth/Login`, `Dashboard`,
-  `Profile`, `Sites/Index`, `Sites/Show`, `Pages/Index`, `Pages/Show`,
-  `PageTypes/Index`, `PageTypes/Show`, `Variables/Show`, `Error`),
+  `Profile`, `Users/Index`, `Sites/Index`, `Sites/Show`, `Pages/Index`,
+  `Pages/Show`, `PageTypes/Index`, `PageTypes/Show`, `Variables/Show`,
+  `Error`),
   `js/layouts/Admin.tsx`, `js/shared/` (`types.ts`, `paths.ts`,
   `ui/` — the sidebar, page header, site switcher, user menu, navigation and
   theme helpers it shares with the pages), `js/components/` (`FormError`,
   `Flash` shows the session `status` flash as a toast and mounts once per
-  layout, `variables/` holds the shared variable definition and value editors,
-  `sites/`, `pages/` and `page-types/` hold the tables, the version lists, the
-  type editor and the create modal), `js/app.tsx`,
+  layout, `users/` holds the create and edit user modals, `variables/` holds
+  the shared variable definition and value editors, `sites/`, `pages/` and
+  `page-types/` hold the tables, the version lists, the type editor and the
+  create modal), `js/app.tsx`,
   `css/app.css` (Tailwind v4 + HeroUI styles), `views/app.html` (root view and
   the pre-paint theme script), `views/layouts/` (public page layouts — Laravel
   views) and `views/public/not_found.html`.
@@ -195,7 +204,9 @@ docker compose run --rm backend ./app admin:bootstrap
   `permissions`) and are read on every request; the panel follows a revoked
   permission without a re-login. `types:manage` guards page-type writes and the
   migration grants it to the `admin` role; choosing a type or type version and
-  filling its variables stays with `content:write`.
+  filling its variables stays with `content:write`. `users:manage` guards the
+  Users page and its API. The seeded `user` role has no permissions, so public
+  site accounts cannot enter the admin panel.
 - `handlers/auth` owns both faces: `/api/auth/*` answers the JSON contract
   (400/401/403/429 shapes, `Cache-Control: no-store`), `/login` and `/logout`
   answer the panel (a redirect, or validation errors). One handler, two route

@@ -17,6 +17,7 @@ import (
 	"app/handlers/sites"
 	"app/handlers/sitevariables"
 	"app/handlers/tlsallow"
+	"app/handlers/users"
 	"app/models"
 )
 
@@ -37,6 +38,11 @@ func API(route *routing.Router, cfg *config.Config) {
 	)
 
 	api.Get("/v1/layouts", layouts.Index)
+
+	userManager := api.Middleware(auth.RequirePermission(models.PermissionUsersManage))
+	userManager.Get("/v1/users", users.Index)
+	userManager.Post("/v1/users", users.Store)
+	userManager.Patch("/v1/users/{user}", users.Update).Where("user", routing.UUID)
 
 	api.Get("/v1/sites", sites.Index)
 	api.Get("/v1/sites/{site}", sites.Show).Where("site", routing.UUID)

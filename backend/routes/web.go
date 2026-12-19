@@ -17,6 +17,7 @@ import (
 	"app/handlers/sitedomains"
 	"app/handlers/sites"
 	"app/handlers/sitevariables"
+	"app/handlers/users"
 	"app/models"
 )
 
@@ -32,6 +33,13 @@ func Web(route *routing.Router, cfg *config.Config) {
 	)
 	panel.Get("/", auth.Dashboard).Name("dashboard")
 	panel.Get("/profile", auth.Profile).Name("profile")
+
+	userManager := panel.Middleware(auth.RequirePermission(models.PermissionUsersManage))
+	userManager.Get("/users", users.Index).Name("users.index")
+	userManager.Post("/users", users.Store).Name("users.store")
+	userManager.Patch("/users/{user}", users.Update).
+		Name("users.update").
+		Where("user", routing.UUID)
 
 	panel.Get("/sites", sites.Index).Name("sites.index")
 	panel.Get("/sites/{site}", sites.Show).Name("sites.show").Where("site", routing.UUID)

@@ -15,10 +15,14 @@ const (
 	PermissionContentWrite   = "content:write"
 	PermissionContentPublish = "content:publish"
 	PermissionTypesManage    = "types:manage"
+	PermissionUsersManage    = "users:manage"
 )
 
 // RoleAdmin is the role that holds every admin permission.
 const RoleAdmin = "admin"
+
+// RoleUser is the public-site account role. It has no admin permissions.
+const RoleUser = "user"
 
 // User is a platform account; the auth.Session middleware loads it from the
 // session on every request. The Auth* methods below keep the framework from

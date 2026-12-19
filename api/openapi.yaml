@@ -9,6 +9,11 @@ info:
 tags:
   - name: auth
     description: Admin sessions. The session is an httpOnly cookie `cms_session`.
+  - name: users
+    description: >
+      Accounts and their predefined roles. Administrators manage the panel and
+      its users; public site users are accounts for the site itself and have no
+      admin permissions.
   - name: sites
     description: >
       Sites and their primary domain. A site is the tenancy boundary: every piece
@@ -55,6 +60,154 @@ paths:
                 $ref: "#/components/schemas/LayoutList"
         "401":
           description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      summary: Accounts and their roles
+      description: >
+        Requires `users:manage`. Includes administrators and public site users.
+      parameters:
+        - name: limit
+          in: query
+          description: Page size, 1–100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: A page of accounts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserAccountList"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `users:manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: createUser
+      tags: [users]
+      summary: Create an account with a predefined role
+      description: >
+        Requires `users:manage`. Creates an active account. Role `admin` grants
+        every admin permission; role `user` is a public site account with no
+        access to the admin panel.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserRequest"
+      responses:
+        "201":
+          description: The created account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserAccount"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `users:manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The email already belongs to an account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The email, password or role is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/users/{userID}:
+    parameters:
+      - name: userID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: updateUser
+      tags: [users]
+      summary: Update an account
+      description: >
+        Requires `users:manage`. Changes the email, role and active state, and
+        replaces the password when a non-empty password is sent. The last active
+        administrator cannot be demoted or blocked, and an account cannot block
+        itself. A new password or a block ends the account's existing sessions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserRequest"
+      responses:
+        "200":
+          description: The updated account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserAccount"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `users:manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >
+            Email already taken, the last active administrator would be removed,
+            or the caller tried to block their own account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The email, role, active state or password is invalid.
           content:
             application/json:
               schema:
@@ -1863,6 +2016,78 @@ components:
           type: array
           items:
             type: string
+    UserRole:
+      type: string
+      enum: [admin, user]
+      description: >
+        `admin` manages the panel and its users; `user` is a public site account
+        with no admin permissions.
+    UserAccount:
+      type: object
+      additionalProperties: false
+      required: [id, email, role, is_active, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        role:
+          $ref: "#/components/schemas/UserRole"
+        is_active:
+          type: boolean
+          description: A blocked account cannot sign in or keep a session.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    UserAccountList:
+      type: object
+      additionalProperties: false
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserAccount"
+        total:
+          type: integer
+    CreateUserRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password, role]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          minLength: 12
+          description: At least 12 characters and at most 72 bytes.
+        role:
+          $ref: "#/components/schemas/UserRole"
+    UpdateUserRequest:
+      type: object
+      additionalProperties: false
+      required: [email, role, is_active]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          description: >
+            A new password of at least 12 characters and at most 72 bytes. An
+            empty string keeps the current password.
+        role:
+          $ref: "#/components/schemas/UserRole"
+        is_active:
+          type: boolean
     Site:
       type: object
       additionalProperties: false
