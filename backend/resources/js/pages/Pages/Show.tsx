@@ -8,8 +8,6 @@ import DeletePageButton from '@/components/pages/DeletePageButton';
 import VersionList from '@/components/pages/VersionList';
 import VariableValueField from '@/components/variables/VariableValueField';
 import FormError from '@/components/FormError';
-import { groupColor } from '@/shared/groupColors';
-import type { GroupColor } from '@/shared/groupColors';
 import type {
     List,
     Page,
@@ -207,23 +205,18 @@ function VersionEditor({
         );
     }
 
-    const ungroupedVariables = (typeVersion?.variables ?? []).filter((variable) => variable.group === '');
-    const groupBlocks: { group: string; variables: PageTypeVariable[] }[] = [];
+    const categories: { key: string; label: string; variables: PageTypeVariable[] }[] = [];
     for (const variable of typeVersion?.variables ?? []) {
-        if (variable.group === '') {
-            continue;
-        }
-        const last = groupBlocks[groupBlocks.length - 1];
-        if (last?.group === variable.group) {
-            last.variables.push(variable);
+        const key = variable.group === '' ? '__uncategorized' : variable.group;
+        const category = categories.find((item) => item.key === key);
+        if (category) {
+            category.variables.push(variable);
         } else {
-            groupBlocks.push({ group: variable.group, variables: [variable] });
-        }
-    }
-    const groupColors = new Map<string, GroupColor>();
-    for (const block of groupBlocks) {
-        if (!groupColors.has(block.group)) {
-            groupColors.set(block.group, groupColor(block.group));
+            categories.push({
+                key,
+                label: variable.group === '' ? 'Uncategorized' : variable.group,
+                variables: [variable],
+            });
         }
     }
     const contentNote = typeVersion ? (
@@ -317,8 +310,8 @@ function VersionEditor({
                             General
                             <Tabs.Indicator />
                         </Tabs.Tab>
-                        <Tabs.Tab id="content">
-                            Content
+                        <Tabs.Tab id="variables">
+                            Variables
                             <Tabs.Indicator />
                         </Tabs.Tab>
                         <Tabs.Tab id="versions">
@@ -335,7 +328,7 @@ function VersionEditor({
                                 <Card.Header>
                                     <Card.Title>Page type</Card.Title>
                                     <Card.Description>
-                                        The type names the layout and the content fields the Content tab shows.
+                                        The type names the layout and the variable fields the Variables tab shows.
                                     </Card.Description>
                                 </Card.Header>
                                 <Card.Content className="flex flex-col gap-3">
@@ -652,54 +645,71 @@ function VersionEditor({
                     </div>
                 </Tabs.Panel>
 
-                <Tabs.Panel className="pt-4" id="content">
+                <Tabs.Panel className="pt-4" id="variables">
                     {typeVersion ? (
                         typeVersion.variables.length === 0 ? (
                             <Card>
                                 <Card.Header>
-                                    <Card.Title>{pageType?.name ?? 'Page'} content</Card.Title>
+                                    <Card.Title>{pageType?.name ?? 'Page'} variables</Card.Title>
                                     <Card.Description>{contentNote}</Card.Description>
                                 </Card.Header>
                                 <Card.Content>
                                     <p className="text-sm text-muted">This type defines no fields.</p>
                                 </Card.Content>
                             </Card>
+                        ) : categories.length === 1 ? (
+                            <Card>
+                                <Card.Header>
+                                    <Card.Title>{pageType?.name ?? 'Page'} variables</Card.Title>
+                                    <Card.Description>{contentNote}</Card.Description>
+                                </Card.Header>
+                                <Card.Content className="flex flex-col gap-4">
+                                    {categories[0].variables.map((variable) => renderVariable(variable))}
+                                </Card.Content>
+                            </Card>
                         ) : (
                             <div className="flex flex-col gap-4">
-                                {ungroupedVariables.length === 0 ? (
-                                    <div className="space-y-1">
-                                        <h2 className="text-lg font-semibold tracking-tight">
-                                            {pageType?.name ?? 'Page'} content
-                                        </h2>
-                                        <p className="text-sm text-muted">{contentNote}</p>
-                                    </div>
-                                ) : (
-                                    <Card>
-                                        <Card.Header>
-                                            <Card.Title>{pageType?.name ?? 'Page'} content</Card.Title>
-                                            <Card.Description>{contentNote}</Card.Description>
-                                        </Card.Header>
-                                        <Card.Content className="flex flex-col gap-4">
-                                            {ungroupedVariables.map((variable) => renderVariable(variable))}
-                                        </Card.Content>
-                                    </Card>
-                                )}
-                                {groupBlocks.map((block) => {
-                                    const color = groupColors.get(block.group);
-                                    return (
-                                        <Card
-                                            key={`${block.group}-${block.variables[0].key}`}
-                                            className={`shadow-none ${color?.section ?? ''}`}
+                                <div className="space-y-1">
+                                    <h2 className="text-lg font-semibold tracking-tight">
+                                        {pageType?.name ?? 'Page'} variables
+                                    </h2>
+                                    <p className="text-sm text-muted">{contentNote}</p>
+                                </div>
+                                <Tabs
+                                    align="start"
+                                    className="w-full items-start"
+                                    defaultSelectedKey={categories[0].key}
+                                    orientation="vertical"
+                                    style={{ flexDirection: 'row-reverse' }}
+                                    variant="secondary"
+                                >
+                                    <Tabs.ListContainer className="w-48 shrink-0">
+                                        <Tabs.List aria-label="Variable categories">
+                                            {categories.map((category) => (
+                                                <Tabs.Tab key={category.key} id={category.key}>
+                                                    {category.label}
+                                                    <Tabs.Indicator />
+                                                </Tabs.Tab>
+                                            ))}
+                                        </Tabs.List>
+                                    </Tabs.ListContainer>
+                                    {categories.map((category) => (
+                                        <Tabs.Panel
+                                            key={category.key}
+                                            className="min-w-0 flex-1 ps-0 ms-0"
+                                            id={category.key}
                                         >
-                                            <Card.Header>
-                                                <Card.Title>{block.group}</Card.Title>
-                                            </Card.Header>
-                                            <Card.Content className="flex flex-col gap-4">
-                                                {block.variables.map((variable) => renderVariable(variable))}
-                                            </Card.Content>
-                                        </Card>
-                                    );
-                                })}
+                                            <Card>
+                                                <Card.Header>
+                                                    <Card.Title>{category.label}</Card.Title>
+                                                </Card.Header>
+                                                <Card.Content className="flex flex-col gap-4">
+                                                    {category.variables.map((variable) => renderVariable(variable))}
+                                                </Card.Content>
+                                            </Card>
+                                        </Tabs.Panel>
+                                    ))}
+                                </Tabs>
                             </div>
                         )
                     ) : (

@@ -9,6 +9,16 @@
 
 @source inline("flex items-center justify-between gap-1 rounded-md border border-gray-200 border-gray-300 border-gray-900 bg-gray-900 hover:bg-gray-50 px-3 py-1.5 text-sm text-white text-gray-400 text-gray-700");
 
+/* Keep the layout width stable when a tab switch changes page height. */
+html {
+    scrollbar-gutter: stable;
+}
+
+/* Vertical line indicator slides along the rail without morphing width/height. */
+.tabs--secondary[data-orientation='vertical'] .tabs__indicator {
+    transition-property: translate;
+}
+
 @theme {
     --font-sans:
         'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
