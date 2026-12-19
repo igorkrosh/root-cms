@@ -4,7 +4,7 @@ Root CMS is a multi-site CMS for building and running websites — designed to b
 driven by agents as much as by people.
 
 The application is one Laravel Go binary in `backend/`: the REST API, the Inertia
-admin panel, the public renderer and the queue.
+admin panel, the public renderer and an inline queue.
 
 ## How it works
 
@@ -23,24 +23,29 @@ admin panel, the public renderer and the queue.
 
 ## What works today
 
-- **Admin panel:** sign-in, dashboard, sites and their domains, and pages with
-  mutable versions — edit, fork, publish, hide, roll back and delete. A page
-  pins a site-scoped page type and may pin one of its versions.
+- **Admin panel:** sign-in, dashboard, users and their roles, sites and their
+  domains, site-wide global variables, and pages with mutable versions — edit,
+  fork, publish, hide and delete. A page pins a site-scoped page type and may
+  pin one of its versions.
 - **Page types:** versions with an optional name and comment, a registered
-  layout, ordered text variables, explicit roll-out to every page that follows
-  the active version, a forced roll-out that clears per-page pins, and guarded
-  deletion.
+  layout, and typed variables (`text`, `number`, `image`, `file`, `array`) with
+  defaults, grouping and type-specific settings; explicit roll-out to every
+  page that follows the active version, a forced roll-out that clears per-page
+  pins, and guarded deletion.
+- **Files:** uploads up to 8 MiB on the public disk (SVGs pass a drawing-only
+  allowlist) and renaming, used by image, file and array variables.
 - **Public rendering:** a published page on a site host renders the effective
-  type version's layout (or `base`) with the title, SEO and the text variables.
-- **API:** `/api/auth/*` and `/api/v1/*` over framework sessions,
-  database-driven permissions and Postgres-backed sessions;
-  [`api/openapi.yaml`](api/openapi.yaml) is the contract.
+  type version's layout (or `base`) with the title, SEO, resolved page
+  variables and site-wide globals; array items and nested files are expanded.
+- **API:** `/api/auth/*` and `/api/v1/*` over cookie sessions backed by
+  Postgres, with database-driven permissions; [`api/openapi.yaml`](api/openapi.yaml)
+  is the contract.
 - **Infrastructure:** Caddy terminates TLS and routes by host, Postgres is the
   source of truth with fail-closed RLS, Redis holds the cache and rate limits.
   The queue is inline.
 
-Not ported yet: blocks and rich text, signed preview links, media, agent tokens
-and the MCP adapter.
+Not ported yet: blocks and rich text, signed preview links, a media library,
+agent tokens and the MCP adapter.
 
 ## Repository layout
 
@@ -61,10 +66,12 @@ local CA and dev hosts, is in [docs/guides/local-dev.md](docs/guides/local-dev.m
 
 ```bash
 cp .env.example .env
-# Fill in the required secrets; the environment refuses to start without them:
-#   INTERNAL_API_SECRET, PREVIEW_SECRET, DATABASE_PASSWORD,
-#   DATABASE_APP_PASSWORD, ADMIN_EMAIL, ADMIN_PASSWORD
+# Fill in the required values; the environment refuses to start without them:
+#   APP_KEY (base64: + openssl rand -base64 32), INTERNAL_API_SECRET,
+#   DATABASE_PASSWORD, DATABASE_APP_PASSWORD, ADMIN_EMAIL, ADMIN_PASSWORD
 # Generate secrets with: openssl rand -hex 32
+# .env enables the dev overlay (COMPOSE_FILE), so this starts Go and Vite in
+# hot-reload mode; see the local setup guide for the release image.
 docker compose up -d
 
 # Migrations run as the schema owner; the first admin is created as the app role.

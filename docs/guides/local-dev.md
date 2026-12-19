@@ -19,9 +19,9 @@ From the repository root:
 
 ```bash
 cp .env.example .env
-# fill in the required secrets, the environment does not start without them:
-#   INTERNAL_API_SECRET, PREVIEW_SECRET, DATABASE_PASSWORD,
-#   DATABASE_APP_PASSWORD, ADMIN_EMAIL, ADMIN_PASSWORD
+# fill in the required values, the environment does not start without them:
+#   APP_KEY (base64: + openssl rand -base64 32), INTERNAL_API_SECRET,
+#   DATABASE_PASSWORD, DATABASE_APP_PASSWORD, ADMIN_EMAIL, ADMIN_PASSWORD
 openssl rand -hex 32
 docker compose up -d
 # Migrations run as the schema owner; the admin bootstrap runs as the app role.
@@ -273,8 +273,8 @@ must stay 80 and 443, otherwise ACME cannot validate the domain.
 | `APP_DEBUG` | `true` | Detailed error pages; `false` in prod |
 | `APP_KEY` | — | Required; encrypts cookies and sessions (`base64:` + `openssl rand -base64 32`) |
 | `INTERNAL_API_SECRET` | — | Required; shared secret for `/api/internal/tls/allow` |
-| `PREVIEW_SECRET` | — | Required; signs short-lived version preview links (32+ chars) |
-| `PREVIEW_TTL` | `15m` | Lifetime of a preview link, as a Go duration |
+| `PREVIEW_SECRET` | — | Reserved for signed preview links (not used yet) |
+| `PREVIEW_TTL` | `15m` | Reserved for the preview link lifetime (not used yet) |
 | `DATABASE_USER` | `root_cms` | Schema owner and migration role (image superuser) |
 | `DATABASE_PASSWORD` | — | Required; password of `DATABASE_USER` |
 | `DATABASE_NAME` | `root_cms` | Database name |
