@@ -128,6 +128,9 @@ services:
       SESSION_ENCRYPT: "true"
       CACHE_STORE: redis
       QUEUE_CONNECTION: sync
+      # Client layouts and assets live outside the core binary; updates leave
+      # this directory untouched.
+      EXTENSIONS_DIR: ${EXTENSIONS_DIR:-extensions}
     depends_on:
       db:
         condition: service_healthy
@@ -136,6 +139,8 @@ services:
     volumes:
       # Uploaded images live on the public disk and outlive the container.
       - backend_storage:/app/storage/app/public
+      # Client-owned layouts and assets; never part of the core image.
+      - ./backend/extensions:/app/extensions:ro
     networks:
       - internal
     healthcheck:
