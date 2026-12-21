@@ -9,7 +9,7 @@ import (
 	"go.laravel.com/db"
 	"uuid"
 
-	"app/support/tenant"
+	"github.com/igorkrosh/root-cms/backend/support/tenant"
 )
 
 // SiteVariableSet is the site-wide variable definitions and their current

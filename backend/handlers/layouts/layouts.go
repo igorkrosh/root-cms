@@ -5,7 +5,7 @@ package layouts
 import (
 	"go.laravel.com/web"
 
-	pagelayouts "app/support/layouts"
+	pagelayouts "github.com/igorkrosh/root-cms/backend/support/layouts"
 )
 
 // Index lists the registered layouts with their titles.

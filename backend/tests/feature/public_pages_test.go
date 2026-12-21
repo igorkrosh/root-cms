@@ -7,9 +7,9 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/view"
 
-	"app/models"
-	"app/support/layouts"
-	"app/tests"
+	"github.com/igorkrosh/root-cms/backend/models"
+	"github.com/igorkrosh/root-cms/backend/support/layouts"
+	"github.com/igorkrosh/root-cms/backend/tests"
 )
 
 func TestThePublicHostRendersAPublishedPage(t *testing.T) {

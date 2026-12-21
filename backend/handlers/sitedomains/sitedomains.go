@@ -12,10 +12,10 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
-	"app/actions"
-	"app/handlers/sites"
-	"app/models"
-	"app/support/api"
+	"github.com/igorkrosh/root-cms/backend/actions"
+	"github.com/igorkrosh/root-cms/backend/handlers/sites"
+	"github.com/igorkrosh/root-cms/backend/models"
+	"github.com/igorkrosh/root-cms/backend/support/api"
 )
 
 type newDomain struct {

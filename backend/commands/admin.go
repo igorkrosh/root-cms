@@ -12,7 +12,7 @@ import (
 	"go.laravel.com/hash"
 	"go.laravel.com/model"
 
-	"app/models"
+	"github.com/igorkrosh/root-cms/backend/models"
 )
 
 // BootstrapAdmin creates the first admin from ADMIN_EMAIL and ADMIN_PASSWORD

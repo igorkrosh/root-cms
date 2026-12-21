@@ -12,7 +12,7 @@ import (
 
 	"go.laravel.com/db"
 
-	"app/support/tenant"
+	"github.com/igorkrosh/root-cms/backend/support/tenant"
 )
 
 const (

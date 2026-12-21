@@ -1,0 +1,35 @@
+# Deploy and update
+
+Deployments run the core image with Postgres, Redis and Caddy from
+`docker-compose.yml`. The backend binary embeds the admin panel and migrations;
+only `storage/` and the client `extensions/` directory live beside it.
+
+## Update
+
+Run from the repository root on the target host:
+
+```bash
+# 1. Back up the database first.
+infrastructure/db/scripts/backup.sh
+
+# 2. Pull the new release tag / image and rebuild the client image if it has
+#    Go extensions. The compose `backend` image tag is pinned in the client repo.
+
+# 3. Apply migrations as the schema owner (never the runtime app role).
+set -a; . ./.env; set +a
+docker compose run --rm \
+  -e DATABASE_URL="postgres://$DATABASE_USER:$DATABASE_PASSWORD@db:5432/$DATABASE_NAME?sslmode=disable" \
+  backend ./app migrate --force
+
+# 4. Restart and verify.
+docker compose up -d backend
+curl -fsS https://admin.<APP_DOMAIN>/api/healthz
+```
+
+Migrations are forward-only. Keep them expand/contract so the previous binary
+keeps working during the restart; roll back the image tag only while the schema
+remains compatible with it. The client `extensions/` directory and database
+content (pages, versions, page types, variables, files) survive the update.
+
+`EXTENSIONS_DIR` mounts the client layouts and assets; it is not part of the
+core image. See [extending.md](extending.md) for the client repository layout.

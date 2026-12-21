@@ -16,10 +16,10 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
-	"app/actions"
-	"app/models"
-	"app/support/api"
-	"app/support/layouts"
+	"github.com/igorkrosh/root-cms/backend/actions"
+	"github.com/igorkrosh/root-cms/backend/models"
+	"github.com/igorkrosh/root-cms/backend/support/api"
+	"github.com/igorkrosh/root-cms/backend/support/layouts"
 )
 
 // Variable is one field of a page type. Default is optional; null and an

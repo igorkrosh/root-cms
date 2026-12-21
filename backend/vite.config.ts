@@ -10,7 +10,8 @@ import { defineConfig, lazyPlugins } from 'vite-plus';
 const appURL = new URL(process.env.APP_URL ?? 'https://admin.root-cms.localhost');
 const secure = appURL.protocol === 'https:';
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+    base: command === 'build' ? '/vendor/root-cms/' : '/',
     resolve: {
         alias: { '@': fileURLToPath(new URL('./resources/js', import.meta.url)) },
     },
@@ -46,4 +47,4 @@ export default defineConfig({
         },
         watch: { ignored: ['**/storage/**'] },
     },
-});
+}));

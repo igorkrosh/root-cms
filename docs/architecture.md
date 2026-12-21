@@ -27,7 +27,7 @@ title, SEO and variables.
 | Container | Role | Status |
 |---|---|---|
 | `caddy` | The only exposed entry point: TLS and host routing | implemented |
-| `backend` | Laravel Go: REST API, host resolution, Inertia admin panel, pages and public renderer, queue worker | auth, the panel, sites, pages, versioned page types and a view-based renderer implemented; the `templ` theme and blocks are next |
+| `backend` | Importable Laravel Go module: REST API, host resolution, embedded Inertia admin panel, pages and public renderer, queue worker | auth, the panel, sites, pages, versioned page types, embedded admin assets and client extension layouts implemented; the `templ` theme and blocks are next |
 | `frontend` | Admin panel (Next.js); replaced by Inertia pages inside `backend/` | removed on this branch |
 | `db` | Postgres 18, the source of truth | implemented |
 | `redis` | Rate limits now; rendered pages and invalidation planned | implemented |
@@ -65,7 +65,9 @@ client ──► caddy :80/:443
   return `404` with `{"code": "not_found", "message": "..."}`; `/healthz` stays
   dependency-free liveness.
 - `/assets/theme.css` is served by the same public handler from the embedded
-  built-in theme; it is not a page and not a per-site setting.
+  built-in theme; it is not a page and not a per-site setting. The embedded
+  admin assets at `/vendor/root-cms/*` and extension assets at
+  `/vendor/extensions/*` are served by the router on every host.
 
 ## Admin authentication
 
@@ -313,8 +315,19 @@ costs performance, never data, so there is no data volume and no persistence
 | `db` | `pg_isready` inside the container |
 | `redis` | `redis-cli ping` inside the container |
 
+## Extensions
+
+The core is the Go module `github.com/igorkrosh/root-cms/backend`; a client
+binary calls `cms.Run(extensions...)` and compiles Go extensions in. The
+client-owned `EXTENSIONS_DIR` (mounted at `/app/extensions`) holds layouts and
+public assets registered under the `extensions` namespace; a layout with the
+same name shadows a built-in one. The Vite/Inertia build is embedded in the
+binary and served at `/vendor/root-cms/`. See
+[ADR 0017](adr/0017-go-extension-package.md) and
+[guides/extending.md](guides/extending.md).
+
 ## Configuration
 
 Secrets come only from env; `.env.example` lists every key and `.env` is
 gitignored. Local setup and the env table: [guides/local-dev.md](guides/local-dev.md).
-Deploy guide is planned (`guides/deploy.md`).
+Deploy and update: [guides/deploy.md](guides/deploy.md).

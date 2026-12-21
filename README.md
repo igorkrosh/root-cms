@@ -49,9 +49,10 @@ agent tokens and the MCP adapter.
 
 ## Repository layout
 
-- `backend/` — Laravel Go application: API, Inertia admin panel, public
-  renderer and the queue (inline today). Rules in
-  [backend/AGENTS.md](backend/AGENTS.md).
+- `backend/` — importable Go module (`github.com/igorkrosh/root-cms/backend`)
+  with `cms.Run` as the public entry point, the embedded Inertia admin panel,
+  the API, public renderer and queue (inline today); client layouts and Go
+  extensions live outside the core. Rules in [backend/AGENTS.md](backend/AGENTS.md).
 - `infrastructure/` — Caddy, Postgres, Redis and helper scripts.
 - `docs/` — architecture, content model, local setup and ADRs.
 - `api/openapi.yaml` — the REST contract and the single source of truth for the
@@ -95,7 +96,10 @@ published pages.
   types.
 - [Local setup](docs/guides/local-dev.md) — env, CA and dev hosts.
 - [Architecture decisions](docs/adr/) — why the design is what it is.
-- Planned: the agent guide (`docs/agents.md`) and the deploy guide.
+- Planned: the agent guide (`docs/agents.md`).
+
+- [Extending](docs/guides/extending.md) — client repositories and extensions.
+- [Deploy](docs/guides/deploy.md) — updating a deployment.
 
 ## Design rules
 

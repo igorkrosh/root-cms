@@ -11,29 +11,36 @@ import (
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/inertia"
 	"go.laravel.com/middleware"
+	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"app/actions"
-	"app/commands"
-	"app/database/migrations"
-	"app/database/schema"
-	"app/database/seeders"
-	"app/handlers/public"
-	"app/jobs"
-	"app/listeners"
-	"app/models"
-	"app/resources"
-	"app/routes"
-	"app/services"
+	"github.com/igorkrosh/root-cms/backend/actions"
+	"github.com/igorkrosh/root-cms/backend/commands"
+	"github.com/igorkrosh/root-cms/backend/database/migrations"
+	"github.com/igorkrosh/root-cms/backend/database/schema"
+	"github.com/igorkrosh/root-cms/backend/database/seeders"
+	"github.com/igorkrosh/root-cms/backend/handlers/public"
+	"github.com/igorkrosh/root-cms/backend/jobs"
+	"github.com/igorkrosh/root-cms/backend/listeners"
+	"github.com/igorkrosh/root-cms/backend/models"
+	"github.com/igorkrosh/root-cms/backend/resources"
+	"github.com/igorkrosh/root-cms/backend/routes"
+	"github.com/igorkrosh/root-cms/backend/services"
+	"github.com/igorkrosh/root-cms/backend/support/extensions"
+	"github.com/igorkrosh/root-cms/backend/support/frontend"
 )
 
 func Options() laravel.Options {
 	return laravel.Options{
+		Packages: []laravel.Package{frontend.Package{}, extensions.Package{}},
 		Routes: laravel.Routes{
 			Web:      routes.Web,
 			API:      routes.API,
 			Channels: routes.Channels,
 			Health:   "/up",
+			Bare: func(route *routing.Router, cfg *config.Config) {
+				route.Handle("GET /favicon.ico", frontend.FaviconHandler())
+			},
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			// Public hosts answer from the renderer; the panel and its API live
@@ -69,8 +76,9 @@ func Options() laravel.Options {
 				ErrorPage: "Error",
 			})
 		},
-		Errors: web.Errors{Render: renderError},
-		Views:  resources.Views,
+		Errors:    web.Errors{Render: renderError},
+		Views:     resources.Views,
+		ViewFuncs: frontend.Funcs,
 
 		Users: []laravel.UserProvider{laravel.Users[models.User](models.Users{})},
 

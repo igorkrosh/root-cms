@@ -24,6 +24,7 @@ rules, an ADR explains the reasoning behind them.
 | [0014](0014-laravel-go-backend.md) | Laravel Go backend and Inertia admin panel | accepted; supersedes 0005 and 0006 |
 | [0015](0015-page-types.md) | Page types: site-scoped layout and text variables | accepted; supersedes 0013; versioning superseded by 0016 |
 | [0016](0016-page-type-versions.md) | Versioned page types: active version, explicit rollout and per-page pins | accepted; supersedes the versioning part of 0015 |
+| [0017](0017-go-extension-package.md) | Go extension package, client extensions directory and embedded admin assets | accepted |
 
 Planned, written together with the implementation: agent API.
 The number is assigned when the ADR is written, so it has none yet.

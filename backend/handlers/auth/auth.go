@@ -22,7 +22,7 @@ import (
 	"go.laravel.com/rate"
 	"go.laravel.com/web"
 
-	"app/models"
+	"github.com/igorkrosh/root-cms/backend/models"
 )
 
 // loginLimit is the attempt budget of one account, whatever address it comes

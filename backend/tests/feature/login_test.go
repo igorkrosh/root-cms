@@ -6,8 +6,8 @@ import (
 
 	"go.laravel.com/db"
 
-	"app/models"
-	"app/tests"
+	"github.com/igorkrosh/root-cms/backend/models"
+	"github.com/igorkrosh/root-cms/backend/tests"
 )
 
 func TestAGuestIsSentToTheLoginPage(t *testing.T) {

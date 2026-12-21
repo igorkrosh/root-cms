@@ -8,17 +8,17 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"app/handlers/auth"
-	"app/handlers/pagepublications"
-	"app/handlers/pages"
-	"app/handlers/pagetypes"
-	"app/handlers/pagetypeversions"
-	"app/handlers/pageversions"
-	"app/handlers/sitedomains"
-	"app/handlers/sites"
-	"app/handlers/sitevariables"
-	"app/handlers/users"
-	"app/models"
+	"github.com/igorkrosh/root-cms/backend/handlers/auth"
+	"github.com/igorkrosh/root-cms/backend/handlers/pagepublications"
+	"github.com/igorkrosh/root-cms/backend/handlers/pages"
+	"github.com/igorkrosh/root-cms/backend/handlers/pagetypes"
+	"github.com/igorkrosh/root-cms/backend/handlers/pagetypeversions"
+	"github.com/igorkrosh/root-cms/backend/handlers/pageversions"
+	"github.com/igorkrosh/root-cms/backend/handlers/sitedomains"
+	"github.com/igorkrosh/root-cms/backend/handlers/sites"
+	"github.com/igorkrosh/root-cms/backend/handlers/sitevariables"
+	"github.com/igorkrosh/root-cms/backend/handlers/users"
+	"github.com/igorkrosh/root-cms/backend/models"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {

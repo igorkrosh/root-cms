@@ -1,11 +1,7 @@
 package main
 
-import (
-	laravel "go.laravel.com"
-
-	"app/bootstrap"
-)
+import "github.com/igorkrosh/root-cms/backend/cms"
 
 func main() {
-	laravel.Run(bootstrap.Options())
+	cms.Run()
 }

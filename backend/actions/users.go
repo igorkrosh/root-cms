@@ -13,7 +13,7 @@ import (
 	"go.laravel.com/hash"
 	"go.laravel.com/model"
 
-	"app/models"
+	"github.com/igorkrosh/root-cms/backend/models"
 )
 
 // MinUserPasswordLength is the minimum length of a password set from the panel.
