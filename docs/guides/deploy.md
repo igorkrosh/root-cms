@@ -4,6 +4,18 @@ Deployments run the core image with Postgres, Redis and Caddy from
 `docker-compose.yml`. The backend binary embeds the admin panel and migrations;
 only `storage/` and the client `extensions/` directory live beside it.
 
+## Release a module version
+
+From the repository root on a clean `main`:
+
+```bash
+infrastructure/scripts/release-module.sh 1.4.0
+git push origin backend/v1.4.0
+```
+
+This creates a release commit with the embedded admin assets and tags it
+`backend/v1.4.0`; the image for the same release is tagged `v1.4.0`.
+
 ## Update
 
 Run from the repository root on the target host:

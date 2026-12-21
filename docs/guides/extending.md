@@ -80,8 +80,21 @@ from the client's Go module, not loaded from this directory.
 
 The Inertia/Vite build is embedded in the core binary and served at
 `/vendor/root-cms/*`. `npm run build` must run before `go build`; the Dockerfile
-does this in its assets stage. Release tags created for Go modules include the
-built files so clients fetch a complete module.
+does this in its assets stage.
+
+Go module releases are tagged `backend/vX.Y.Z` on a detached child commit with
+the built `backend/public/build`; `main` keeps that directory ignored. From the
+repository root, on a clean tree with the release version chosen:
+
+```bash
+infrastructure/scripts/release-module.sh 1.4.0
+git push origin backend/v1.4.0
+```
+
+The script builds in a temporary worktree with `npm ci && npm run build` and
+creates a local annotated tag; pushing it publishes the module. Clients then
+pin `github.com/igorkrosh/root-cms/backend v1.4.0` and need no Node build for
+the core panel. See [ADR 0018](../adr/0018-go-module-release-tags.md).
 
 ## Updating
 
