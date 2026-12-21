@@ -16,6 +16,21 @@ git push origin backend/v1.4.0
 This creates a release commit with the embedded admin assets and tags it
 `backend/v1.4.0`; the image for the same release is tagged `v1.4.0`.
 
+Publish the matching multi-arch image to GHCR from a checkout of the tag:
+
+```bash
+docker buildx build --platform linux/amd64,linux/arm64 \
+  --build-arg VERSION=v1.4.0 \
+  --build-arg REVISION="$(git rev-parse --short backend/v1.4.0)" \
+  -t ghcr.io/igorkrosh/root-cms:v1.4.0 \
+  -t ghcr.io/igorkrosh/root-cms:latest \
+  --push backend
+```
+
+The OCI labels in `backend/Dockerfile` link the package to the repository
+through `org.opencontainers.image.source`; make a new package public once in
+its GitHub package settings.
+
 ## Update
 
 Run from the repository root on the target host:

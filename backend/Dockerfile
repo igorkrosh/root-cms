@@ -23,6 +23,14 @@ RUN apk add --no-cache nodejs npm
 RUN npm ci
 
 FROM alpine:3.22
+ARG VERSION=dev
+ARG REVISION=unknown
+LABEL org.opencontainers.image.title="Root CMS"
+LABEL org.opencontainers.image.source="https://github.com/igorkrosh/root-cms"
+LABEL org.opencontainers.image.url="https://github.com/igorkrosh/root-cms"
+LABEL org.opencontainers.image.licenses="Apache-2.0"
+LABEL org.opencontainers.image.version="${VERSION}"
+LABEL org.opencontainers.image.revision="${REVISION}"
 RUN apk add --no-cache ca-certificates tzdata
 WORKDIR /app
 COPY --from=build /app/app ./app
