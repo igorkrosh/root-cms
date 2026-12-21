@@ -22,7 +22,9 @@ system. The rest of this file describes the target state.
 - `redis/` — `redis.conf` for the cache instance (no persistence: it holds
   rendered pages and counters only).
 - `scripts/` — host-side helpers for the whole environment: `map-local-domain.sh`
-  and `.ps1` (dev hosts to loopback).
+  and `.ps1` (dev hosts to loopback), and `release-module.sh` (builds
+  `backend/public/build` into a detached release commit tagged `backend/vX.Y.Z`
+  without changing `main`).
 
 ## Routing and TLS
 

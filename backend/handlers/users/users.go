@@ -16,9 +16,9 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
-	"app/actions"
-	"app/models"
-	"app/support/api"
+	"github.com/igorkrosh/root-cms/backend/actions"
+	"github.com/igorkrosh/root-cms/backend/models"
+	"github.com/igorkrosh/root-cms/backend/support/api"
 )
 
 const panelPageSize = 20

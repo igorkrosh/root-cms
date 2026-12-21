@@ -15,7 +15,7 @@ func TestDiscoverListsLayoutsAndSkipsPartials(t *testing.T) {
 		"layouts/nested/page.html":  {Data: []byte("not a layout")},
 	}
 
-	found := discover(fsys)
+	found := discover(fsys, "")
 	want := []Layout{
 		{Name: "base", Title: "Base", View: "layouts.base"},
 		{Name: "landing-page", Title: "Landing Page", View: "layouts.landing-page"},

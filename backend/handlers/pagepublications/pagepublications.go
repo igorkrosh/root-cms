@@ -11,10 +11,10 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
-	"app/actions"
-	"app/handlers/pages"
-	"app/models"
-	"app/support/api"
+	"github.com/igorkrosh/root-cms/backend/actions"
+	"github.com/igorkrosh/root-cms/backend/handlers/pages"
+	"github.com/igorkrosh/root-cms/backend/models"
+	"github.com/igorkrosh/root-cms/backend/support/api"
 )
 
 type publishPage struct {

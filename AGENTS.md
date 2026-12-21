@@ -34,8 +34,11 @@ view layout and the text fields its versions fill; a page follows the active typ
 version or pins one, and the public renderer renders the effective layout with
 the title, SEO, page variables and site-wide globals on site hosts, while
 blocks, preview links and media are not ported yet. `main`
-remains the working system and the fallback. Each container file keeps its own
-`Status` section up to date once something runs.
+remains the working system and the fallback. `backend/` is an importable Go
+module (`cms.Run` is the public entry point for client binaries with compile-time
+extensions); the Inertia panel is embedded in the binary, while client layouts
+and assets live in `EXTENSIONS_DIR`. Each container file keeps its own `Status`
+section up to date once something runs.
 
 ## Invariants
 

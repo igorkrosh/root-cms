@@ -1,4 +1,4 @@
-module app
+module github.com/igorkrosh/root-cms/backend
 
 go 1.27
 

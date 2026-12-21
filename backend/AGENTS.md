@@ -112,6 +112,14 @@ and blocking. The last active administrator cannot be demoted or blocked, and
 nobody can block their own account. A new password or a block ends the
 account's existing sessions. Tokens and Settings are “Soon”.
 
+`backend/` is the importable module `github.com/igorkrosh/root-cms/backend`.
+`cms.Run` / `cms.Options` are its public entry point: a client binary compiles the
+core together with `go.laravel.com` extension packages. The Inertia/Vite build
+is embedded from `public/build` (`public/embed.go`, `support/frontend`) and
+served at `/vendor/root-cms/`; the admin host no longer needs `public/` beside
+the binary. Client layouts and public assets load from `EXTENSIONS_DIR` (default
+`extensions`) through `support/extensions` and shadow built-in layouts by name.
+
 The auth and content tables are a new baseline for this Go application, not an
 in-place upgrade of the SQL schema in `db/migrations`: a volume that already ran
 `main` has the old tables (`users.password_hash`, `sessions`, `sites`, `pages`),
@@ -129,9 +137,13 @@ The previous implementation is on `main` and in this branch's history.
 
 ## Layout
 
-- `main.go` → `laravel.Run(bootstrap.Options())`.
+- `main.go` → `cms.Run()`.
+- `cms/` — public package for client binaries: appends compile-time extensions
+  to the core options.
+- `public/` — embedded Vite build (`public/build`) and favicon; `public/embed.go`
+  exports them to the binary.
 - `bootstrap/app.go` — routes, middleware, drivers, migrations, commands,
-  services.
+  services and the core packages (frontend assets, extensions directory).
 - `routes/` — `web.go`, `api.go`, `channels.go`.
 - `handlers/` — one package per resource (`users`, `sites`, `sitedomains`,
   `pages`, `pageversions`, `pagepublications`, `pagetypes`,
@@ -144,8 +156,10 @@ The previous implementation is on `main` and in this branch's history.
   `support/tenant`.
 - `support/` — shared plumbing: `tenant` applies the RLS scope in a
   transaction, `api` holds the JSON error body and the Inertia/API face check,
-  `layouts` is the registry of page layout views, `svg` validates an SVG upload
-  against a drawing-only allowlist.
+  `layouts` is the registry of page layout views (built-in plus the `extensions`
+  namespace), `frontend` mounts the embedded Vite build and renders its tags,
+  `extensions` loads `EXTENSIONS_DIR`, `svg` validates an SVG upload against a
+  drawing-only allowlist.
 - `models/`, `jobs/`, `listeners/`, `events/`, `services/` — plain Go packages
   the framework discovers through `bootstrap`.
 - `database/` — migrations, factories, seeders, schema dumps.
@@ -174,7 +188,7 @@ Run from `backend/`:
 | Task | Command |
 |---|---|
 | Build assets | `npm install && npm run build` |
-| Build the binary | `go build -o app .` |
+| Build the binary | `npm run build && go build -o app .` (the panel assets are embedded) |
 | Tests | `npm run build && go test ./...` (the pages need the Vite manifest; needs `DATABASE_URL`, tests create `laravel_test_<n>`) |
 | Dev server, queue, Vite | `docker compose up -d` (the dev overlay in `.env`); `laravel dev` or `npm run dev` on a host with Go and Node |
 | Migrations | `./app migrate` (as the schema owner, outside the default container env) |
@@ -241,7 +255,7 @@ docker compose run --rm backend ./app admin:bootstrap
   12-character password, and promotes an existing account instead of failing on
   the unique email. Logout is idempotent, including over `/api`.
 
-The module is always named `app`; own packages import as `app/...`.
+The module path is `github.com/igorkrosh/root-cms/backend`; internal packages import it by that path. Client repositories depend on it by version and call `backend/cms`.
 
 ## Rules
 

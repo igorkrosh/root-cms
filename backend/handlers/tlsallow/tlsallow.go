@@ -10,10 +10,10 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
-	"app/actions"
-	"app/services"
-	"app/support/api"
-	"app/support/tenant"
+	"github.com/igorkrosh/root-cms/backend/actions"
+	"github.com/igorkrosh/root-cms/backend/services"
+	"github.com/igorkrosh/root-cms/backend/support/api"
+	"github.com/igorkrosh/root-cms/backend/support/tenant"
 )
 
 // Show allows a certificate only for a host in site_domains. Caddy treats any

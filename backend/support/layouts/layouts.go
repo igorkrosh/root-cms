@@ -6,13 +6,14 @@ package layouts
 import (
 	"io/fs"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"unicode"
 	"unicode/utf8"
 
-	"app/resources"
+	"github.com/igorkrosh/root-cms/backend/resources"
 )
 
 // Layout is one page shell a page type may name.
@@ -32,14 +33,48 @@ type List struct {
 // name itself in the panel; without it the file name is title-cased.
 var layoutTitle = regexp.MustCompile(`\{\{/\*\s*title:\s*(.+?)\s*\*/\}\}`)
 
-var all = sync.OnceValue(func() []Layout {
-	return discover(resources.Views)
-})
+var (
+	builtin  = discover(resources.Views, "")
+	mu       sync.RWMutex
+	extended []Layout
+)
 
-// All lists the layouts the code ships: every top-level layouts/*.html view
-// except the partials whose file name starts with "_".
+// SetExtensions replaces the layouts discovered in the client extension views.
+// Files under layouts/ with the same name shadow a built-in layout.
+func SetExtensions(fsys fs.FS) {
+	found := []Layout{}
+	if fsys != nil {
+		found = discover(fsys, "extensions")
+	}
+
+	mu.Lock()
+	extended = found
+	mu.Unlock()
+}
+
+// All lists the layouts the code ships plus the client extensions: every
+// top-level layouts/*.html view except the partials whose file name starts
+// with "_".
 func All() []Layout {
-	return all()
+	mu.RLock()
+	client := slices.Clone(extended)
+	mu.RUnlock()
+
+	byName := map[string]Layout{}
+	for _, layout := range builtin {
+		byName[layout.Name] = layout
+	}
+	for _, layout := range client {
+		byName[layout.Name] = layout
+	}
+
+	found := make([]Layout, 0, len(byName))
+	for _, layout := range byName {
+		found = append(found, layout)
+	}
+	sort.Slice(found, func(i, j int) bool { return found[i].Name < found[j].Name })
+
+	return found
 }
 
 // Available returns the list the panel and the API show.
@@ -67,7 +102,7 @@ func Exists(name string) bool {
 	return ok
 }
 
-func discover(fsys fs.FS) []Layout {
+func discover(fsys fs.FS, namespace string) []Layout {
 	entries, err := fs.ReadDir(fsys, "layouts")
 	if err != nil {
 		return nil
@@ -84,10 +119,14 @@ func discover(fsys fs.FS) []Layout {
 			continue
 		}
 
+		viewName := "layouts." + name
+		if namespace != "" {
+			viewName = namespace + "::layouts." + name
+		}
 		found = append(found, Layout{
 			Name:  name,
 			Title: readTitle(fsys, entry.Name(), name),
-			View:  "layouts." + name,
+			View:  viewName,
 		})
 	}
 

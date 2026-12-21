@@ -62,6 +62,8 @@ publishes ports; Vite stays inside the compose network.
   Refresh).
 - `resources/views` are embedded in the binary: restart the backend container
   (`docker compose restart backend`).
+- Client layouts and assets live in `backend/extensions`, mounted read-only at
+  `/app/extensions`. Restart the backend container after changing them.
 - Migrations still run as the schema owner; the dev server runs as
   `DATABASE_APP_USER`.
 

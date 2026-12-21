@@ -9,8 +9,8 @@ import (
 
 	"go.laravel.com/web"
 
-	"app/actions"
-	"app/support/layouts"
+	"github.com/igorkrosh/root-cms/backend/actions"
+	"github.com/igorkrosh/root-cms/backend/support/layouts"
 )
 
 // Dispatch runs before routing. The admin host and the API reach the panel;
@@ -27,7 +27,8 @@ func (d Dispatch) Handle(r *web.Request, next web.Next) *web.Response {
 
 	path := r.URL.Path
 	if path == "/up" || path == "/api" || strings.HasPrefix(path, "/api/") ||
-		path == "/storage" || strings.HasPrefix(path, "/storage/") {
+		path == "/storage" || strings.HasPrefix(path, "/storage/") ||
+		strings.HasPrefix(path, "/vendor/") {
 		return next(r)
 	}
 

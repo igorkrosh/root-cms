@@ -4,8 +4,8 @@ import (
 	"net/url"
 	"testing"
 
-	"app/models"
-	"app/tests"
+	"github.com/igorkrosh/root-cms/backend/models"
+	"github.com/igorkrosh/root-cms/backend/tests"
 )
 
 const internalSecret = "test-internal-secret"

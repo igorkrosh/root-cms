@@ -13,8 +13,8 @@ import (
 	"go.laravel.com/storage"
 	"go.laravel.com/web"
 
-	"app/support/svg"
-	"app/support/tenant"
+	"github.com/igorkrosh/root-cms/backend/support/svg"
+	"github.com/igorkrosh/root-cms/backend/support/tenant"
 )
 
 const (

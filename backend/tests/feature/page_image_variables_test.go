@@ -7,8 +7,8 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/webtest"
 
-	"app/models"
-	"app/tests"
+	"github.com/igorkrosh/root-cms/backend/models"
+	"github.com/igorkrosh/root-cms/backend/tests"
 )
 
 func TestAPageVersionStoresAnImage(t *testing.T) {

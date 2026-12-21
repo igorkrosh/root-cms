@@ -6,7 +6,7 @@ import (
 
 	"go.laravel.com/db"
 
-	"app/support/tenant"
+	"github.com/igorkrosh/root-cms/backend/support/tenant"
 )
 
 // PublicVariable is one value the page's layout renders. Type is "text",

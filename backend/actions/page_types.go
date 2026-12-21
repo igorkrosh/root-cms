@@ -13,7 +13,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/numeric"
 
-	"app/support/tenant"
+	"github.com/igorkrosh/root-cms/backend/support/tenant"
 )
 
 var extensionPattern = regexp.MustCompile(`^[a-z0-9]+$`)

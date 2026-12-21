@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"testing"
 
-	"app/tests"
+	"github.com/igorkrosh/root-cms/backend/tests"
 )
 
 // The test client sends Sec-Fetch-Site: same-origin, which skips the CSRF token
