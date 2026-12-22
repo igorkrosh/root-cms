@@ -37,27 +37,31 @@ tags:
       Uploaded files. Images are files with an image content type. A file lives
       on the public disk and is addressed by its id, which an image or file
       variable stores. The admin panel uploads through the same endpoints.
+  - name: themes
+    description: >
+      Installed site themes. A theme is code: layouts and static assets. A site
+      stores the name of the theme it renders through.
   - name: layouts
     description: >
-      The page layouts the code ships. A page type names one; a layout is a
-      Laravel view, never data from the database.
+      The page layouts a site's theme provides. A page type names one; a layout
+      is a Laravel view, never data from the database.
 
 paths:
-  /api/v1/layouts:
+  /api/v1/themes:
     get:
-      operationId: listLayouts
-      tags: [layouts]
-      summary: Layouts the code ships
+      operationId: listThemes
+      tags: [themes]
+      summary: Installed themes
       description: >
-        Requires `admin:access`. The list is compiled into the application; a
-        page type names one of these layouts.
+        Requires `admin:access`. The list is compiled into the application and
+        the extensions directory; a site's `theme` names one of these themes.
       responses:
         "200":
-          description: The available layouts.
+          description: The installed themes.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/LayoutList"
+                $ref: "#/components/schemas/ThemeList"
         "401":
           description: No valid session.
           content:
@@ -327,8 +331,11 @@ paths:
     patch:
       operationId: updateSite
       tags: [sites]
-      summary: Rename a site
-      description: Requires `site:manage`.
+      summary: Update a site's name or theme
+      description: >
+        Requires `site:manage`. Omitted fields keep their stored value. The
+        theme must be installed; switching keeps page types and their layouts
+        unchanged.
       requestBody:
         required: true
         content:
@@ -343,7 +350,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Site"
         "400":
-          description: Missing or malformed name.
+          description: Missing or malformed name, or an unknown theme.
           content:
             application/json:
               schema:
@@ -1201,6 +1208,41 @@ paths:
                 $ref: "#/components/schemas/Error"
         "422":
           description: Invalid definitions or values; see `problems`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/layouts:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listSiteLayouts
+      tags: [layouts]
+      summary: Layouts a site's theme provides
+      description: >
+        Requires membership in the site. The list is compiled into the
+        site's theme; a page type names one of these layouts. An unavailable
+        theme falls back to the built-in default.
+      responses:
+        "200":
+          description: The available layouts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LayoutList"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site or the session is not a member of it.
           content:
             application/json:
               schema:
@@ -2091,13 +2133,18 @@ components:
     Site:
       type: object
       additionalProperties: false
-      required: [id, name, host]
+      required: [id, name, theme, host]
       properties:
         id:
           type: string
           format: uuid
         name:
           type: string
+        theme:
+          type: string
+          description: >
+            The installed theme the site renders through. A new site starts on
+            `default`.
         host:
           type: string
           description: The primary domain the site opens on.
@@ -2157,12 +2204,18 @@ components:
     UpdateSiteRequest:
       type: object
       additionalProperties: false
-      required: [name]
+      description: Omitted fields keep their stored value.
       properties:
         name:
           type: string
           minLength: 1
           maxLength: 120
+        theme:
+          type: string
+          maxLength: 64
+          description: >
+            An installed theme name from `GET /api/v1/themes`, or `default`. An
+            unknown name answers `400 invalid_request`.
     PageSEO:
       type: object
       additionalProperties: false
@@ -2243,6 +2296,28 @@ components:
             $ref: "#/components/schemas/Page"
         total:
           type: integer
+    Theme:
+      type: object
+      additionalProperties: false
+      required: [name, title]
+      properties:
+        name:
+          type: string
+          description: The identifier a site stores and templates use.
+        title:
+          type: string
+          description: The editor-facing title.
+    ThemeList:
+      type: object
+      additionalProperties: false
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Theme"
+        total:
+          type: integer
     Layout:
       type: object
       additionalProperties: false
@@ -2250,7 +2325,7 @@ components:
       properties:
         name:
           type: string
-          description: The name a page type stores.
+          description: The name a page type stores within the site's theme.
         title:
           type: string
           description: The editor-facing title.
@@ -2511,7 +2586,7 @@ components:
         layout:
           type: string
           description: >
-            One of the names from `GET /api/v1/layouts`; the code layout the
+            One of the names from `GET /api/v1/sites/{siteID}/layouts`; the code layout the
             active version's pages render through.
         variables:
           type: array
@@ -2559,7 +2634,7 @@ components:
         layout:
           type: string
           description: >
-            One of the names from `GET /api/v1/layouts`; the code layout pages
+            One of the names from `GET /api/v1/sites/{siteID}/layouts`; the code layout pages
             of this version render through.
         variables:
           type: array
@@ -2602,7 +2677,7 @@ components:
           minLength: 1
           maxLength: 100
           description: >
-            One of the names from `GET /api/v1/layouts`; an unknown name is
+            One of the names from `GET /api/v1/sites/{siteID}/layouts`; an unknown name is
             rejected with 422.
         variables:
           type: array
@@ -2632,7 +2707,7 @@ components:
           minLength: 1
           maxLength: 100
           description: >
-            One of the names from `GET /api/v1/layouts`; an unknown name is
+            One of the names from `GET /api/v1/sites/{siteID}/layouts`; an unknown name is
             rejected with 422.
         variables:
           type: array
@@ -2670,7 +2745,7 @@ components:
           minLength: 1
           maxLength: 100
           description: >
-            One of the names from `GET /api/v1/layouts`; ignored when
+            One of the names from `GET /api/v1/sites/{siteID}/layouts`; ignored when
             `from_version_id` is set.
         variables:
           type: array
@@ -2695,7 +2770,7 @@ components:
           minLength: 1
           maxLength: 100
           description: >
-            One of the names from `GET /api/v1/layouts`; an unknown name is
+            One of the names from `GET /api/v1/sites/{siteID}/layouts`; an unknown name is
             rejected with 422.
         variables:
           type: array

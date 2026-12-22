@@ -61,7 +61,7 @@ type publicPageRow struct {
 func SiteByHost(ctx context.Context, host string) (Site, error) {
 	return tenant.Value(ctx, tenant.Scope{Host: host}, func(ctx context.Context) (Site, error) {
 		site, err := db.SelectOne[Site](ctx, `
-			SELECT s.id, s.name, d.host
+			SELECT s.id, s.name, s.theme, d.host
 			FROM sites s
 			JOIN site_domains d ON d.site_id = s.id
 			WHERE d.host = ?`, host)

@@ -12,21 +12,24 @@ admin panel, the public renderer and an inline queue.
   type is site-scoped data: a name, a versioned code layout and the text
   variables its versions fill. Nothing stored in the database is compiled or
   interpreted, so content can never become an execution path.
-- **Layouts are code.** Page layouts are plain Laravel views under
-  `backend/resources/views/layouts/`, rendered with Go's `html/template`, and
-  ship through the build; the database only names one. The `templ` component
-  library in `backend/theme/` is kept for the block renderer that is not ported
-  yet.
+- **Themes and layouts are code.** A theme is a directory of Laravel views and
+  static assets under `backend/theme/<name>/` or
+  `EXTENSIONS_DIR/themes/<name>/`, rendered with Go's `html/template`. A site
+  stores only its theme name and a page type stores a layout name within that
+  theme; nothing in the database is compiled or interpreted.
 - **The API is the product.** Every capability of the admin panel exists in the
   REST API. The Inertia panel is one more client; agent tokens and the MCP
   adapter are planned.
 
 ## What works today
 
-- **Admin panel:** sign-in, dashboard, users and their roles, sites and their
-  domains, site-wide global variables, and pages with mutable versions — edit,
-  fork, publish, hide and delete. A page pins a site-scoped page type and may
-  pin one of its versions.
+- **Admin panel:** sign-in, dashboard, users and their roles, sites with their
+  domains and theme, site-wide global variables, and pages with mutable versions
+  — edit, fork, publish, hide and delete. A page pins a site-scoped page type
+  and may pin one of its versions.
+- **Themes:** the built-in `default` theme and themes under
+  `EXTENSIONS_DIR/themes/`. Each site selects its theme in site settings; a
+  missing layout falls back to `base`, and an unavailable theme to `default`.
 - **Page types:** versions with an optional name and comment, a registered
   layout, and typed variables (`text`, `number`, `image`, `file`, `array`) with
   defaults, grouping and type-specific settings; explicit roll-out to every
@@ -35,8 +38,9 @@ admin panel, the public renderer and an inline queue.
 - **Files:** uploads up to 8 MiB on the public disk (SVGs pass a drawing-only
   allowlist) and renaming, used by image, file and array variables.
 - **Public rendering:** a published page on a site host renders the effective
-  type version's layout (or `base`) with the title, SEO, resolved page
-  variables and site-wide globals; array items and nested files are expanded.
+  type version's layout within the site's theme (or `base`) with the title,
+  SEO, resolved page variables and site-wide globals; array items and nested
+  files are expanded.
 - **API:** `/api/auth/*` and `/api/v1/*` over cookie sessions backed by
   Postgres, with database-driven permissions; [`api/openapi.yaml`](api/openapi.yaml)
   is the contract.
@@ -51,7 +55,7 @@ agent tokens and the MCP adapter.
 
 - `backend/` — importable Go module (`github.com/igorkrosh/root-cms/backend`)
   with `cms.Run` as the public entry point, the embedded Inertia admin panel,
-  the API, public renderer and queue (inline today); client layouts and Go
+  the API, public renderer and queue (inline today); client themes and Go
   extensions live outside the core. Rules in [backend/AGENTS.md](backend/AGENTS.md).
 - `infrastructure/` — Caddy, Postgres, Redis and helper scripts.
 - `docs/` — architecture, content model, local setup and ADRs.

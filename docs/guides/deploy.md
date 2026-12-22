@@ -58,5 +58,5 @@ keeps working during the restart; roll back the image tag only while the schema
 remains compatible with it. The client `extensions/` directory and database
 content (pages, versions, page types, variables, files) survive the update.
 
-`EXTENSIONS_DIR` mounts the client layouts and assets; it is not part of the
+`EXTENSIONS_DIR` mounts the client themes and assets; it is not part of the
 core image. See [extending.md](extending.md) for the client repository layout.

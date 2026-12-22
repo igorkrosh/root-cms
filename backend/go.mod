@@ -4,9 +4,6 @@ go 1.27
 
 ignore ./node_modules
 
-// The templ component library kept from main; it ports with the renderer.
-ignore ./theme
-
 require go.laravel.com v0.4.0
 
 require (

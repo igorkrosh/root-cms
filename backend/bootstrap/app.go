@@ -28,11 +28,12 @@ import (
 	"github.com/igorkrosh/root-cms/backend/services"
 	"github.com/igorkrosh/root-cms/backend/support/extensions"
 	"github.com/igorkrosh/root-cms/backend/support/frontend"
+	"github.com/igorkrosh/root-cms/backend/support/themes"
 )
 
 func Options() laravel.Options {
 	return laravel.Options{
-		Packages: []laravel.Package{frontend.Package{}, extensions.Package{}},
+		Packages: []laravel.Package{frontend.Package{}, themes.Package{}, extensions.Package{}},
 		Routes: laravel.Routes{
 			Web:      routes.Web,
 			API:      routes.API,

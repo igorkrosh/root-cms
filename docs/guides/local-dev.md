@@ -178,7 +178,7 @@ curl -I http://site-a.localhost                        # 308 to https://site-a.l
 curl -o /dev/null -w '%{http_code}\n' https://admin.root-cms.localhost/api/internal/tls/allow  # 404
 curl https://site-a.localhost/about                     # the published page with its type's fields
 curl -o /dev/null -w '%{http_code}\n' https://site-a.localhost/missing  # 404
-curl -o /dev/null -w '%{http_code}\n' https://site-a.localhost/assets/theme.css  # 404 until the theme lands
+curl -o /dev/null -w '%{http_code}\n' https://site-a.localhost/vendor/themes/default/theme.css  # 200
 curl https://site-a.localhost/api/v1/nope              # 404 {"code":"not_found",...}
 docker compose exec redis redis-cli ping               # PONG
 docker compose exec db pg_isready -U root_cms -d root_cms

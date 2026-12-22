@@ -134,8 +134,13 @@ func Store(r *web.Request) *web.Response {
 	layout := ""
 	variables := []actions.PageTypeVariable{}
 	if from == nil {
+		site, err := actions.Get(r, actor.Viewer(), siteID)
+		if err != nil {
+			return pagetypes.Error(r, err)
+		}
+
 		var invalid *web.Response
-		layout, invalid = pagetypes.NormalizeLayout(form.Layout)
+		layout, invalid = pagetypes.NormalizeLayout(form.Layout, site.Theme)
 		if invalid != nil {
 			return invalid
 		}
@@ -176,7 +181,12 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	layout, invalid := pagetypes.NormalizeLayout(form.Layout)
+	site, err := actions.Get(r, actor.Viewer(), siteID)
+	if err != nil {
+		return pagetypes.Error(r, err)
+	}
+
+	layout, invalid := pagetypes.NormalizeLayout(form.Layout, site.Theme)
 	if invalid != nil {
 		return invalid
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/igorkrosh/root-cms/backend/handlers/sitedomains"
 	"github.com/igorkrosh/root-cms/backend/handlers/sites"
 	"github.com/igorkrosh/root-cms/backend/handlers/sitevariables"
+	"github.com/igorkrosh/root-cms/backend/handlers/themes"
 	"github.com/igorkrosh/root-cms/backend/handlers/tlsallow"
 	"github.com/igorkrosh/root-cms/backend/handlers/users"
 	"github.com/igorkrosh/root-cms/backend/models"
@@ -37,7 +38,7 @@ func API(route *routing.Router, cfg *config.Config) {
 		auth.RequirePermission(models.PermissionAdminAccess),
 	)
 
-	api.Get("/v1/layouts", layouts.Index)
+	api.Get("/v1/themes", themes.Index)
 
 	userManager := api.Middleware(auth.RequirePermission(models.PermissionUsersManage))
 	userManager.Get("/v1/users", users.Index)
@@ -62,6 +63,7 @@ func API(route *routing.Router, cfg *config.Config) {
 		Where("page", routing.UUID)
 
 	api.Get("/v1/sites/{site}/variables", sitevariables.Show).Where("site", routing.UUID)
+	api.Get("/v1/sites/{site}/layouts", layouts.Index).Where("site", routing.UUID)
 
 	api.Get("/v1/sites/{site}/page-types", pagetypes.Index).Where("site", routing.UUID)
 	api.Get("/v1/sites/{site}/page-types/{type}", pagetypes.Show).

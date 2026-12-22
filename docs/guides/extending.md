@@ -15,7 +15,10 @@ client-site/
 ├── docker-compose.yml       # image: root-cms:v1.4.0
 ├── .env.example
 └── extensions/
-    ├── views/layouts/*.html
+    ├── themes/
+    │   └── corporate/
+    │       ├── layouts/*.html
+    │       └── public/*
     └── public/*
 ```
 
@@ -28,7 +31,10 @@ client-site/
 ├── main.go
 └── extensions/
     ├── extension.go
-    ├── views/layouts/*.html
+    ├── themes/
+    │   └── corporate/
+    │       ├── layouts/*.html
+    │       └── public/*
     └── public/*
 ```
 
@@ -66,15 +72,22 @@ The official core binary uses the same public package: `main.go` calls
 (`/app` in the container). Compose mounts `./backend/extensions` at
 `/app/extensions:ro`.
 
-- `views/layouts/*.html` are discovered as page layouts in the `extensions`
-  namespace. A file with the same name as a built-in layout shadows it; a new
-  name is added to `GET /api/v1/layouts` and the page type editor.
-- `public/*` is served at `/vendor/extensions/*` and is available on site hosts.
+- `themes/<name>/layouts/*.html` are the page layouts of a theme. A theme
+  needs `layouts/base.html`; a theme with the same name as a built-in one
+  replaces it. Installed themes appear in `GET /api/v1/themes` and in a site's
+  settings, and a site's layouts appear in `GET /api/v1/sites/{siteID}/layouts`
+  and the page type editor. A layout whose name is missing in the active theme
+  falls back to its `base`.
+- `themes/<name>/public/*` is served at `/vendor/themes/<name>/*` on site
+  hosts. Layouts reference it with `{{vendorAsset "themes" "corporate/theme.css"}}`.
+- `public/*` outside a theme is served at `/vendor/extensions/*` on site hosts.
+- A file whose name starts with `_` under `layouts/` is a partial, not a
+  selectable layout; `{{/* title: … */}}` sets its panel title.
 - Files in the directory are client-owned: updating the core image or module
   does not touch them.
 
-Only layouts, partials and static assets belong here today. Go code is compiled
-from the client's Go module, not loaded from this directory.
+Only theme templates, partials and static assets belong here today. Go code is
+compiled from the client's Go module, not loaded from this directory.
 
 ## Admin assets
 

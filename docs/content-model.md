@@ -155,9 +155,10 @@ the variables belong to its versions:
 ```
 
 - The type is data, not code: nothing in the database is compiled or
-  interpreted. `layout` is one of the names `GET /api/v1/layouts` returns; each
-  name maps to a Laravel view under `resources/views/layouts/`, and `key` names a
-  variable that view reads.
+  interpreted. `layout` is one of the names
+  `GET /api/v1/sites/{siteID}/layouts` returns for the site's theme; each name
+  maps to a Laravel view under that theme's `layouts/` directory, and `key`
+  names a variable that view reads.
 - Every top-level `layouts/*.html` view is a layout. A file whose name starts
   with `_` is a partial: it is not offered and cannot be assigned. The first line
   may set the editor title with `{{/* title: Новость */}}`; without it the file
@@ -415,26 +416,27 @@ The built-in theme currently ships `hero` and `rich_text`.
 `templ.Raw` exists only in the rich text component; everything else is escaped
 by `templ`.
 
-## Layout, head and assets
+## Themes, layouts and assets
 
-The document shell is a code layout under `backend/theme/layouts/`. A page
-version stores a layout name (for example `base`); the renderer resolves it
-through the layout registry, so the database never carries `<head>` markup,
-scripts or arbitrary HTML. The built-in theme currently ships only `base`. A
-new layout is a code change and a deploy.
+A theme is a code directory with `layouts/*.html` and `public/*` assets. The
+built-in `default` theme lives in `backend/theme/default/`; client themes live
+under `EXTENSIONS_DIR/themes/<name>/` and replace a built-in theme of the same
+name. `support/themes` discovers them (a `_` layout file name is a hidden
+partial, an optional `{{/* title: … */}}` comment localizes the panel name).
+Every theme provides `layouts/base.html`.
 
-`base` owns the document:
+A site stores `sites.theme` (default `default`, chosen in site settings). A
+page version stores a layout name such as `base`, resolved within the site's
+theme at render time, so switching themes never rewrites page types or versions.
+If a layout is missing, the renderer uses the theme's `base`; if the theme is
+unavailable, it uses the built-in `default`. The database never carries `<head>`
+markup, scripts or arbitrary HTML.
 
-- `<title>` from `seo.title`, falling back to the version title;
-- `<meta name="description">` from `seo.description`;
-- `<link rel="canonical">` from the site's primary host and the page path;
-- `<link rel="stylesheet" href="/assets/theme.css?v=<hash>">`, embedded in the
-  binary;
-- the site header with the site name and the rendered blocks.
-
-Scripts and stylesheet changes ship with the theme. The database can never add an
-arbitrary `<script>`, raw `<head>` or template. Per-site styling
-(`sites.theme`, `sites.custom_css`) and typed analytics fields are later work.
+`base` owns the document and references its theme assets through the hashed
+`vendorAsset` helper under `/vendor/themes/<name>/`. It renders the title, meta
+description, page variables and site-wide globals. Scripts and stylesheet
+changes ship with the theme; per-site custom CSS and template editing are not
+part of the model.
 
 ## Public rendering
 
@@ -442,8 +444,8 @@ A request is resolved in order: `Host` → site (`site_domains`), path → page 
 status `published`, blocks → components. An unknown host, an unpublished path, a
 `draft` and a `hidden` page are all `404`; versions are never reachable by path.
 The renderer uses the layout of the effective type version (the page's pin or
-the type's active version, or `base`) and renders the title, SEO and text
-variables; the response carries
+the type's active version, or `base`) within the site's theme and renders the
+title, SEO and text variables; the response carries
 `Cache-Control: public, max-age=0, must-revalidate`.
 
 Rendered HTML is not cached yet. When caching lands, the key must include the

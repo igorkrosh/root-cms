@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-12-21
+- Superseded in part by: [0019](0019-site-themes.md) (client layouts moved
+  into themes)
 
 ## Context
 

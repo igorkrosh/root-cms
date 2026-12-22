@@ -8,7 +8,7 @@ import (
 	"go.laravel.com/view"
 
 	"github.com/igorkrosh/root-cms/backend/models"
-	"github.com/igorkrosh/root-cms/backend/support/layouts"
+	"github.com/igorkrosh/root-cms/backend/support/themes"
 	"github.com/igorkrosh/root-cms/backend/tests"
 )
 
@@ -130,9 +130,11 @@ func TestAPageVersionWithoutAValueRendersTheVariableDefault(t *testing.T) {
 func TestEveryRegisteredLayoutViewExists(t *testing.T) {
 	client := tests.New(t)
 
-	for _, layout := range layouts.All() {
-		if !view.Exists(client.Context(), layout.View) {
-			t.Fatalf("layout %q names the missing view %q", layout.Name, layout.View)
+	for _, theme := range themes.Available().Items {
+		for _, layout := range themes.Layouts(theme.Name).Items {
+			if !view.Exists(client.Context(), layout.View) {
+				t.Fatalf("theme %q layout %q names the missing view %q", theme.Name, layout.Name, layout.View)
+			}
 		}
 	}
 }

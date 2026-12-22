@@ -45,8 +45,8 @@ and a mobile drawer, a user menu with the light/dark/system theme and sign-out,
 and a `/profile` placeholder. The sites prop travels with every page from the
 Inertia share, so the switcher and the breadcrumbs need no request of their own.
 `/login` renders the sign-in page, `/` is the dashboard behind `admin:access`,
-`/sites` lists the sites the session can access, `/sites/{site}` manages a site
-and its domains through modals, and `/sites/{site}/pages` lists the site's pages
+`/sites` lists the sites the session can access, `/sites/{site}` manages a site,
+its theme and its domains through modals, and `/sites/{site}/pages` lists the site's pages
 in a table with pagination while the page view edits a version, forks it,
 publishes, hides and deletes it. A page pins a site-scoped type at
 `/sites/{site}/page-types`; a type names a code layout and its typed variables,
@@ -82,11 +82,17 @@ adjacent top-level variables together and the panel moves them as one block), a 
 a page version stores the values in `page_versions.variables`. The public
 renderer reads the effective version (the pin or the active one) and renders a
 variable's `default` when the version has no value for its key; an explicit
-empty value stays empty. A layout is any top-level Laravel view under
-`resources/views/layouts/`; `support/layouts` discovers them (a `_` file name is a
-hidden partial, an optional `{{/* title: … */}}` comment localizes the panel name)
-and `GET /api/v1/layouts` lists them; the public renderer renders the effective
-type version's layout (or `base`) with the title, SEO and variables. Variables
+empty value stays empty. A theme is a directory of Laravel views and public
+assets under `backend/theme/<name>/` or `EXTENSIONS_DIR/themes/<name>/`;
+`support/themes` discovers them and `GET /api/v1/themes` lists them. Each site
+stores `sites.theme` (default `default`, chosen in site settings). A layout is
+any top-level view under a theme's `layouts/` (a `_` file name is a hidden
+partial, an optional `{{/* title: … */}}` comment localizes the panel name);
+`GET /api/v1/sites/{site}/layouts` lists the site's theme layouts and validates
+page types against them. The public renderer uses the site's theme, falls back
+to the theme's `base` when a layout is missing and to the built-in `default`
+when the theme is unavailable, and serves theme assets under
+`/vendor/themes/<name>/`. Variables
 are `text`, `number`, `image`, `file` or `array`: a number is a decimal string
 with optional inclusive `min`/`max` and a `step` from zero (`1` means whole
 numbers); an image is a file with an image content type and no settings; a file
@@ -101,8 +107,8 @@ after the drawing-only allowlist) on the public disk under
 `storage/app/public/files/`, and `PATCH …/files/{id}` renames it; the panel
 uploads through the same endpoints. The public renderer expands array items
 (`Items` with ordered `Fields`) and resolves nested file ids to URLs. More kinds
-add their options to `settings`; blocks, preview links and the `theme/` renderer
-are not ported.
+add their options to `settings`; blocks, preview links and the component
+renderer are not ported.
 Users are managed at `/users` by accounts with `users:manage`. Two roles are
 predefined: `admin` manages the panel and holds every permission; `user` is a
 public-site account for site features such as comments, has no admin
@@ -117,8 +123,10 @@ account's existing sessions. Tokens and Settings are “Soon”.
 core together with `go.laravel.com` extension packages. The Inertia/Vite build
 is embedded from `public/build` (`public/embed.go`, `support/frontend`) and
 served at `/vendor/root-cms/`; the admin host no longer needs `public/` beside
-the binary. Client layouts and public assets load from `EXTENSIONS_DIR` (default
-`extensions`) through `support/extensions` and shadow built-in layouts by name.
+the binary. Client themes load from `EXTENSIONS_DIR/themes` (default
+`extensions`) through `support/themes` and replace built-in themes by name;
+generic public assets load from `EXTENSIONS_DIR/public` through
+`support/extensions`.
 
 The auth and content tables are a new baseline for this Go application, not an
 in-place upgrade of the SQL schema in `db/migrations`: a volume that already ran
@@ -128,8 +136,6 @@ against it.
 
 Kept from `main`, not compiled:
 
-- `theme/` — the `templ` component library; the new template system replaces it
-  when it lands.
 - `db/migrations/` — the SQL schema and its RLS policies; the tables the panel
   uses are ported, the rest is the reference for the next passes.
 
@@ -147,7 +153,8 @@ The previous implementation is on `main` and in this branch's history.
 - `routes/` — `web.go`, `api.go`, `channels.go`.
 - `handlers/` — one package per resource (`users`, `sites`, `sitedomains`,
   `pages`, `pageversions`, `pagepublications`, `pagetypes`,
-  `pagetypeversions`, `sitevariables`, `files`, `tlsallow`, `public`, `auth`);
+  `pagetypeversions`, `sitevariables`, `files`, `themes`, `layouts`, `tlsallow`,
+  `public`, `auth`);
   each action
   serves the panel and the API, except `public`, which serves site hosts.
 - `actions/` — the multi-step domain operations (`users.go`, `sites.go`,
@@ -156,10 +163,10 @@ The previous implementation is on `main` and in this branch's history.
   `support/tenant`.
 - `support/` — shared plumbing: `tenant` applies the RLS scope in a
   transaction, `api` holds the JSON error body and the Inertia/API face check,
-  `layouts` is the registry of page layout views (built-in plus the `extensions`
-  namespace), `frontend` mounts the embedded Vite build and renders its tags,
-  `extensions` loads `EXTENSIONS_DIR`, `svg` validates an SVG upload against a
-  drawing-only allowlist.
+  `themes` discovers built-in and extension themes, resolves a site's layouts
+  and mounts theme views and assets; `frontend` mounts the embedded Vite build
+  and renders its tags; `extensions` loads `EXTENSIONS_DIR/public`; `svg`
+  validates an SVG upload against a drawing-only allowlist.
 - `models/`, `jobs/`, `listeners/`, `events/`, `services/` — plain Go packages
   the framework discovers through `bootstrap`.
 - `database/` — migrations, factories, seeders, schema dumps.
@@ -176,8 +183,7 @@ The previous implementation is on `main` and in this branch's history.
   `page-types/` hold the tables, the version lists, the type editor and the
   create modal), `js/app.tsx`,
   `css/app.css` (Tailwind v4 + HeroUI styles), `views/app.html` (root view and
-  the pre-paint theme script), `views/layouts/` (public page layouts — Laravel
-  views) and `views/public/not_found.html`.
+  the pre-paint theme script) and `views/public/not_found.html`.
 - `tests/` — `tests.New(t)` sends a request through the real routes and
   middleware.
 

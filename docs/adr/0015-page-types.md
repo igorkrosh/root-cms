@@ -4,7 +4,8 @@
 - Date: 2026-12-09
 - Supersedes: [0013](0013-page-templates.md)
 - Superseded in part by: [0016](0016-page-type-versions.md) (the "Types are
-  not versioned" decision)
+  not versioned" decision) and [0019](0019-site-themes.md) (the global layout
+  list)
 
 ## Context
 

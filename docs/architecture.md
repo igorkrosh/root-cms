@@ -3,7 +3,7 @@
 > **Experiment branch.** `backend/` now holds a Laravel Go application that
 > replaces the Go API and the Next.js admin; the two containers are gone. It
 > serves the admin panel, the API and a public renderer that renders page types
-> through Laravel view layouts; the `templ` theme and blocks are still porting.
+> through layouts of the site's theme; blocks are still porting.
 > Sections below describe the target behaviour.
 
 How Root CMS is put together: one entry point, one application with one binary,
@@ -13,21 +13,21 @@ decisions and their reasoning live in [adr/](adr/).
 
 Status: Caddy, Postgres and Redis run; the Laravel Go application serves `/up`
 and the admin panel: the Inertia sign-in page at `/login`, the dashboard at `/`
-behind `admin:access`, sites and their domains, pages with mutable versions and
+behind `admin:access`, sites with their domains and themes, pages with mutable versions and
 explicit publishing, and the session and site/page APIs (`/api/auth/*`,
 `/api/v1/*`) over framework sessions, bcrypt, database-driven permissions and a
 rate limit, with the first admin created by `./app admin:bootstrap`. Page types,
-their versions, typed variables, view layouts and file uploads are ported;
-blocks, rich text, preview links and theme components are not. A published page
-on a site host renders its effective type version's layout (or `base`) with the
-title, SEO and variables.
+their versions, typed variables, site themes with layouts and assets and file
+uploads are ported; blocks, rich text, preview links and theme components are
+not. A published page on a site host renders its effective type version's layout
+within the site's theme (or `base`) with the title, SEO and variables.
 
 ## Containers
 
 | Container | Role | Status |
 |---|---|---|
 | `caddy` | The only exposed entry point: TLS and host routing | implemented |
-| `backend` | Importable Laravel Go module: REST API, host resolution, embedded Inertia admin panel, pages and public renderer, queue worker | auth, the panel, sites, pages, versioned page types, embedded admin assets and client extension layouts implemented; the `templ` theme and blocks are next |
+| `backend` | Importable Laravel Go module: REST API, host resolution, embedded Inertia admin panel, pages and public renderer, queue worker | auth, the panel, sites with themes, pages, versioned page types, embedded admin assets and extension themes implemented; blocks are next |
 | `frontend` | Admin panel (Next.js); replaced by Inertia pages inside `backend/` | removed on this branch |
 | `db` | Postgres 18, the source of truth | implemented |
 | `redis` | Rate limits now; rendered pages and invalidation planned | implemented |
@@ -64,10 +64,10 @@ client ──► caddy :80/:443
   unknown host is `404` before any content is loaded. Unknown `/api` paths
   return `404` with `{"code": "not_found", "message": "..."}`; `/healthz` stays
   dependency-free liveness.
-- `/assets/theme.css` is served by the same public handler from the embedded
-  built-in theme; it is not a page and not a per-site setting. The embedded
-  admin assets at `/vendor/root-cms/*` and extension assets at
-  `/vendor/extensions/*` are served by the router on every host.
+- Theme assets are served by the router at `/vendor/themes/<theme>/*` from the
+  selected site's code theme; the site's layouts reference them with the hashed
+  `vendorAsset` helper. The embedded admin assets at `/vendor/root-cms/*` and
+  extension assets at `/vendor/extensions/*` are served on every host.
 
 ## Admin authentication
 
@@ -170,10 +170,10 @@ full model is in [content-model.md](content-model.md) and
   the type is a site-scoped row naming a code layout and its variable keys, and
   its structure is versioned ([ADR 0015](adr/0015-page-types.md),
   [ADR 0016](adr/0016-page-type-versions.md)).
-- The `templ` component library in `backend/theme/` is kept from `main` and is
-  not compiled on this branch. Page layouts are Laravel Go views under
-  `resources/views/layouts/`, registered in `support/layouts`; there is no
-  template or script editing through the API either way.
+- Themes are code: directories under `backend/theme/<name>/` (embedded) and
+  `EXTENSIONS_DIR/themes/<name>/`, registered in `support/themes`. A site stores
+  only `sites.theme`; layouts are top-level views in the theme's `layouts/`
+  directory. There is no template or script editing through the API either way.
 - Rich text is sanitized on write and again before rendering; `templ.Raw` is used
   only in the reference theme. The `templ` renderer is not ported.
 - The public renderer reads the selected version of a `published` page only and
@@ -319,9 +319,9 @@ costs performance, never data, so there is no data volume and no persistence
 
 The core is the Go module `github.com/igorkrosh/root-cms/backend`; a client
 binary calls `cms.Run(extensions...)` and compiles Go extensions in. The
-client-owned `EXTENSIONS_DIR` (mounted at `/app/extensions`) holds layouts and
-public assets registered under the `extensions` namespace; a layout with the
-same name shadows a built-in one. The Vite/Inertia build is embedded in the
+client-owned `EXTENSIONS_DIR` (mounted at `/app/extensions`) holds themes under
+`themes/<name>/` and generic public assets registered under the `extensions`
+namespace; a theme with the same name replaces a built-in one. The Vite/Inertia build is embedded in the
 binary and served at `/vendor/root-cms/`. See
 [ADR 0017](adr/0017-go-extension-package.md) and
 [guides/extending.md](guides/extending.md).

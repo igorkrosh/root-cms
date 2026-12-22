@@ -14,8 +14,10 @@ not a human driving a browser.
 
 - Content is edited through the API. Pages are built from typed blocks, so an
   agent composes a site without writing code.
-- Components and themes are code: Go + `templ` in the repository, shipped
-  through the build. Nothing from the database is compiled or interpreted.
+- Themes and layouts are code: Laravel views and assets under
+  `backend/theme/<name>/` or `EXTENSIONS_DIR/themes/<name>/`, shipped through
+  the build. Each site selects a theme. Nothing from the database is compiled
+  or interpreted.
 - The admin panel is one more API client. Everything it can do, the API can do.
 
 Monorepo: backend, admin frontend, infrastructure, documentation.
@@ -25,18 +27,19 @@ Monorepo: backend, admin frontend, infrastructure, documentation.
 Status: this is the Laravel Go migration branch. The previous backend and the
 admin panel are removed. `backend/` now holds a Laravel Go application that
 serves the Inertia admin panel (sign-in, dashboard, users and their roles, sites
-and domains, pages and versions with explicit publishing, versioned page types
-and their typed variables, and live site-wide global variables) and the
+with their domains and themes, pages and versions with explicit publishing,
+versioned page types and their typed variables, and live site-wide global
+variables) and the
 API under `/api/auth/*` and `/api/v1/*` with database-driven permissions.
 `caddy`, `db`, `redis` and `backend` run; sessions live in Postgres and the
 cache in Redis, while the queue is inline. A page type names a registered Laravel
 view layout and the text fields its versions fill; a page follows the active type
-version or pins one, and the public renderer renders the effective layout with
-the title, SEO, page variables and site-wide globals on site hosts, while
-blocks, preview links and media are not ported yet. `main`
+version or pins one, and the public renderer renders the effective layout
+within the site's theme with the title, SEO, page variables and site-wide
+globals on site hosts, while blocks, preview links and media are not ported yet. `main`
 remains the working system and the fallback. `backend/` is an importable Go
 module (`cms.Run` is the public entry point for client binaries with compile-time
-extensions); the Inertia panel is embedded in the binary, while client layouts
+extensions); the Inertia panel is embedded in the binary, while client themes
 and assets live in `EXTENSIONS_DIR`. Each container file keeps its own `Status`
 section up to date once something runs.
 
@@ -52,8 +55,9 @@ and ask.
    action is a bug. See [ADR 0014](docs/adr/0014-laravel-go-backend.md).
 2. **Content is data, never code.** Nothing stored in the database is compiled
    or interpreted. Component markup and code layouts live under
-   `backend/theme/` and ship through the build; a page type is data and only
-   names a code layout and the keys of its text variables.
+   `backend/theme/<name>/` or `EXTENSIONS_DIR/themes/<name>/` and ship through
+   the build; a page type is data and only names a code layout and the keys of
+   its text variables, and a site stores only its theme name.
 3. **Tenant isolation.** Every content query is scoped to a site. Postgres RLS
    is enabled and fails closed when no site is set; a missing site scope is an
    incident, not a bug.

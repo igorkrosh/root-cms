@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/db"
 
 	"github.com/igorkrosh/root-cms/backend/support/tenant"
+	"github.com/igorkrosh/root-cms/backend/support/themes"
 )
 
 const (
@@ -29,6 +30,8 @@ var (
 	ErrInvalidName = errors.New("invalid site name")
 	// ErrInvalidHost rejects a value that is not a DNS name.
 	ErrInvalidHost = errors.New("invalid host")
+	// ErrUnknownTheme rejects a theme the code does not install.
+	ErrUnknownTheme = errors.New("unknown theme")
 	// ErrHostTaken rejects a domain that already belongs to a site.
 	ErrHostTaken = errors.New("host already belongs to a site")
 	// ErrDomainNotFound answers 404 for an unknown domain of a known site.
@@ -44,12 +47,20 @@ type Viewer struct {
 	Workspace bool
 }
 
-// Site is the API shape of a site: the identity, the name and the primary
-// domain.
+// Site is the API shape of a site: the identity, the name, the theme and the
+// primary domain.
 type Site struct {
-	ID   uuid.UUID `json:"id"`
-	Name string    `json:"name"`
-	Host string    `json:"host"`
+	ID    uuid.UUID `json:"id"`
+	Name  string    `json:"name"`
+	Theme string    `json:"theme"`
+	Host  string    `json:"host"`
+}
+
+// SiteChanges are the optional fields of a site update. A nil field keeps the
+// stored value.
+type SiteChanges struct {
+	Name  *string
+	Theme *string
 }
 
 // Domain is one host of a site.
@@ -73,7 +84,7 @@ func List(ctx context.Context, viewer Viewer, limit, offset int) ([]Site, int64,
 
 	page, err := tenant.Value(ctx, scopeFor(viewer), func(ctx context.Context) (sitePage, error) {
 		sites, err := db.Select[Site](ctx, `
-			SELECT s.id, s.name,
+			SELECT s.id, s.name, s.theme,
 			       COALESCE((
 			           SELECT d.host
 			           FROM site_domains d
@@ -135,7 +146,7 @@ func Create(ctx context.Context, userID, name, host string) (Site, error) {
 		return Site{}, ErrInvalidHost
 	}
 
-	created := Site{ID: uuid.NewV7(), Name: name, Host: host}
+	created := Site{ID: uuid.NewV7(), Name: name, Theme: "default", Host: host}
 	err = tenant.Run(ctx, tenant.Scope{
 		SiteID: created.ID,
 		UserID: userID,
@@ -174,27 +185,41 @@ func Create(ctx context.Context, userID, name, host string) (Site, error) {
 	return created, nil
 }
 
-// Rename changes a site name. The caller must manage the workspace.
-func Rename(ctx context.Context, viewer Viewer, id uuid.UUID, name string) (Site, error) {
-	name, err := normalizeName(name)
-	if err != nil {
-		return Site{}, err
+// Update changes a site's name and theme. The caller must manage the workspace.
+func Update(ctx context.Context, viewer Viewer, id uuid.UUID, changes SiteChanges) (Site, error) {
+	var name, theme string
+	if changes.Name != nil {
+		normalized, err := normalizeName(*changes.Name)
+		if err != nil {
+			return Site{}, err
+		}
+		name = normalized
+	}
+	if changes.Theme != nil {
+		theme = strings.ToLower(strings.TrimSpace(*changes.Theme))
+		if !themes.Exists(theme) {
+			return Site{}, ErrUnknownTheme
+		}
 	}
 
 	return tenant.Value(ctx, scopeFor(viewer), func(ctx context.Context) (Site, error) {
-		result, err := db.Exec(ctx,
-			`UPDATE sites SET name = ?, updated_at = now() WHERE id = ?`,
-			name, id,
+		current, err := get(ctx, viewer, id)
+		if err != nil {
+			return Site{}, err
+		}
+		if changes.Name != nil {
+			current.Name = name
+		}
+		if changes.Theme != nil {
+			current.Theme = theme
+		}
+
+		_, err = db.Exec(ctx,
+			`UPDATE sites SET name = ?, theme = ?, updated_at = now() WHERE id = ?`,
+			current.Name, current.Theme, id,
 		)
 		if err != nil {
 			return Site{}, err
-		}
-		affected, err := result.RowsAffected()
-		if err != nil {
-			return Site{}, err
-		}
-		if affected == 0 {
-			return Site{}, ErrSiteNotFound
 		}
 
 		return get(ctx, viewer, id)
@@ -364,7 +389,7 @@ func NormalizeHost(raw string) (string, bool) {
 
 func get(ctx context.Context, viewer Viewer, id uuid.UUID) (Site, error) {
 	site, err := db.SelectOne[Site](ctx, `
-		SELECT s.id, s.name,
+		SELECT s.id, s.name, s.theme,
 		       COALESCE((
 		           SELECT d.host
 		           FROM site_domains d

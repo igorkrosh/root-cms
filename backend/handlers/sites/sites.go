@@ -18,15 +18,17 @@ import (
 	"github.com/igorkrosh/root-cms/backend/actions"
 	"github.com/igorkrosh/root-cms/backend/models"
 	"github.com/igorkrosh/root-cms/backend/support/api"
+	"github.com/igorkrosh/root-cms/backend/support/themes"
 )
 
 const maxNameLength = 120
 
 // Site is the API shape of a site.
 type Site struct {
-	ID   uuid.UUID `json:"id"`
-	Name string    `json:"name"`
-	Host string    `json:"host"`
+	ID    uuid.UUID `json:"id"`
+	Name  string    `json:"name"`
+	Theme string    `json:"theme"`
+	Host  string    `json:"host"`
 }
 
 // SiteList is a page of sites. The panel and the API share it.
@@ -58,13 +60,15 @@ func (f *newSite) Rules() validation.Rules {
 	)
 }
 
-type renameSite struct {
-	Name string `json:"name"`
+type updateSite struct {
+	Name  validation.Sometimes[string] `json:"name"`
+	Theme validation.Sometimes[string] `json:"theme"`
 }
 
-func (f *renameSite) Rules() validation.Rules {
+func (f *updateSite) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Name, rule.Required, rule.Max(maxNameLength)),
+		rule.Field(&f.Theme, rule.Required, rule.Max(64)),
 	)
 }
 
@@ -149,6 +153,7 @@ func Show(r *web.Request) *web.Response {
 	return inertia.Render("Sites/Show", inertia.Props{
 		"site":      toSite(site),
 		"domains":   DomainList{Items: toDomains(domains), Total: total},
+		"themes":    themes.Available(),
 		"canManage": canManage,
 	})
 }
@@ -177,7 +182,7 @@ func Store(r *web.Request) *web.Response {
 	return web.Redirect("/sites/" + site.ID.String())
 }
 
-// Update renames a site.
+// Update changes a site's name and theme; omitted fields keep their value.
 func Update(r *web.Request) *web.Response {
 	id, err := siteID(r)
 	if err != nil {
@@ -189,12 +194,20 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	form, err := r.Validate[renameSite]()
+	form, err := r.Validate[updateSite]()
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	site, err := actions.Rename(r, viewer, id, form.Name)
+	changes := actions.SiteChanges{}
+	if name, present := form.Name.Get(); present {
+		changes.Name = &name
+	}
+	if theme, present := form.Theme.Get(); present {
+		changes.Theme = &theme
+	}
+
+	site, err := actions.Update(r, viewer, id, changes)
 	if err != nil {
 		return siteError(r, err)
 	}
@@ -259,6 +272,11 @@ func siteError(r *web.Request, err error) *web.Response {
 			return api.Fail(http.StatusBadRequest, "invalid_request", "the host is not a valid DNS name")
 		}
 		return web.Invalid("host", "Enter a valid DNS name, for example site-a.localhost.")
+	case errors.Is(err, actions.ErrUnknownTheme):
+		if api.Face(r) {
+			return api.Fail(http.StatusBadRequest, "invalid_request", "the theme is not installed")
+		}
+		return web.Invalid("theme", "Choose an installed theme.")
 	case errors.Is(err, actions.ErrHostTaken):
 		if api.Face(r) {
 			return api.Fail(http.StatusConflict, "host_taken", "this host already belongs to a site")
@@ -272,7 +290,7 @@ func siteError(r *web.Request, err error) *web.Response {
 }
 
 func toSite(site actions.Site) Site {
-	return Site{ID: site.ID, Name: site.Name, Host: site.Host}
+	return Site{ID: site.ID, Name: site.Name, Theme: site.Theme, Host: site.Host}
 }
 
 func toSites(sites []actions.Site) []Site {

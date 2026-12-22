@@ -14,6 +14,7 @@ var All = []db.Migration{
 	{Name: "2026_12_13_000000_create_files_table", Run: createFilesTable},
 	{Name: "2026_12_14_000000_create_site_variables", Run: createSiteVariables},
 	{Name: "2026_12_19_000000_add_user_role", Run: addUserRole},
+	{Name: "2026_12_22_000000_add_site_theme", Run: addSiteTheme},
 	{Name: "0001_01_01_000001_create_cache_table", Run: createCacheTable},
 	{Name: "0001_01_01_000002_create_jobs_table", Run: createJobsTable},
 }

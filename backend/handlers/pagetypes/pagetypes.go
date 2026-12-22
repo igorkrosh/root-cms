@@ -19,7 +19,7 @@ import (
 	"github.com/igorkrosh/root-cms/backend/actions"
 	"github.com/igorkrosh/root-cms/backend/models"
 	"github.com/igorkrosh/root-cms/backend/support/api"
-	"github.com/igorkrosh/root-cms/backend/support/layouts"
+	"github.com/igorkrosh/root-cms/backend/support/themes"
 )
 
 // Variable is one field of a page type. Default is optional; null and an
@@ -162,12 +162,17 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	site, err := actions.Get(r, viewer, siteID)
+	if err != nil {
+		return Error(r, err)
+	}
+
 	head.Merge(r, head.Head{Title: "Types"})
 
 	return inertia.Render("PageTypes/Index", inertia.Props{
 		"siteID":    siteID,
 		"types":     list,
-		"layouts":   layouts.Available(),
+		"layouts":   themes.Layouts(site.Theme),
 		"canManage": canManage,
 		"page":      pageNumber(params.Limit, params.Offset),
 		"pageSize":  params.Limit,
@@ -213,6 +218,11 @@ func Show(r *web.Request) *web.Response {
 
 	selected := selectVersion(r, versions, found.ActiveVersionID)
 
+	site, err := actions.Get(r, viewer, siteID)
+	if err != nil {
+		return Error(r, err)
+	}
+
 	head.Merge(r, head.Head{Title: found.Name})
 
 	return inertia.Render("PageTypes/Show", inertia.Props{
@@ -220,7 +230,7 @@ func Show(r *web.Request) *web.Response {
 		"type":      ToPageType(found),
 		"versions":  PageTypeVersionList{Items: ToPageTypeVersions(versions), Total: total},
 		"version":   ToPageTypeVersionPtr(selected),
-		"layouts":   layouts.Available(),
+		"layouts":   themes.Layouts(site.Theme),
 		"canManage": canManage,
 	})
 }
@@ -237,7 +247,12 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	name, layout, variables, invalid := input(r)
+	site, err := actions.Get(r, actor.Viewer(), siteID)
+	if err != nil {
+		return Error(r, err)
+	}
+
+	name, layout, variables, invalid := input(r, site.Theme)
 	if invalid != nil {
 		return invalid
 	}
@@ -266,7 +281,12 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	name, layout, variables, invalid := normalize(form.Name, form.Layout, form.Variables)
+	site, err := actions.Get(r, actor.Viewer(), siteID)
+	if err != nil {
+		return Error(r, err)
+	}
+
+	name, layout, variables, invalid := normalize(form.Name, form.Layout, form.Variables, site.Theme)
 	if invalid != nil {
 		return invalid
 	}
@@ -305,23 +325,24 @@ func Destroy(r *web.Request) *web.Response {
 }
 
 // input validates and normalizes a type form.
-func input(r *web.Request) (string, string, []actions.PageTypeVariable, *web.Response) {
+func input(r *web.Request, theme string) (string, string, []actions.PageTypeVariable, *web.Response) {
 	form, err := r.Validate[typeInput]()
 	if err != nil {
 		return "", "", nil, web.Fail(err)
 	}
 
-	return normalize(form.Name, form.Layout, form.Variables)
+	return normalize(form.Name, form.Layout, form.Variables, theme)
 }
 
-// NormalizeLayout trims a layout name and requires one the code ships.
-func NormalizeLayout(layout string) (string, *web.Response) {
+// NormalizeLayout trims a layout name and requires one the site's theme
+// provides.
+func NormalizeLayout(layout, theme string) (string, *web.Response) {
 	layout = strings.TrimSpace(layout)
 	if layout == "" {
 		return "", web.Invalid("layout", "The layout is required.")
 	}
-	if !layouts.Exists(layout) {
-		return "", web.Invalid("layout", "Choose a layout the code ships.")
+	if !themes.LayoutExists(theme, layout) {
+		return "", web.Invalid("layout", "Choose a layout the site's theme provides.")
 	}
 
 	return layout, nil
@@ -355,13 +376,13 @@ func NormalizeVariables(items []Variable) ([]actions.PageTypeVariable, *web.Resp
 	return variables, nil
 }
 
-func normalize(name, layout string, items []Variable) (string, string, []actions.PageTypeVariable, *web.Response) {
+func normalize(name, layout string, items []Variable, theme string) (string, string, []actions.PageTypeVariable, *web.Response) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return "", "", nil, web.Invalid("name", "The name is required.")
 	}
 
-	layout, invalid := NormalizeLayout(layout)
+	layout, invalid := NormalizeLayout(layout, theme)
 	if invalid != nil {
 		return "", "", nil, invalid
 	}
