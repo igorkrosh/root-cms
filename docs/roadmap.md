@@ -21,7 +21,19 @@ module release tags.
 Breaking: the schema is a new baseline and does not migrate a volume created
 by the pre-migration stack; recreate the volume.
 
-## 0.2 — content you can compose and preview
+## 0.2 — site themes
+
+Shipped. Sites store a theme name; the built-in `default` theme and extension
+themes under `EXTENSIONS_DIR/themes/<name>/` provide layouts and assets; layouts
+are listed per site and page types validate against the site's theme. The panel
+selects a site's theme. Upgraded `go.laravel.com` to `v0.5.0` and added OCI
+labels to the backend image.
+
+Breaking: `GET /api/v1/layouts` is replaced by
+`GET /api/v1/sites/{site}/layouts` and extension layouts move to
+`EXTENSIONS_DIR/themes/<name>/`.
+
+## 0.3 — content you can compose and preview
 
 Parity with the pre-migration content model, ported to page types and themes.
 
@@ -39,7 +51,7 @@ Parity with the pre-migration content model, ported to page types and themes.
 Done when a page is assembled from typed blocks and an unpublished version can
 be opened on the site host through a signed link.
 
-## 0.3 — the agent as a client
+## 0.4 — the agent as a client
 
 - API tokens and scopes, and the Tokens screen.
 - `Idempotency-Key` on mutating POSTs and attribution on every mutation:
@@ -49,7 +61,7 @@ be opened on the site host through a signed link.
 Done when an agent with a token can do everything the panel can, with
 idempotency and an audit trail.
 
-## 0.4 — the public site
+## 0.5 — the public site
 
 - Locales, sitemap, robots and feeds.
 - Rendered-page cache in Redis, keyed by the published version id and its

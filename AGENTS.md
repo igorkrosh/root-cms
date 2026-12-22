@@ -205,6 +205,7 @@ Structure of `docs/`:
   publishing.
 - `docs/agents.md` — agent API: tokens, scopes, idempotency, audit, MCP.
 - `docs/roadmap.md` — release milestones and the 1.0 bar.
+- `CHANGELOG.md` — release history.
 - `docs/guides/` — local setup, deploy, custom domains.
 - `docs/adr/NNNN-*.md` — architecture decision records.
 - `api/openapi.yaml` (repository root) — the contract. Documentation links to
