@@ -4,15 +4,16 @@ import { TriangleAlert } from 'lucide-react';
 import DeleteSiteButton from '@/components/sites/DeleteSiteButton';
 import DomainManager from '@/components/sites/DomainManager';
 import EditSiteButton from '@/components/sites/EditSiteButton';
-import type { Domain, List, Site } from '@/shared/types';
+import type { Domain, List, Site, Theme } from '@/shared/types';
 
 interface Props {
     site: Site;
     domains: List<Domain>;
+    themes: List<Theme>;
     canManage: boolean;
 }
 
-export default function Show({ site, domains, canManage }: Props) {
+export default function Show({ site, domains, themes, canManage }: Props) {
     return (
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
@@ -20,7 +21,7 @@ export default function Show({ site, domains, canManage }: Props) {
                     <h1 className="text-2xl font-semibold tracking-tight">{site.name}</h1>
                     <p className="text-sm text-muted">{site.host}</p>
                 </div>
-                {canManage ? <EditSiteButton site={site} /> : null}
+                {canManage ? <EditSiteButton site={site} themes={themes} /> : null}
             </div>
 
             <DomainManager canManage={canManage} domains={domains} site={site} />

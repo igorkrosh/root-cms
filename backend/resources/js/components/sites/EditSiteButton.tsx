@@ -1,13 +1,16 @@
 import { Form } from '@inertiajs/react';
-import { Button, Input, Label, Modal, TextField, useOverlayState } from '@heroui/react';
+import { Button, Input, Label, ListBox, Modal, Select, TextField, useOverlayState } from '@heroui/react';
 import { Pencil } from 'lucide-react';
 
 import FormError from '@/components/FormError';
-import type { Site } from '@/shared/types';
+import type { List, Site, Theme } from '@/shared/types';
 
-/** Renames a site through a modal form. */
-export default function EditSiteButton({ site }: { site: Site }) {
+/** Edits a site's name and theme through a modal form. */
+export default function EditSiteButton({ site, themes }: { site: Site; themes: List<Theme> }) {
     const state = useOverlayState();
+    const options = themes.items.some((theme) => theme.name === site.theme)
+        ? themes.items
+        : [{ name: site.theme, title: `${site.theme} (unavailable)` }, ...themes.items];
 
     return (
         <>
@@ -37,6 +40,35 @@ export default function EditSiteButton({ site }: { site: Site }) {
                                             <Input autoFocus placeholder="Site A" />
                                             <FormError>{errors.name}</FormError>
                                         </TextField>
+                                        <div>
+                                            <Select
+                                                defaultSelectedKey={site.theme}
+                                                isRequired
+                                                name="theme"
+                                                variant="secondary"
+                                            >
+                                                <Label>Theme</Label>
+                                                <Select.Trigger>
+                                                    <Select.Value />
+                                                    <Select.Indicator />
+                                                </Select.Trigger>
+                                                <Select.Popover>
+                                                    <ListBox>
+                                                        {options.map((theme) => (
+                                                            <ListBox.Item
+                                                                key={theme.name}
+                                                                id={theme.name}
+                                                                textValue={theme.title}
+                                                            >
+                                                                {theme.title}
+                                                                <ListBox.ItemIndicator />
+                                                            </ListBox.Item>
+                                                        ))}
+                                                    </ListBox>
+                                                </Select.Popover>
+                                            </Select>
+                                            <FormError>{errors.theme}</FormError>
+                                        </div>
                                         <div className="flex justify-end gap-2">
                                             <Button slot="close" type="button" variant="secondary">
                                                 Cancel

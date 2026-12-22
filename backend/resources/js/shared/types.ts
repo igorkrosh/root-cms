@@ -2,7 +2,14 @@
 export interface Site {
     id: string;
     name: string;
+    theme: string;
     host: string;
+}
+
+/** One installed theme a site can render through. */
+export interface Theme {
+    name: string;
+    title: string;
 }
 
 /** One panel-managed account and its predefined role. */
