@@ -6,11 +6,15 @@ only `storage/` and the client `extensions/` directory live beside it.
 
 ## Release a module version
 
-From the repository root on a clean `main`:
+From the repository root on a clean `main`, with the version's section in
+`CHANGELOG.md` and its roadmap milestone updated:
 
 ```bash
 infrastructure/scripts/release-module.sh 1.4.0
 git push origin backend/v1.4.0
+gh release create backend/v1.4.0 \
+  --title "Root CMS backend v1.4.0" \
+  --notes-file <(awk '/^## 1\.4\.0/{f=1;next} /^## /{f=0} f' CHANGELOG.md)
 ```
 
 This creates a release commit with the embedded admin assets and tags it
