@@ -1,11 +1,5 @@
 # AGENTS.md — Root CMS
 
-> **Experiment branch `experiment/laravel-go-backend-migration`.** The backend
-> and the admin panel were removed to migrate both to a Laravel Go application in
-> `backend/` (Inertia pages instead of a separate admin frontend). `main` is
-> intact and is the fallback if the migration fails. Until the scaffold lands the
-> file below describes the target state; each migration commit updates it.
-
 ## What it is
 
 Root CMS is a multi-site CMS for building and running websites. Its defining
@@ -20,12 +14,11 @@ not a human driving a browser.
   or interpreted.
 - The admin panel is one more API client. Everything it can do, the API can do.
 
-Monorepo: backend, admin frontend, infrastructure, documentation.
+Monorepo: backend, infrastructure, documentation.
 
 ## Status
 
-Status: this is the Laravel Go migration branch. The previous backend and the
-admin panel are removed. `backend/` now holds a Laravel Go application that
+Status: `backend/` holds a Laravel Go application that
 serves the Inertia admin panel (sign-in, dashboard, users and their roles, sites
 with their domains and themes, pages and versions with explicit publishing,
 versioned page types and their typed variables, and live site-wide global
@@ -36,8 +29,8 @@ cache in Redis, while the queue is inline. A page type names a registered Larave
 view layout and the text fields its versions fill; a page follows the active type
 version or pins one, and the public renderer renders the effective layout
 within the site's theme with the title, SEO, page variables and site-wide
-globals on site hosts, while blocks, preview links and media are not ported yet. `main`
-remains the working system and the fallback. `backend/` is an importable Go
+globals on site hosts, while blocks, preview links and media are not ported yet.
+`backend/` is an importable Go
 module (`cms.Run` is the public entry point for client binaries with compile-time
 extensions); the Inertia panel is embedded in the binary, while client themes
 and assets live in `EXTENSIONS_DIR`. Each container file keeps its own `Status`
@@ -78,8 +71,8 @@ and ask.
 ## Architecture
 
 - One entry point: Caddy terminates TLS and routes by host. `admin.<domain>` →
-  the admin panel; every other host → backend (public rendering and API). On
-  this branch both go to the same Laravel Go application.
+  the admin panel; every other host → backend (public rendering and API). Both
+  go to the same Laravel Go application.
 - The backend is one Laravel Go binary: HTTP, the Inertia admin panel, the
   public renderer and the queue worker. The MCP adapter is planned and talks to
   the same REST API.
@@ -95,8 +88,7 @@ and ask.
 
 - `backend/` — Laravel Go API, public renderer, Inertia admin panel, queue
   worker. Rules: `backend/AGENTS.md`.
-- `frontend/` — removed on this branch: the admin panel moves into `backend/`.
-  The Next.js implementation stays on `main`.
+- `frontend/` — removed: the admin panel lives in `backend/`.
 - `infrastructure/` — Caddy, Postgres, Redis, scripts.
   Rules: `infrastructure/AGENTS.md`.
 - `docs/` — documentation and ADRs. Rules: `docs/AGENTS.md`.
@@ -233,12 +225,10 @@ Rules:
   English, lowercase, no trailing period.
 - Types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`,
   `chore`.
-- Scope is the container: `backend`, `frontend`, `infra`, `docs`, plus `panel`
-  on this branch. `panel` covers the Inertia admin panel and its wiring
-  (`backend/resources/**`, shared panel props); `backend` stays for the API,
-  handlers, schema, actions and background work. `frontend` belongs to the
-  Next.js container that exists on `main`, not on this branch.
-  Example: `feat(backend): add page versions`.
+- Scope is the container: `backend`, `infra`, `docs`, plus `panel`.
+  `panel` covers the Inertia admin panel and its wiring (`backend/resources/**`,
+  shared panel props); `backend` stays for the API, handlers, schema, actions
+  and background work. Example: `feat(backend): add page versions`.
 - `docs` is used only when documentation is the entire change (a rule fix, a
   broken link, a guide with no code) — never as a follow-up commit for a change
   that also touched code. It takes a scope only when the area is concrete

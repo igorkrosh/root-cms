@@ -1,11 +1,5 @@
 # Architecture
 
-> **Experiment branch.** `backend/` now holds a Laravel Go application that
-> replaces the Go API and the Next.js admin; the two containers are gone. It
-> serves the admin panel, the API and a public renderer that renders page types
-> through layouts of the site's theme; blocks are still porting.
-> Sections below describe the target behaviour.
-
 How Root CMS is put together: one entry point, one application with one binary,
 Postgres as the source of truth. The content model is in
 [content-model.md](content-model.md), the agent guide (`agents.md`) is planned;
@@ -28,12 +22,12 @@ within the site's theme (or `base`) with the title, SEO and variables.
 |---|---|---|
 | `caddy` | The only exposed entry point: TLS and host routing | implemented |
 | `backend` | Importable Laravel Go module: REST API, host resolution, embedded Inertia admin panel, pages and public renderer, queue worker | auth, the panel, sites with themes, pages, versioned page types, embedded admin assets and extension themes implemented; blocks are next |
-| `frontend` | Admin panel (Next.js); replaced by Inertia pages inside `backend/` | removed on this branch |
+| `frontend` | Admin panel (Next.js); replaced by Inertia pages inside `backend/` | removed |
 | `db` | Postgres 18, the source of truth | implemented |
 | `redis` | Rate limits now; rendered pages and invalidation planned | implemented |
 
 Only `caddy` publishes ports; every other service lives on the `internal`
-compose network. On this branch the Laravel Go application is one binary: the
+compose network. The Laravel Go application is one binary: the
 API, the Inertia admin panel and the queue worker in one process.
 
 ## Request flow

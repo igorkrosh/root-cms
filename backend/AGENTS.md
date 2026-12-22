@@ -2,9 +2,9 @@
 
 ## What it is
 
-The Laravel Go application that replaces the Go API and the Next.js admin panel
-on this branch. One binary serves the REST API, the Inertia admin panel, the
-public renderer and the queue worker.
+The Laravel Go application that replaced the Go API and the Next.js admin panel.
+One binary serves the REST API, the Inertia admin panel, the public renderer and
+the queue worker.
 
 Framework: `go.laravel.com` (MIT), built on `net/http`. Its version-matched
 Markdown documentation ships in the module: read it through the
@@ -39,7 +39,7 @@ The admin panel and its content domain: `users`, `roles`, `permissions`,
 session and the dashboard work over the framework's session middleware with
 database-driven permissions, a rate limit and the first admin created by
 `./app admin:bootstrap`. The panel is Inertia + React + HeroUI v3 and follows
-the main branch's chrome: a 300px sidebar with the site switcher, grouped
+the previous admin's chrome: a 300px sidebar with the site switcher, grouped
 navigation (unported entries marked “Soon”), scrollable content with breadcrumbs
 and a mobile drawer, a user menu with the light/dark/system theme and sign-out,
 and a `/profile` placeholder. The sites prop travels with every page from the
@@ -130,16 +130,16 @@ generic public assets load from `EXTENSIONS_DIR/public` through
 
 The auth and content tables are a new baseline for this Go application, not an
 in-place upgrade of the SQL schema in `db/migrations`: a volume that already ran
-`main` has the old tables (`users.password_hash`, `sessions`, `sites`, `pages`),
-so recreate the volume (or write a bridge migration) before running this branch
-against it.
+the previous implementation has the old tables (`users.password_hash`,
+`sessions`, `sites`, `pages`), so recreate the volume (or write a bridge
+migration) before running the app against it.
 
-Kept from `main`, not compiled:
+Kept from the previous implementation, not compiled:
 
 - `db/migrations/` — the SQL schema and its RLS policies; the tables the panel
   uses are ported, the rest is the reference for the next passes.
 
-The previous implementation is on `main` and in this branch's history.
+The previous implementation is in the git history.
 
 ## Layout
 
@@ -214,7 +214,7 @@ docker compose run --rm backend ./app admin:bootstrap
 
 - The framework's `auth.Session[models.User]` middleware runs on the web and the
   API stacks: `/api` reuses the web cookie and session stack (CSRF stays
-  web-only, as on main, where the JSON API never carried a token).
+  web-only; the JSON API never carried a token).
 - `models.Users` embeds `auth.ModelUsers` and hides inactive accounts; the
   framework's password hashing (bcrypt) writes `users.password`.
   `models.User` implements `auth.Authenticatable` (`AuthIdentifier`,

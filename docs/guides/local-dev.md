@@ -215,10 +215,10 @@ The init scripts run once per empty volume: extensions `pgcrypto` and `citext`,
 the app role `root_cms_app` and the grants for tables created later by
 migrations. `docker compose down -v` empties the volume, so they run again.
 
-The auth tables are a new Go baseline, not an in-place upgrade of `main`'s SQL
-schema: a volume that already ran `main` has `users.password_hash` and the old
-`sessions`, so start from an empty volume (or port the data with a bridge
-migration) before running this branch against it.
+The auth tables are a new Go baseline, not an in-place upgrade of the previous
+SQL schema: a volume that already ran the previous implementation has
+`users.password_hash` and the old `sessions`, so start from an empty volume (or
+port the data with a bridge migration) before running the app against it.
 
 Changing `DATABASE_PASSWORD` or `DATABASE_APP_PASSWORD` later does not change the
 roles: passwords are applied only when the volume is initialized. Recreate just

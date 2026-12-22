@@ -10,13 +10,11 @@ personal-draft model of [ADR 0009](adr/0009-personal-drafts-and-versions.md)
 and the pattern model of [ADR 0012](adr/0012-pinned-pattern-versions.md).
 The REST contract is [`api/openapi.yaml`](../api/openapi.yaml).
 
-> **Experiment branch.** The admin panel stores page types and their text
-> variables. Blocks, page-template versions and rich content are not
-> implemented: the public renderer renders the type's layout with the title,
-> SEO and variables. The **Blocks**, **Page templates** and related sections
-> below describe
-> the previous model on `main`; they are kept as the reference and are
-> superseded by page types.
+The admin panel stores page types and their text variables. Blocks,
+page-template versions and rich content are not implemented: the public renderer
+renders the type's layout with the title, SEO and variables. The **Blocks**,
+**Page templates** and related sections below describe the previous model; they
+are kept as the reference and are superseded by page types.
 
 ## A page
 

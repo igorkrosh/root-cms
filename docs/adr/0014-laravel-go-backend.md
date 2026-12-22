@@ -39,8 +39,7 @@ collapses the split without changing the language.
   framework docs ship with the module version instead of being stable.
 - The database driver is the framework's own (`DATABASE_URL`); `sqlc`-generated
   code is not used by new code.
-- The whole migration is an experiment branch: `main` keeps the previous
-  implementation and is the fallback if the port does not hold up.
+- The migration replaced the previous implementation on `main`.
 
 ## Alternatives
 

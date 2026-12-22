@@ -5,10 +5,9 @@
 Environment for Root CMS: Caddy, Postgres, Redis, helper scripts.
 `docker-compose.yml` lives in the repository root.
 
-Status: on this experiment branch the compose environment runs Caddy, Postgres,
-Redis and the Laravel Go backend, which serves the admin panel and the session
-API; the separate worker and admin panel are gone. `main` has the working
-system. The rest of this file describes the target state.
+Status: the compose environment runs Caddy, Postgres, Redis and the Laravel Go
+backend, which serves the admin panel and the session API; the separate worker
+and admin panel are gone.
 
 ## Target structure
 
@@ -29,8 +28,7 @@ system. The rest of this file describes the target state.
 ## Routing and TLS
 
 - Caddy is the only exposed entry point; `admin.<APP_DOMAIN>` proxies to the
-  admin panel — the `frontend` on `main`, the same backend on this branch — and
-  every other host proxies to the backend. `Host` is passed through unchanged:
+  backend (admin panel) and every other host proxies to the backend. `Host` is passed through unchanged:
   the backend resolves the site from it.
 - `/api/internal/*` answers `404` on the public side; only Caddy reaches the
   internal API directly at `backend:<API_PORT>`.
@@ -88,7 +86,7 @@ system. The rest of this file describes the target state.
   maps the first three to the image's required `POSTGRES_*` variables.
   `DATABASE_PORT` is for the backend only, the container has no published port.
 - Schema lives in `backend/database/migrations`; `backend/db/migrations` keeps
-  the schema being ported from `main`. Here are extensions
+  the previous implementation's schema as a reference. Here are extensions
   (`pgcrypto`, `citext`, `db/init/001_extensions.sql`) and backups.
 - Tenancy: RLS is enabled by the backend's migrations on every site-scoped
   table. Two roles are required: the migration role owns the schema, the
@@ -153,7 +151,7 @@ system. The rest of this file describes the target state.
 
 - Schema migrations are NOT here; the Go migrations live in
   `backend/database/migrations`. The SQL files in `backend/db/migrations` are
-  kept from `main` as the port reference, not run by this backend.
+  kept from the previous implementation as a reference, not run by this backend.
 - Secrets and passwords only through env; never hardcode them in configs.
 - Scripts are bash with `set -euo pipefail`; they are idempotent.
 - Only Caddy faces outward; backend, db and redis stay on the `internal`
