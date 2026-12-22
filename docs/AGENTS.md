@@ -11,6 +11,7 @@ commands and OpenAPI keys are English.
 - `content-model.md` — pages, status, blocks, component props, mutable
   versions, publishing.
 - `agents.md` — the agent API: tokens, scopes, idempotency, audit, MCP tools.
+- `roadmap.md` — release milestones for the core module and the 1.0 bar.
 - `guides/` — instructions (local setup, deploy, custom domains).
 - `adr/` — architecture decision records; index and naming rules in
   `adr/README.md`.

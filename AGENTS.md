@@ -212,6 +212,7 @@ Structure of `docs/`:
 - `docs/content-model.md` — pages, blocks, page templates, drafts, versions,
   publishing.
 - `docs/agents.md` — agent API: tokens, scopes, idempotency, audit, MCP.
+- `docs/roadmap.md` — release milestones and the 1.0 bar.
 - `docs/guides/` — local setup, deploy, custom domains.
 - `docs/adr/NNNN-*.md` — architecture decision records.
 - `api/openapi.yaml` (repository root) — the contract. Documentation links to

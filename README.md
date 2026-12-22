@@ -98,6 +98,7 @@ published pages.
 - [Architecture](docs/architecture.md) — containers, request flow and TLS.
 - [Content model](docs/content-model.md) — pages, versions, publishing and page
   types.
+- [Roadmap](docs/roadmap.md) — release milestones and the 1.0 bar.
 - [Local setup](docs/guides/local-dev.md) — env, CA and dev hosts.
 - [Architecture decisions](docs/adr/) — why the design is what it is.
 - Planned: the agent guide (`docs/agents.md`).
