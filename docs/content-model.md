@@ -333,6 +333,34 @@ curl -b /tmp/cms.txt -H 'Content-Type: application/json' \
   https://admin.<domain>/api/v1/sites/$SITE_ID/pages/$PAGE_ID/publish
 ```
 
+## Preview
+
+A saved version can be opened on its site host without publishing it.
+
+```bash
+curl -b /tmp/cms.txt -H 'Content-Type: application/json' \
+  -d '{"version_id":"'$VERSION_ID'"}' \
+  https://admin.<domain>/api/v1/sites/$SITE_ID/pages/$PAGE_ID/preview
+# {"url":"https://site-a.localhost/_preview/<token>","path":"/_preview/<token>","expires_at":"..."}
+```
+
+- The link is a bearer token `v1.<payload>.<HMAC-SHA256>` signed with
+  `PREVIEW_SECRET` from env; the payload names site, page, version and expiry.
+  Rotating the secret invalidates every link.
+- The lifetime is the `preview.ttl` setting (15 minutes when missing, empty or
+  invalid). The code falls back to the default when the setting is deleted.
+- `/_preview/<token>` resolves the host to a site, requires the token's site to
+  match, and renders exactly the saved version it names regardless of the page
+  status. It answers `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`
+  and `Referrer-Policy: no-referrer`; layouts see `.Preview` and the built-in
+  `base` layout adds a robots meta tag. The public path still renders only the
+  rolled-out version.
+- An invalid, expired, tampered or foreign-site token is `404`; deleting the
+  version, page or site makes existing links `404` as well. Anyone holding a
+  link can open it until it expires — it is not an access-control list.
+- The admin panel opens the preview from the version list; the editor disables
+  Preview while there are unsaved changes.
+
 ## Files
 
 A file is uploaded once to a site and stored as a `files` row; an image is a
@@ -359,9 +387,9 @@ endpoints.
 
 ## Not implemented yet
 
-Blocks, rich text, signed preview links, locales, sitemap, robots and feeds,
-rendered-page caching, and a media library. Idempotency keys and the audit log
-arrive with the agent API.
+Blocks, rich text, locales, sitemap, robots and feeds, rendered-page caching,
+and a media library. Idempotency keys and the audit log arrive with the agent
+API.
 
 ## Database baseline
 

@@ -39,6 +39,7 @@ type PublicPage struct {
 	Layout    string                    `json:"layout"`
 	Variables []PublicVariable          `json:"variables"`
 	Globals   map[string]PublicVariable `json:"globals"`
+	Preview   bool                      `json:"preview,omitempty"`
 }
 
 type siteVariablesRow struct {
@@ -98,48 +99,90 @@ func PublishedPageByPath(ctx context.Context, siteID uuid.UUID, path string) (Pu
 			return PublicPage{}, err
 		}
 
-		layout := ""
-		if row.Layout != nil {
-			layout = *row.Layout
-		}
+		return hydratePublicPage(ctx, siteID, row)
+	})
+}
 
-		var globalVariables siteVariablesRow
-		err = db.SelectOneInto(ctx, &globalVariables, `
-			SELECT variables, values FROM site_variables WHERE site_id = ?`, siteID)
+// PreviewPageByVersion returns one saved version of a page, regardless of the
+// page status, so a signed preview link can render it on the site host.
+func PreviewPageByVersion(
+	ctx context.Context,
+	siteID, pageID, versionID uuid.UUID,
+) (PublicPage, error) {
+	page, err := tenant.Value(ctx, tenant.Scope{SiteID: siteID}, func(ctx context.Context) (PublicPage, error) {
+		row, err := db.SelectOne[publicPageRow](ctx, `
+			SELECT s.name AS site_name, p.path, v.title, v.seo,
+			       tv.layout, COALESCE(tv.variables, '[]'::jsonb) AS type_variables,
+			       v.variables
+			FROM pages p
+			JOIN page_versions v
+			  ON v.id = ? AND v.page_id = p.id AND v.site_id = p.site_id
+			JOIN sites s ON s.id = p.site_id
+			LEFT JOIN page_types t ON t.id = p.type_id AND t.site_id = p.site_id
+			LEFT JOIN page_type_versions tv
+			  ON tv.id = COALESCE(p.type_version_id, t.active_version_id)
+			 AND tv.site_id = p.site_id
+			WHERE p.site_id = ? AND p.id = ?`,
+			versionID, siteID, pageID)
 		if db.IsNotFound(err) {
-			globalVariables = siteVariablesRow{}
-		} else if err != nil {
-			return PublicPage{}, err
+			return PublicPage{}, ErrPageNotFound
 		}
-
-		fileIDs := FileIDs(row.TypeVariables.V, row.Variables.V)
-		fileIDs = append(fileIDs, FileIDs(globalVariables.Variables.V, globalVariables.Values.V)...)
-		files, err := listFiles(ctx, siteID, fileIDs)
 		if err != nil {
 			return PublicPage{}, err
 		}
-		filesByID := make(map[uuid.UUID]File, len(files))
-		for _, file := range files {
-			filesByID[file.ID] = file
-		}
 
-		globals := make(map[string]PublicVariable, len(globalVariables.Variables.V))
-		for _, resolved := range ResolvePublicVariables(
-			globalVariables.Variables.V, globalVariables.Values.V, filesByID,
-		) {
-			globals[resolved.Key] = resolved
-		}
-
-		return PublicPage{
-			SiteName:  row.SiteName,
-			Path:      row.Path,
-			Title:     row.Title,
-			SEO:       row.SEO.V,
-			Layout:    layout,
-			Variables: ResolvePublicVariables(row.TypeVariables.V, row.Variables.V, filesByID),
-			Globals:   globals,
-		}, nil
+		return hydratePublicPage(ctx, siteID, row)
 	})
+	if err != nil {
+		return PublicPage{}, err
+	}
+	page.Preview = true
+
+	return page, nil
+}
+
+func hydratePublicPage(ctx context.Context, siteID uuid.UUID, row publicPageRow) (PublicPage, error) {
+	layout := ""
+	if row.Layout != nil {
+		layout = *row.Layout
+	}
+
+	var globalVariables siteVariablesRow
+	err := db.SelectOneInto(ctx, &globalVariables, `
+		SELECT variables, values FROM site_variables WHERE site_id = ?`, siteID)
+	if db.IsNotFound(err) {
+		globalVariables = siteVariablesRow{}
+	} else if err != nil {
+		return PublicPage{}, err
+	}
+
+	fileIDs := FileIDs(row.TypeVariables.V, row.Variables.V)
+	fileIDs = append(fileIDs, FileIDs(globalVariables.Variables.V, globalVariables.Values.V)...)
+	files, err := listFiles(ctx, siteID, fileIDs)
+	if err != nil {
+		return PublicPage{}, err
+	}
+	filesByID := make(map[uuid.UUID]File, len(files))
+	for _, file := range files {
+		filesByID[file.ID] = file
+	}
+
+	globals := make(map[string]PublicVariable, len(globalVariables.Variables.V))
+	for _, resolved := range ResolvePublicVariables(
+		globalVariables.Variables.V, globalVariables.Values.V, filesByID,
+	) {
+		globals[resolved.Key] = resolved
+	}
+
+	return PublicPage{
+		SiteName:  row.SiteName,
+		Path:      row.Path,
+		Title:     row.Title,
+		SEO:       row.SEO.V,
+		Layout:    layout,
+		Variables: ResolvePublicVariables(row.TypeVariables.V, row.Variables.V, filesByID),
+		Globals:   globals,
+	}, nil
 }
 
 // publicVariable turns one stored variable value into its public shape, turning

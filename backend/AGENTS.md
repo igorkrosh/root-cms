@@ -107,8 +107,14 @@ after the drawing-only allowlist) on the public disk under
 `storage/app/public/files/`, and `PATCH …/files/{id}` renames it; the panel
 uploads through the same endpoints. The public renderer expands array items
 (`Items` with ordered `Fields`) and resolves nested file ids to URLs. More kinds
-add their options to `settings`; blocks, preview links and the component
-renderer are not ported.
+add their options to `settings`; blocks, rich text and the component renderer
+are not ported. Saved versions can be opened through signed preview links:
+`POST /api/v1/sites/{site}/pages/{page}/preview` returns
+`https://<site-host>/_preview/<token>`; the public renderer validates the
+HMAC-SHA256 token (`support/preview`, `PREVIEW_SECRET` env), enforces the
+`preview.ttl` setting (15m fallback), renders the named version regardless of
+page status with `no-store`/`noindex`/`no-referrer`, and returns 404 for
+invalid, expired or foreign-site tokens. Layouts receive `.Preview`.
 Workspace-wide settings live in `settings` (`name`, unique `key`, `value`,
 `category`) and are managed at `/settings` by accounts with `settings:manage`;
 the table searches `name` and `key`, filters by category and paginates. The

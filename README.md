@@ -48,8 +48,8 @@ admin panel, the public renderer and an inline queue.
   source of truth with fail-closed RLS, Redis holds the cache and rate limits.
   The queue is inline.
 
-Not ported yet: blocks and rich text, signed preview links, a media library,
-agent tokens and the MCP adapter.
+Not ported yet: blocks and rich text, a media library, agent tokens and the MCP
+adapter.
 
 ## Repository layout
 
@@ -73,7 +73,8 @@ local CA and dev hosts, is in [docs/guides/local-dev.md](docs/guides/local-dev.m
 cp .env.example .env
 # Fill in the required values; the environment refuses to start without them:
 #   APP_KEY (base64: + openssl rand -base64 32), INTERNAL_API_SECRET,
-#   DATABASE_PASSWORD, DATABASE_APP_PASSWORD, ADMIN_EMAIL, ADMIN_PASSWORD
+#   PREVIEW_SECRET, DATABASE_PASSWORD, DATABASE_APP_PASSWORD, ADMIN_EMAIL,
+#   ADMIN_PASSWORD
 # Generate secrets with: openssl rand -hex 32
 # .env enables the dev overlay (COMPOSE_FILE), so this starts Go and Vite in
 # hot-reload mode; see the local setup guide for the release image.

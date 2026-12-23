@@ -13,9 +13,10 @@ explicit publishing, and the session and site/page APIs (`/api/auth/*`,
 `/api/v1/*`) over framework sessions, bcrypt, database-driven permissions and a
 rate limit, with the first admin created by `./app admin:bootstrap`. Page types,
 their versions, typed variables, site themes with layouts and assets and file
-uploads are ported; blocks, rich text, preview links and theme components are
-not. A published page on a site host renders its effective type version's layout
-within the site's theme (or `base`) with the title, SEO and variables.
+uploads and signed preview links are ported; blocks, rich text and theme
+components are not. A published page on a site host renders its effective type
+version's layout within the site's theme (or `base`) with the title, SEO and
+variables.
 
 ## Containers
 
@@ -168,7 +169,7 @@ full model is in [content-model.md](content-model.md) and
   `EXTENSIONS_DIR/themes/<name>/`, registered in `support/themes`. A site stores
   only `sites.theme`; layouts are top-level views in the theme's `layouts/`
   directory. There is no template or script editing through the API either way.
-- Rich text, blocks and preview links are not ported yet.
+- Rich text and blocks are not ported yet.
 - The public renderer reads the selected version of a `published` page only and
   answers `404` for `draft`, `hidden` and missing paths. It renders the layout
   of the effective page type version (the page's pin or the type's active
@@ -178,6 +179,13 @@ full model is in [content-model.md](content-model.md) and
 - Site hosts answer from the public renderer; only the `APP_URL` host reaches
   the panel. The renderer resolves `Host` → site → published page on every
   request.
+- A signed preview link (`/_preview/<token>` on the site host) renders one
+  saved version whether the page is draft, hidden or published. The token is
+  `v1.<payload>.<HMAC-SHA256>` signed with `PREVIEW_SECRET` and expires after
+  the `preview.ttl` setting (15m default). Its response is `no-store`, carries
+  `X-Robots-Tag: noindex, nofollow` and `Referrer-Policy: no-referrer`, and
+  layouts receive `.Preview` to add a robots meta tag. Invalid, expired or
+  foreign-site tokens are `404`; deleting the version or page invalidates it.
 - Rendered-page caching is not implemented yet; the renderer reads Postgres on
   each request.
 

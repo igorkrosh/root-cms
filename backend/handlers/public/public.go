@@ -7,9 +7,12 @@ import (
 	"net/http"
 	"strings"
 
+	"go.laravel.com/date"
 	"go.laravel.com/web"
 
 	"github.com/igorkrosh/root-cms/backend/actions"
+	"github.com/igorkrosh/root-cms/backend/services"
+	"github.com/igorkrosh/root-cms/backend/support/preview"
 	"github.com/igorkrosh/root-cms/backend/support/themes"
 )
 
@@ -46,6 +49,10 @@ func Page(r *web.Request) *web.Response {
 		return web.Abort(http.StatusMethodNotAllowed).WithHeader("Allow", "GET, HEAD")
 	}
 
+	if strings.HasPrefix(r.URL.Path, "/_preview/") {
+		return Preview(r)
+	}
+
 	host, ok := actions.NormalizeHost(r.Host)
 	if !ok {
 		return notFound()
@@ -76,8 +83,57 @@ func Page(r *web.Request) *web.Response {
 		WithHeader("Cache-Control", "public, max-age=0, must-revalidate")
 }
 
+// Preview renders a saved version addressed by a signed preview token on its
+// own site host. Invalid, expired or foreign-site tokens are 404.
+func Preview(r *web.Request) *web.Response {
+	token := strings.TrimPrefix(r.URL.Path, "/_preview/")
+	if token == "" || strings.Contains(token, "/") {
+		return previewNotFound()
+	}
+
+	claims, err := preview.Verify(services.From(r).PreviewSecret, token, date.Now(r))
+	if err != nil {
+		return previewNotFound()
+	}
+
+	host, ok := actions.NormalizeHost(r.Host)
+	if !ok {
+		return previewNotFound()
+	}
+
+	site, err := actions.SiteByHost(r, host)
+	if errors.Is(err, actions.ErrSiteNotFound) {
+		return previewNotFound()
+	}
+	if err != nil {
+		return web.Fail(err)
+	}
+	if site.ID != claims.SiteID {
+		return previewNotFound()
+	}
+
+	page, err := actions.PreviewPageByVersion(r, site.ID, claims.PageID, claims.VersionID)
+	if errors.Is(err, actions.ErrPageNotFound) {
+		return previewNotFound()
+	}
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.View(themes.View(site.Theme, page.Layout), page).
+		WithHeader("Cache-Control", "no-store").
+		WithHeader("X-Robots-Tag", "noindex, nofollow").
+		WithHeader("Referrer-Policy", "no-referrer")
+}
+
 func notFound() *web.Response {
 	return web.View("public.not_found", nil).
 		WithStatus(http.StatusNotFound).
 		WithHeader("Cache-Control", "no-store")
+}
+
+func previewNotFound() *web.Response {
+	return notFound().
+		WithHeader("X-Robots-Tag", "noindex, nofollow").
+		WithHeader("Referrer-Policy", "no-referrer")
 }

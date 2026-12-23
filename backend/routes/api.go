@@ -8,6 +8,7 @@ import (
 	"github.com/igorkrosh/root-cms/backend/handlers/auth"
 	"github.com/igorkrosh/root-cms/backend/handlers/files"
 	"github.com/igorkrosh/root-cms/backend/handlers/layouts"
+	"github.com/igorkrosh/root-cms/backend/handlers/pagepreviews"
 	"github.com/igorkrosh/root-cms/backend/handlers/pagepublications"
 	"github.com/igorkrosh/root-cms/backend/handlers/pages"
 	"github.com/igorkrosh/root-cms/backend/handlers/pagetypes"
@@ -132,6 +133,10 @@ func API(route *routing.Router, cfg *config.Config) {
 	writer.Patch("/v1/sites/{site}/files/{file}", files.Update).
 		Where("site", routing.UUID).
 		Where("file", routing.UUID)
+
+	api.Post("/v1/sites/{site}/pages/{page}/preview", pagepreviews.Store).
+		Where("site", routing.UUID).
+		Where("page", routing.UUID)
 
 	writer.Post("/v1/sites/{site}/pages/{page}/versions", pageversions.Store).
 		Where("site", routing.UUID).

@@ -30,8 +30,8 @@ cache in Redis, while the queue is inline. A page type names a registered Larave
 view layout and the text fields its versions fill; a page follows the active type
 version or pins one, and the public renderer renders the effective layout
 within the site's theme with the title, SEO, page variables and site-wide
-globals on site hosts, while blocks, rich text, preview links and a media
-library are not ported yet.
+globals on site hosts; signed preview links render any saved version on its
+site host, while blocks, rich text and a media library are not ported yet.
 `backend/` is an importable Go
 module (`cms.Run` is the public entry point for client binaries with compile-time
 extensions); the Inertia panel is embedded in the binary, while client themes

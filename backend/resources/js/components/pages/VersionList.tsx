@@ -6,6 +6,7 @@ import { useState, type ReactNode } from 'react';
 import type { List, Page, Version } from '@/shared/types';
 import { initial } from '@/shared/ui/initial';
 import CreateVersionButton from './CreateVersionButton';
+import PreviewVersionButton from './PreviewVersionButton';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
@@ -16,7 +17,7 @@ function formatDate(value: string): string {
     return dateFormat.format(new Date(value));
 }
 
-/** Versions of a page: edit, fork, publish and delete. */
+/** Versions of a page: edit, preview, fork, publish and delete. */
 export default function VersionList({
     siteID,
     pageID,
@@ -168,6 +169,11 @@ export default function VersionList({
                                             </Table.Cell>
                                             <Table.Cell>
                                                 <div className="flex items-center justify-end gap-1">
+                                                    <PreviewVersionButton
+                                                        pageID={pageID}
+                                                        siteID={siteID}
+                                                        versionID={version.id}
+                                                    />
                                                     {!active ? (
                                                         <VersionAction
                                                             label="Edit this version"

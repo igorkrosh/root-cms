@@ -1790,6 +1790,66 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/v1/sites/{siteID}/pages/{pageID}/preview:
+    parameters:
+      - name: siteID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: pageID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: createPagePreview
+      tags: [pages]
+      summary: Create a short-lived preview link for a version
+      description: >
+        Requires membership in the site. Returns a signed link that renders the
+        saved version on the site host whether the page is draft, hidden or
+        published. The link expires after the `preview.ttl` setting (15 minutes
+        by default) and is signed with `PREVIEW_SECRET`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePreviewLinkRequest"
+      responses:
+        "200":
+          description: The signed preview link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PreviewLink"
+        "400":
+          description: "`version_id` is malformed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such site, page or version, or the session is not a member of the site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Invalid input; see `problems`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/auth/login:
     post:
       operationId: loginAdmin
@@ -3262,6 +3322,31 @@ components:
           type: string
           format: uuid
           description: The version to roll out.
+    CreatePreviewLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [version_id]
+      properties:
+        version_id:
+          type: string
+          format: uuid
+          description: The saved version to preview.
+    PreviewLink:
+      type: object
+      additionalProperties: false
+      required: [url, path, expires_at]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: The signed preview URL on the site's primary host.
+        path:
+          type: string
+          description: The preview path on the site host, starting with `/_preview/`.
+        expires_at:
+          type: string
+          format: date-time
+          description: When the signed token stops working.
     ValidationProblem:
       type: object
       additionalProperties: false

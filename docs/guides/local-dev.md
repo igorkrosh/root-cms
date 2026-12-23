@@ -167,6 +167,10 @@ curl -b /tmp/cms.txt -H 'Content-Type: application/json' -d '{"version_id":"'$VE
 # Hide a published page; the selected version is kept for showing it again.
 curl -b /tmp/cms.txt -X POST \
   https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/pages/$PAGE_ID/hide    # 200
+# Preview a saved version on the site host; the signed link expires after the
+# preview.ttl setting (15m by default).
+curl -b /tmp/cms.txt -H 'Content-Type: application/json' -d '{"version_id":"'$VERSION_ID'"}' \
+  https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/pages/$PAGE_ID/preview  # 200
 # Deleting a site is irreversible and cascades its domains and content:
 # curl -b /tmp/cms.txt -X DELETE https://admin.root-cms.localhost/api/v1/sites/$SITE_ID
 curl -I http://site-a.localhost                        # 308 to https://site-a.localhost/...
@@ -270,7 +274,7 @@ must stay 80 and 443, otherwise ACME cannot validate the domain.
 | `APP_DEBUG` | `true` | Detailed error pages; `false` in prod |
 | `APP_KEY` | — | Required; encrypts cookies and sessions (`base64:` + `openssl rand -base64 32`) |
 | `INTERNAL_API_SECRET` | — | Required; shared secret for `/api/internal/tls/allow` |
-| `PREVIEW_SECRET` | — | Reserved for signing preview links; keep separate from `INTERNAL_API_SECRET` |
+| `PREVIEW_SECRET` | — | Required; signs preview links for unpublished versions, keep separate from `INTERNAL_API_SECRET` |
 | `DATABASE_USER` | `root_cms` | Schema owner and migration role (image superuser) |
 | `DATABASE_PASSWORD` | — | Required; password of `DATABASE_USER` |
 | `DATABASE_NAME` | `root_cms` | Database name |

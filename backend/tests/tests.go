@@ -20,6 +20,7 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 			"FEATURE_STORE":        "memory",
 			"INERTIA_SSR":          "false",
 			"INTERNAL_API_SECRET":  "test-internal-secret",
+			"PREVIEW_SECRET":       "test-preview-secret",
 			"MAIL_MAILER":          "log",
 			"OTEL_SDK_DISABLED":    "true",
 			"QUEUE_CONNECTION":     "sync",

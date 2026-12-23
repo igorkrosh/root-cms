@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    {{if .Preview}}<meta name="robots" content="noindex, nofollow">{{end}}
     <title>{{if .SEO.Title}}{{.SEO.Title}}{{else}}{{.Title}}{{end}}</title>
     {{if .SEO.Description}}<meta name="description" content="{{.SEO.Description}}">{{end}}
     <link rel="stylesheet" href="{{vendorAsset "themes" "default/theme.css"}}">

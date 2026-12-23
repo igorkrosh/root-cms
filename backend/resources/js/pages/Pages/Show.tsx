@@ -5,6 +5,7 @@ import type { FormEvent } from 'react';
 
 import CreateVersionButton from '@/components/pages/CreateVersionButton';
 import DeletePageButton from '@/components/pages/DeletePageButton';
+import PreviewVersionButton from '@/components/pages/PreviewVersionButton';
 import VersionList from '@/components/pages/VersionList';
 import VariableValueField from '@/components/variables/VariableValueField';
 import FormError from '@/components/FormError';
@@ -264,6 +265,13 @@ function VersionEditor({
                         </a>
                     ) : null}
                     {canWrite ? <CreateVersionButton fromVersion={version} pageID={page.id} siteID={siteID} /> : null}
+                    <PreviewVersionButton
+                        iconOnly={false}
+                        isDisabled={form.isDirty}
+                        pageID={page.id}
+                        siteID={siteID}
+                        versionID={version.id}
+                    />
                     {canPublish && !isLive && !(page.status === 'hidden' && isPointer) ? (
                         <Form action={`/sites/${siteID}/pages/${page.id}/publish`} method="post">
                             {({ processing }) => (
