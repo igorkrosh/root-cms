@@ -8,11 +8,11 @@ commands and OpenAPI keys are English.
 ## Structure
 
 - `architecture.md` — containers, request flow, host resolution, rendering.
-- `content-model.md` — pages, status, blocks, component props, mutable
-  versions, publishing.
-- `agents.md` — the agent API: tokens, scopes, idempotency, audit, MCP tools.
+- `content-model.md` — pages, status, page types, versions, publishing, files.
+- `agents.md` — the agent API: tokens, scopes, idempotency, audit, MCP tools
+  (planned).
 - `roadmap.md` — release milestones for the core module and the 1.0 bar.
-- `guides/` — instructions (local setup, deploy, custom domains).
+- `guides/` — instructions (local setup, deploy, extending).
 - `adr/` — architecture decision records; index and naming rules in
   `adr/README.md`.
 - `../api/openapi.yaml` — the REST contract. There is exactly one source of
@@ -28,8 +28,7 @@ commands and OpenAPI keys are English.
   is not edited in substance — a change is a new ADR that references the one it
   replaces. Stale factual references (technology name, path, version) are
   updated in place without changing the decision.
-- An API change updates `api/openapi.yaml` in the same commit, then regenerates
-  the code.
+- An API change updates `api/openapi.yaml` in the same commit as the handler.
 - While the scaffold is not implemented, files describe the target state; mark
   commands that do not exist yet as "appears with the implementation".
 

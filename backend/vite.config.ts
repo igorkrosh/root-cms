@@ -16,7 +16,7 @@ export default defineConfig(({ command }) => ({
         alias: { '@': fileURLToPath(new URL('./resources/js', import.meta.url)) },
     },
     lint: {
-        ignorePatterns: ['public/**', 'bootstrap/ssr/**', 'storage/**', 'theme/**'],
+        ignorePatterns: ['public/**', 'storage/**', 'theme/**'],
         options: { denyWarnings: true, typeAware: true, typeCheck: true },
     },
     fmt: {

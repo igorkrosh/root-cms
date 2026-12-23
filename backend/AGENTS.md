@@ -129,15 +129,10 @@ generic public assets load from `EXTENSIONS_DIR/public` through
 `support/extensions`.
 
 The auth and content tables are a new baseline for this Go application, not an
-in-place upgrade of the SQL schema in `db/migrations`: a volume that already ran
+in-place upgrade of the previous SQL schema: a volume that already ran
 the previous implementation has the old tables (`users.password_hash`,
 `sessions`, `sites`, `pages`), so recreate the volume (or write a bridge
 migration) before running the app against it.
-
-Kept from the previous implementation, not compiled:
-
-- `db/migrations/` — the SQL schema and its RLS policies; the tables the panel
-  uses are ported, the rest is the reference for the next passes.
 
 The previous implementation is in the git history.
 

@@ -22,7 +22,6 @@ within the site's theme (or `base`) with the title, SEO and variables.
 |---|---|---|
 | `caddy` | The only exposed entry point: TLS and host routing | implemented |
 | `backend` | Importable Laravel Go module: REST API, host resolution, embedded Inertia admin panel, pages and public renderer, queue worker | auth, the panel, sites with themes, pages, versioned page types, embedded admin assets and extension themes implemented; blocks are next |
-| `frontend` | Admin panel (Next.js); replaced by Inertia pages inside `backend/` | removed |
 | `db` | Postgres 18, the source of truth | implemented |
 | `redis` | Rate limits now; rendered pages and invalidation planned | implemented |
 
@@ -168,8 +167,7 @@ full model is in [content-model.md](content-model.md) and
   `EXTENSIONS_DIR/themes/<name>/`, registered in `support/themes`. A site stores
   only `sites.theme`; layouts are top-level views in the theme's `layouts/`
   directory. There is no template or script editing through the API either way.
-- Rich text is sanitized on write and again before rendering; `templ.Raw` is used
-  only in the reference theme. The `templ` renderer is not ported.
+- Rich text, blocks and preview links are not ported yet.
 - The public renderer reads the selected version of a `published` page only and
   answers `404` for `draft`, `hidden` and missing paths. It renders the layout
   of the effective page type version (the page's pin or the type's active
@@ -179,12 +177,6 @@ full model is in [content-model.md](content-model.md) and
 - Site hosts answer from the public renderer; only the `APP_URL` host reaches
   the panel. The renderer resolves `Host` → site → published page on every
   request.
-- Version preview uses a short-lived HMAC link (`/_preview/<token>`) on the site
-  host. The renderer verifies the site, page and version, and responds with
-  `no-store`, `noindex` and `no-referrer`. It never enters the public path or
-  cache. The decision is in [ADR 0008](adr/0008-draft-preview.md); the
-  version-only target is in
-  [ADR 0010](adr/0010-mutable-versions-and-page-status.md).
 - Rendered-page caching is not implemented yet; the renderer reads Postgres on
   each request.
 
@@ -254,7 +246,7 @@ Two roles, and the difference matters:
 
 | Role | Env | Rights |
 |---|---|---|
-| `root_cms` | `DATABASE_USER` / `DATABASE_PASSWORD` | owns the schema, image superuser, runs goose migrations |
+| `root_cms` | `DATABASE_USER` / `DATABASE_PASSWORD` | owns the schema, image superuser, runs the Go migrations |
 | `root_cms_app` | `DATABASE_APP_USER` / `DATABASE_APP_PASSWORD` | the backend's runtime role: `NOSUPERUSER NOBYPASSRLS`, owns nothing |
 
 `infrastructure/db/init/` runs once per empty volume: extensions (`pgcrypto`,

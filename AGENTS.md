@@ -6,8 +6,8 @@ Root CMS is a multi-site CMS for building and running websites. Its defining
 property is that it is **agentic-first**: an AI agent is a first-class client,
 not a human driving a browser.
 
-- Content is edited through the API. Pages are built from typed blocks, so an
-  agent composes a site without writing code.
+- Content is edited through the API. Pages carry a page type and typed variable
+  values, so an agent composes a site without writing code.
 - Themes and layouts are code: Laravel views and assets under
   `backend/theme/<name>/` or `EXTENSIONS_DIR/themes/<name>/`, shipped through
   the build. Each site selects a theme. Nothing from the database is compiled
@@ -29,7 +29,8 @@ cache in Redis, while the queue is inline. A page type names a registered Larave
 view layout and the text fields its versions fill; a page follows the active type
 version or pins one, and the public renderer renders the effective layout
 within the site's theme with the title, SEO, page variables and site-wide
-globals on site hosts, while blocks, preview links and media are not ported yet.
+globals on site hosts, while blocks, rich text, preview links and a media
+library are not ported yet.
 `backend/` is an importable Go
 module (`cms.Run` is the public entry point for client binaries with compile-time
 extensions); the Inertia panel is embedded in the binary, while client themes
@@ -60,9 +61,9 @@ and ask.
    rollback and roll-out all name the version explicitly and are reversible.
 5. **Attribution.** Every mutation records actor, kind (`human`|`agent`|`mcp`)
    and token. Mutating POSTs accept `Idempotency-Key`.
-6. **Sanitized HTML.** Rich text is sanitized on write against an allowlist
-   and again before rendering. `templ.Raw` is allowed only in the rich text
-   component and receives sanitized input only.
+6. **Sanitized HTML.** Rich text, when ported, is sanitized on write against an
+   allowlist and again before rendering. Only the rich text component may
+   render raw sanitized HTML.
 7. **Forward-only migrations.** Migrations are embedded in the binary and
    applied at startup; an applied migration is never edited.
 8. **Configuration.** Secrets come only from env. Redis is a cache, never a
@@ -88,12 +89,10 @@ and ask.
 
 - `backend/` — Laravel Go API, public renderer, Inertia admin panel, queue
   worker. Rules: `backend/AGENTS.md`.
-- `frontend/` — removed: the admin panel lives in `backend/`.
 - `infrastructure/` — Caddy, Postgres, Redis, scripts.
   Rules: `infrastructure/AGENTS.md`.
 - `docs/` — documentation and ADRs. Rules: `docs/AGENTS.md`.
-- `api/openapi.yaml` — the REST contract. Source of truth for backend stubs and
-  frontend types; generated code lands in both containers.
+- `api/openapi.yaml` — the REST contract and its single source of truth.
 - `docker-compose.yml` — the whole environment (appears with the first service).
 
 ## Commands (target)
@@ -109,8 +108,7 @@ and ask.
 | Service logs | `docker compose logs -f <service>` |
 | Validate compose | `docker compose config` |
 
-Per-container commands (Go, npm, sqlc, templ) live in the container `AGENTS.md`
-files.
+Per-container commands (Go, npm) live in the container `AGENTS.md` files.
 
 ## Conventions
 
@@ -120,8 +118,8 @@ files.
   current site, including when the caller is an agent.
 - Admin and API routes are guarded by middleware: authentication, then site
   membership, then permission.
-- Generated code is committed. Generation must be reproducible: a fresh
-  `sqlc generate`, `templ generate` or OpenAPI generation produces no diff.
+- The OpenAPI contract and the handlers ship together; a changed endpoint
+  updates `api/openapi.yaml` in the same commit.
 - License: Apache-2.0 (see `LICENSE`, `NOTICE`). New dependencies must be
   compatible with it: MIT, BSD, ISC, Apache-2.0 and MPL-2.0 are fine; GPL, AGPL
   and SSPL are rejected; anything else, or an unclear license, ask first. Do not
@@ -192,7 +190,6 @@ Every task goes through three phases.
 
 - New or changed code is covered by tests, and the tests pass.
 - Formatting, linting and type checks are clean.
-- Generated code has no diff (`sqlc generate`, `templ generate`, OpenAPI).
 - Documentation, OpenAPI and `AGENTS.md` are updated in the same commit.
 - A change touches one container; otherwise, separate commits.
 
@@ -201,12 +198,10 @@ Every task goes through three phases.
 Structure of `docs/`:
 
 - `docs/architecture.md` — containers, request flow, rendering.
-- `docs/content-model.md` — pages, blocks, page templates, drafts, versions,
-  publishing.
-- `docs/agents.md` — agent API: tokens, scopes, idempotency, audit, MCP.
+- `docs/content-model.md` — pages, page types, versions, publishing.
 - `docs/roadmap.md` — release milestones and the 1.0 bar.
 - `CHANGELOG.md` — release history.
-- `docs/guides/` — local setup, deploy, custom domains.
+- `docs/guides/` — local setup, deploy, extending.
 - `docs/adr/NNNN-*.md` — architecture decision records.
 - `api/openapi.yaml` (repository root) — the contract. Documentation links to
   it; there is exactly one source of truth.
@@ -214,7 +209,7 @@ Structure of `docs/`:
 Rules:
 
 - Documentation changes in the same commit as the change.
-- New endpoint → edit `api/openapi.yaml` first, then generate.
+- New endpoint → edit `api/openapi.yaml` first, then implement the handler.
 - New env var → `.env.example` + `docs/`.
 - Go: doc comments on exported symbols. Frontend: JSDoc on public composables.
 - A significant decision (stack, schema, tenancy, agent protocol) → `docs/adr/`.

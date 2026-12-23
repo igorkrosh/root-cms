@@ -14,7 +14,7 @@ admin panel, the public renderer and an inline queue.
   interpreted, so content can never become an execution path.
 - **Themes and layouts are code.** A theme is a directory of Laravel views and
   static assets under `backend/theme/<name>/` or
-  `EXTENSIONS_DIR/themes/<name>/`, rendered with Go's `html/template`. A site
+  `EXTENSIONS_DIR/themes/<name>/`, rendered by the backend. A site
   stores only its theme name and a page type stores a layout name within that
   theme; nothing in the database is compiled or interpreted.
 - **The API is the product.** Every capability of the admin panel exists in the

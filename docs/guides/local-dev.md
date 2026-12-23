@@ -148,17 +148,15 @@ curl -b /tmp/cms.txt -H 'Content-Type: application/json' \
 curl -b /tmp/cms.txt https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/domains
 curl -b /tmp/cms.txt -X DELETE \
   https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/domains/blog.site-a.localhost  # 204
-# Pages: the block types and their JSON Schemas, then create, edit and publish.
-# The admin editor uses the same component list to build its forms.
-# PAGE_ID comes from the create response; VERSION_ID from the versions list.
-curl -b /tmp/cms.txt https://admin.root-cms.localhost/api/v1/components
+# Pages: create, edit and publish. PAGE_ID comes from the create response;
+# VERSION_ID from the versions list.
 curl -b /tmp/cms.txt -H 'Content-Type: application/json' \
   -d '{"path":"/about","title":"About us"}' \
   https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/pages        # 201
 curl -b /tmp/cms.txt https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/pages/$PAGE_ID/versions
 # Save the version in place; revision is the value the client read.
 curl -b /tmp/cms.txt -X PUT -H 'Content-Type: application/json' \
-  -d '{"title":"About us","seo":{"title":"About","description":"What we do"},"blocks":[{"type":"hero","props":{"heading":"About us"}},{"type":"rich_text","props":{"html":"<p>Hello</p>"}}],"revision":1}' \
+  -d '{"title":"About us","seo":{"title":"About","description":"What we do"},"variables":{},"revision":1}' \
   https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/pages/$PAGE_ID/versions/$VERSION_ID  # 200
 # Fork the version; the source stays untouched.
 curl -b /tmp/cms.txt -H 'Content-Type: application/json' -d '{"from_version_id":"'$VERSION_ID'","name":"Before launch"}' \
@@ -169,9 +167,6 @@ curl -b /tmp/cms.txt -H 'Content-Type: application/json' -d '{"version_id":"'$VE
 # Hide a published page; the selected version is kept for showing it again.
 curl -b /tmp/cms.txt -X POST \
   https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/pages/$PAGE_ID/hide    # 200
-# Preview a version without publishing; the link expires after PREVIEW_TTL.
-curl -b /tmp/cms.txt -H 'Content-Type: application/json' -d '{"version_id":"'$VERSION_ID'"}' \
-  https://admin.root-cms.localhost/api/v1/sites/$SITE_ID/pages/$PAGE_ID/preview  # 200
 # Deleting a site is irreversible and cascades its domains and content:
 # curl -b /tmp/cms.txt -X DELETE https://admin.root-cms.localhost/api/v1/sites/$SITE_ID
 curl -I http://site-a.localhost                        # 308 to https://site-a.localhost/...
@@ -275,8 +270,6 @@ must stay 80 and 443, otherwise ACME cannot validate the domain.
 | `APP_DEBUG` | `true` | Detailed error pages; `false` in prod |
 | `APP_KEY` | — | Required; encrypts cookies and sessions (`base64:` + `openssl rand -base64 32`) |
 | `INTERNAL_API_SECRET` | — | Required; shared secret for `/api/internal/tls/allow` |
-| `PREVIEW_SECRET` | — | Reserved for signed preview links (not used yet) |
-| `PREVIEW_TTL` | `15m` | Reserved for the preview link lifetime (not used yet) |
 | `DATABASE_USER` | `root_cms` | Schema owner and migration role (image superuser) |
 | `DATABASE_PASSWORD` | — | Required; password of `DATABASE_USER` |
 | `DATABASE_NAME` | `root_cms` | Database name |

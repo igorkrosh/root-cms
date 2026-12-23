@@ -4,7 +4,6 @@
 !/public/build/.placeholder
 /public/hot
 /.vite
-/bootstrap/ssr
 .env
 
 # Runtime directories: keep the paths, ignore what the application writes.

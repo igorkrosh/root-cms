@@ -10,12 +10,6 @@ personal-draft model of [ADR 0009](adr/0009-personal-drafts-and-versions.md)
 and the pattern model of [ADR 0012](adr/0012-pinned-pattern-versions.md).
 The REST contract is [`api/openapi.yaml`](../api/openapi.yaml).
 
-The admin panel stores page types and their text variables. Blocks,
-page-template versions and rich content are not implemented: the public renderer
-renders the type's layout with the title, SEO and variables. The **Blocks**,
-**Page templates** and related sections below describe the previous model; they
-are kept as the reference and are superseded by page types.
-
 ## A page
 
 A page belongs to one site and has one public path. The path is absolute,
@@ -269,151 +263,6 @@ by every layout.
   The REST contract is `GET` and `PUT /api/v1/sites/{site}/variables` in
   [`api/openapi.yaml`](../api/openapi.yaml).
 
-## Blocks
-
-A page is an ordered list of blocks:
-
-```json
-{
-  "id": "b1",
-  "slot_id": "intro",
-  "type": "hero",
-  "label": "Intro",
-  "props": { "heading": "About us", "align": "center" }
-}
-```
-
-- `id` is stable within the page; reordering uses it, never the index. The server
-  generates a UUID when it is missing and rejects duplicates.
-- `slot_id` is present on a version pinned to a page template: it names the slot
-  the block fills. It is absent on a free-form page.
-- `type` selects a component. Unknown types are rejected with `422` and a JSON
-  Pointer, so an editor never silently loses a block.
-- `label` is an optional editor-only name for the block (at most 100
-  characters). It never reaches the rendered page; the component title remains
-  the public name.
-- `props` is component data. It is validated against the component's JSON
-  Schema; every problem is returned in `problems`, not only the first one.
-
-## Page templates
-
-A page template fixes the block structure of a page. It belongs to one site and
-owns immutable versions; a page pins a version instead of copying the blocks:
-
-```json
-{
-  "id": "5b4c…",
-  "name": "News article",
-  "version_name": "Before the redesign",
-  "layout": "base",
-  "current_version_id": "9a1e…",
-  "blocks": [
-    { "slot_id": "intro", "type": "hero", "label": "Intro" },
-    { "slot_id": "body", "type": "rich_text", "label": "Body" }
-  ],
-  "removed_blocks": []
-}
-```
-
-- A template version stores only the ordered slots: a stable `slot_id`, a
-  component type and an optional label. It stores no `props`; content belongs to
-  the page version.
-- `layout` is the name of a code layout in `backend/theme/layouts/`; the
-  database never stores markup. The theme currently ships `base`. `GET
-  /api/v1/components` returns the available layouts (`name`, `title`), so the
-  editor and an agent build the same list.
-- A page is optionally created from a template: `POST .../pages` with
-  `template_id`. The page row remembers the template (`pages.template_id`), its
-  first version pins the template's current version, and every slot is
-  instantiated with the component's example props. Omitting `blocks` uses the
-  examples; sending `blocks` validates them against the structure.
-- A page without a template is free-form and behaves as before.
-- A bound page cannot change its template.
-- Saving a bound version validates the slots against the **pinned** template
-  version: every slot must be filled once with the expected type. The server
-  ignores the order in the payload and returns the template order. Adding,
-  removing or retyping a block is a `422`.
-- A new blank version of a bound page starts from the template's current
-  version. Forking copies the pin, the layout and the content.
-- Each version carries an optional `name` (at most 500 characters), an
-  editor-only label shown in the history. It is not content and is not rendered.
-- `GET .../templates/{templateID}/versions` lists the immutable versions newest
-  first with `is_current`, `slot_count` and `pinned_page_version_count`; `GET
-  .../versions/{versionID}` returns the layout and slots of one version.
-- `PUT .../templates/{templateID}/current-version` with a `version_id` moves
-  `current_version_id` to another version. This is the template rollback path:
-  new pages pin it, while existing pages keep their pin until an explicit
-  roll-out. The admin compares versions by `slot_id` (layout, added, removed,
-  moved, type and label changes).
-- A page carries `template_current_version_id`; the editor marks the version it
-  pins as `current` or `older than current`.
-- Editing a template appends a version and moves `current_version_id`; pages keep
-  their pin until an explicit roll-out.
-- Roll-out is explicit and background: `POST
-  /api/v1/sites/{siteID}/templates/{templateID}/rollouts` with a `version_id`
-  queues a River job that repins every version of every bound page, lays the
-  existing content over the new slots and bumps each `revision`. It returns
-  `202`; progress is read from the same path with `/rollouts/{rolloutID}`. Only
-  one roll-out per template may be active, and a retry skips versions already on
-  the target.
-- Roll-out never deletes content. A block whose slot disappears moves to the
-  version's inactive pool (`page_versions.orphan_blocks`), which is never
-  rendered or editable. A later template version that restores the slot with the
-  same `slot_id` moves the content back. A type change keeps the old content in
-  the pool under the old type and installs a fresh example for the new type.
-  Restoring the old type brings the old content back.
-- `GET .../templates/{templateID}` returns `removed_blocks`: slots from earlier
-  versions that the current version no longer contains. The admin restores one
-  with the same `slot_id`; the next roll-out returns its content.
-- A template bound to any page cannot be deleted; the API answers `409
-  template_in_use`.
-- The REST contract for templates is in [`api/openapi.yaml`](../api/openapi.yaml).
-
-### Moving pages to a new template version
-
-1. Save a new template version. It is appended and becomes current.
-2. `Set current` another version if new pages should pin it; this does not
-   touch existing pages.
-3. Open the template's `Versions` tab and use `Roll out` on the target version.
-   The job repins every version of every page bound to the template and bumps
-   each `revision`. It is global: there is no per-page roll-out.
-4. Content survives: existing slots keep their props, removed slots go to the
-   inactive pool, restored slots bring their content back, and new slots start
-   from the component example. Published pages change immediately; open editors
-   get a conflict.
-
-The admin links from a page to the template's `Versions` tab and warns when the
-version the page pins is older than the template's current version.
-
-## Components
-
-Components are Go packages under `backend/theme/components/`. Each has:
-
-- `props.go` — the `Props` struct, which is the only source of truth for the
-  schema, plus validation and normalization;
-- `<name>.templ` — the markup;
-- `definition.go` — the registration used by `theme/registry.go`;
-- tests.
-
-`GET /api/v1/components` returns the type, title, description, the JSON Schema
-derived from the struct and a valid example. The admin editor builds its forms
-from that response, and an agent can compose a page from it alone. A new
-component is a code change and a deploy; there is no runtime template editing.
-
-The built-in theme currently ships `hero` and `rich_text`.
-
-## Rich text
-
-`rich_text` stores HTML in `props.html`. It is sanitized on write with the
-`bluemonday` allowlist and sanitized again before rendering:
-
-- no `<script>`, event handler attributes or inline styles;
-- no `javascript:` URLs;
-- unknown markup is stripped, not rejected.
-
-`templ.Raw` exists only in the rich text component; everything else is escaped
-by `templ`.
-
 ## Themes, layouts and assets
 
 A theme is a code directory with `layouts/*.html` and `public/*` assets. The
@@ -424,10 +273,10 @@ partial, an optional `{{/* title: … */}}` comment localizes the panel name).
 Every theme provides `layouts/base.html`.
 
 A site stores `sites.theme` (default `default`, chosen in site settings). A
-page version stores a layout name such as `base`, resolved within the site's
-theme at render time, so switching themes never rewrites page types or versions.
-If a layout is missing, the renderer uses the theme's `base`; if the theme is
-unavailable, it uses the built-in `default`. The database never carries `<head>`
+page type version stores a layout name such as `base`, resolved within the
+site's theme at render time, so switching themes never rewrites page types or
+versions. If a layout is missing, the renderer uses the theme's `base`; if the
+theme is unavailable, it uses the built-in `default`. The database never carries `<head>`
 markup, scripts or arbitrary HTML.
 
 `base` owns the document and references its theme assets through the hashed
@@ -439,7 +288,7 @@ part of the model.
 ## Public rendering
 
 A request is resolved in order: `Host` → site (`site_domains`), path → page with
-status `published`, blocks → components. An unknown host, an unpublished path, a
+status `published`. An unknown host, an unpublished path, a
 `draft` and a `hidden` page are all `404`; versions are never reachable by path.
 The renderer uses the layout of the effective type version (the page's pin or
 the type's active version, or `base`) within the site's theme and renders the
@@ -470,7 +319,7 @@ curl -b /tmp/cms.txt -H 'Content-Type: application/json' \
 
 # the versions API returns newest first; save the version you are editing
 curl -b /tmp/cms.txt -H 'Content-Type: application/json' \
-  -d '{"title":"About us","seo":{},"blocks":[{"type":"hero","props":{"heading":"About us"}}],"revision":1}' \
+  -d '{"title":"About us","seo":{},"variables":{},"revision":1}' \
   https://admin.<domain>/api/v1/sites/$SITE_ID/pages/$PAGE_ID/versions/$VERSION_ID
 
 # fork it to prepare another variant
@@ -483,30 +332,6 @@ curl -b /tmp/cms.txt -H 'Content-Type: application/json' \
   -d '{"version_id":"'$VERSION_ID'"}' \
   https://admin.<domain>/api/v1/sites/$SITE_ID/pages/$PAGE_ID/publish
 ```
-
-## Preview
-
-A version can be opened without publishing it.
-
-```bash
-curl -b /tmp/cms.txt -H 'Content-Type: application/json' \
-  -d '{"version_id":"'$VERSION_ID'"}' \
-  https://admin.<domain>/api/v1/sites/$SITE_ID/pages/$PAGE_ID/preview
-# {"url":"https://site-a.localhost/_preview/<token>","path":"/_preview/<token>","expires_at":"..."}
-```
-
-- The link is a bearer token: anyone who has it can open the version until it
-  expires (`PREVIEW_TTL`, 15 minutes by default).
-- The preview is rendered on the real site host with the theme, but with
-  `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`,
-  `Referrer-Policy: no-referrer` and a robots meta tag. It is not in the sitemap
-  and never enters the public cache.
-- The admin disables Preview while there are unsaved changes.
-- The admin opens previews in a new tab. A signed link is not an access-control
-  list: revoking a membership does not revoke a link already handed out; only
-  expiry or rotating `PREVIEW_SECRET` does.
-- The decision is in [ADR 0008](adr/0008-draft-preview.md); the version-only
-  target is part of [ADR 0010](adr/0010-mutable-versions-and-page-status.md).
 
 ## Files
 
@@ -534,17 +359,14 @@ endpoints.
 
 ## Not implemented yet
 
-Locales, sitemap, robots and feeds, rendered-page caching, and per-site theming.
-Idempotency keys and the audit log arrive with the agent API.
+Blocks, rich text, signed preview links, locales, sitemap, robots and feeds,
+rendered-page caching, and a media library. Idempotency keys and the audit log
+arrive with the agent API.
 
-## Migration note
+## Database baseline
 
-Migration `0008` removes pattern blocks from page versions and drops the pattern
-tables. Migration `0009` adds page templates and the columns a bound page needs:
-`pages.template_id`, `page_versions.template_version_id`,
-`page_versions.layout` and `page_versions.orphan_blocks`. Migration `0010` makes
-the template references deferrable, so deleting a site cascades its pages and
-templates in one statement without depending on constraint order. Migration
-`0011` adds the optional template version name. The database
-held test content; old pattern blocks are not migrated. Take a database backup
-before applying it.
+The auth and content tables are a new Go baseline, not an in-place upgrade of
+the previous SQL schema: a volume that already ran the previous implementation
+has the old tables (`users.password_hash`, `sessions`, `sites`, `pages`), so
+start from an empty volume (or write a bridge migration) before running the app
+against it. The previous implementation is in the git history.

@@ -85,8 +85,7 @@ and admin panel are gone.
   `root_cms`) and `DATABASE_APP_USER/PASSWORD` (role `root_cms_app`); compose
   maps the first three to the image's required `POSTGRES_*` variables.
   `DATABASE_PORT` is for the backend only, the container has no published port.
-- Schema lives in `backend/database/migrations`; `backend/db/migrations` keeps
-  the previous implementation's schema as a reference. Here are extensions
+- Schema lives in `backend/database/migrations`. Here are extensions
   (`pgcrypto`, `citext`, `db/init/001_extensions.sql`) and backups.
 - Tenancy: RLS is enabled by the backend's migrations on every site-scoped
   table. Two roles are required: the migration role owns the schema, the
@@ -150,8 +149,7 @@ and admin panel are gone.
 ## Conventions
 
 - Schema migrations are NOT here; the Go migrations live in
-  `backend/database/migrations`. The SQL files in `backend/db/migrations` are
-  kept from the previous implementation as a reference, not run by this backend.
+  `backend/database/migrations` and run from the backend binary.
 - Secrets and passwords only through env; never hardcode them in configs.
 - Scripts are bash with `set -euo pipefail`; they are idempotent.
 - Only Caddy faces outward; backend, db and redis stay on the `internal`
