@@ -7,7 +7,8 @@ decisions and their reasoning live in [adr/](adr/).
 
 Status: Caddy, Postgres and Redis run; the Laravel Go application serves `/up`
 and the admin panel: the Inertia sign-in page at `/login`, the dashboard at `/`
-behind `admin:access`, sites with their domains and themes, pages with mutable versions and
+behind `admin:access`, sites with their domains and themes, workspace settings,
+pages with mutable versions and
 explicit publishing, and the session and site/page APIs (`/api/auth/*`,
 `/api/v1/*`) over framework sessions, bcrypt, database-driven permissions and a
 rate limit, with the first admin created by `./app admin:bootstrap`. Page types,

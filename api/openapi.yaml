@@ -14,6 +14,10 @@ tags:
       Accounts and their predefined roles. Administrators manage the panel and
       its users; public site users are accounts for the site itself and have no
       admin permissions.
+  - name: settings
+    description: >
+      Workspace-wide settings: named key-value entries grouped by category.
+      They are platform data, not site content, and require `settings:manage`.
   - name: sites
     description: >
       Sites and their primary domain. A site is the tenancy boundary: every piece
@@ -2025,6 +2029,187 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
 
+  /api/v1/settings:
+    get:
+      operationId: listSettings
+      tags: [settings]
+      summary: Workspace-wide settings
+      description: >
+        Requires `settings:manage`. Returns a page of settings filtered by a
+        case-insensitive substring of `name` or `key` and an exact category.
+      parameters:
+        - name: search
+          in: query
+          description: Case-insensitive substring matched against name and key.
+          schema:
+            type: string
+        - name: category
+          in: query
+          description: Only settings in this exact category.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: Page size, 1–100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: A page of settings and every category present in the table.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingList"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `settings:manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: createSetting
+      tags: [settings]
+      summary: Create a setting
+      description: >
+        Requires `settings:manage`. Keys are unique across settings; the value
+        may be empty.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSettingRequest"
+      responses:
+        "201":
+          description: The created setting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Setting"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `settings:manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The key already belongs to a setting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The name, key, value or category is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/settings/{settingID}:
+    parameters:
+      - name: settingID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: updateSetting
+      tags: [settings]
+      summary: Update a setting
+      description: >
+        Requires `settings:manage`. Omitted fields keep their stored value.
+        Sending an empty value clears it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSettingRequest"
+      responses:
+        "200":
+          description: The updated setting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Setting"
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `settings:manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such setting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The key already belongs to another setting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Invalid input; see `problems`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: deleteSetting
+      tags: [settings]
+      summary: Delete a setting
+      description: Requires `settings:manage`.
+      responses:
+        "204":
+          description: The setting was removed.
+        "401":
+          description: No valid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The session lacks `settings:manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such setting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
 components:
   schemas:
     LoginRequest:
@@ -2130,6 +2315,91 @@ components:
           $ref: "#/components/schemas/UserRole"
         is_active:
           type: boolean
+    Setting:
+      type: object
+      additionalProperties: false
+      required: [id, name, key, value, category, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: The editor-facing setting name.
+        key:
+          type: string
+          description: The unique lookup key.
+        value:
+          type: string
+          description: The stored value; may be empty.
+        category:
+          type: string
+          description: The group the setting belongs to.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    SettingList:
+      type: object
+      additionalProperties: false
+      required: [items, total, categories]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Setting"
+        total:
+          type: integer
+        categories:
+          type: array
+          description: Every category present in the settings table, sorted.
+          items:
+            type: string
+    CreateSettingRequest:
+      type: object
+      additionalProperties: false
+      required: [name, key, category]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        key:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Unique across settings.
+        value:
+          type: string
+          maxLength: 65536
+          description: May be empty.
+        category:
+          type: string
+          minLength: 1
+          maxLength: 255
+    UpdateSettingRequest:
+      type: object
+      additionalProperties: false
+      description: Omitted fields keep their stored value.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        key:
+          type: string
+          minLength: 1
+          maxLength: 100
+        value:
+          type: string
+          maxLength: 65536
+          description: An empty string clears the value.
+        category:
+          type: string
+          minLength: 1
+          maxLength: 255
     Site:
       type: object
       additionalProperties: false

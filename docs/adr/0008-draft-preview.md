@@ -20,9 +20,11 @@ the admin panel.
 - **The token is target-scoped.** A link shows the draft or the version it was
   created for. A draft link follows that user's current draft; a version link is
   an immutable snapshot. Asking for Preview again produces a new link.
-- **The link is short-lived.** `PREVIEW_TTL` defaults to 15 minutes; the secret is
-  `PREVIEW_SECRET`, separate from `INTERNAL_API_SECRET`, so Caddy's internal
-  secret cannot mint preview links. Rotating the secret invalidates every link.
+- **The link is short-lived.** The `preview.ttl` setting overrides the lifetime
+  and defaults to 15 minutes when the setting is missing, empty or invalid; the
+  secret is `PREVIEW_SECRET` in env, separate from `INTERNAL_API_SECRET`, so
+  Caddy's internal secret cannot mint preview links. Rotating the secret
+  invalidates every link.
 - **The renderer trusts only a valid token.** It resolves the host to a site,
   requires the token's site to match, fetches exactly that draft or version and renders
   it with the theme. An invalid, expired, tampered or foreign-site token is a

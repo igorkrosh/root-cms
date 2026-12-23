@@ -31,7 +31,7 @@ export const SETTINGS_ITEM: NavItem = {
     label: 'Settings',
     href: '/settings',
     icon: Settings,
-    soon: true,
+    permission: 'settings:manage',
 };
 
 /** `/` matches only itself; every other route also matches its children. */

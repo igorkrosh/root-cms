@@ -13,6 +13,7 @@ import (
 	"github.com/igorkrosh/root-cms/backend/handlers/pagetypes"
 	"github.com/igorkrosh/root-cms/backend/handlers/pagetypeversions"
 	"github.com/igorkrosh/root-cms/backend/handlers/pageversions"
+	"github.com/igorkrosh/root-cms/backend/handlers/settings"
 	"github.com/igorkrosh/root-cms/backend/handlers/sitedomains"
 	"github.com/igorkrosh/root-cms/backend/handlers/sites"
 	"github.com/igorkrosh/root-cms/backend/handlers/sitevariables"
@@ -44,6 +45,12 @@ func API(route *routing.Router, cfg *config.Config) {
 	userManager.Get("/v1/users", users.Index)
 	userManager.Post("/v1/users", users.Store)
 	userManager.Patch("/v1/users/{user}", users.Update).Where("user", routing.UUID)
+
+	settingsManager := api.Middleware(auth.RequirePermission(models.PermissionSettingsManage))
+	settingsManager.Get("/v1/settings", settings.Index)
+	settingsManager.Post("/v1/settings", settings.Store)
+	settingsManager.Patch("/v1/settings/{setting}", settings.Update).Where("setting", routing.UUID)
+	settingsManager.Delete("/v1/settings/{setting}", settings.Destroy).Where("setting", routing.UUID)
 
 	api.Get("/v1/sites", sites.Index)
 	api.Get("/v1/sites/{site}", sites.Show).Where("site", routing.UUID)

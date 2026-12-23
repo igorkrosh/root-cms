@@ -14,6 +14,7 @@ import (
 	"github.com/igorkrosh/root-cms/backend/handlers/pagetypes"
 	"github.com/igorkrosh/root-cms/backend/handlers/pagetypeversions"
 	"github.com/igorkrosh/root-cms/backend/handlers/pageversions"
+	"github.com/igorkrosh/root-cms/backend/handlers/settings"
 	"github.com/igorkrosh/root-cms/backend/handlers/sitedomains"
 	"github.com/igorkrosh/root-cms/backend/handlers/sites"
 	"github.com/igorkrosh/root-cms/backend/handlers/sitevariables"
@@ -40,6 +41,16 @@ func Web(route *routing.Router, cfg *config.Config) {
 	userManager.Patch("/users/{user}", users.Update).
 		Name("users.update").
 		Where("user", routing.UUID)
+
+	settingsManager := panel.Middleware(auth.RequirePermission(models.PermissionSettingsManage))
+	settingsManager.Get("/settings", settings.Index).Name("settings.index")
+	settingsManager.Post("/settings", settings.Store).Name("settings.store")
+	settingsManager.Patch("/settings/{setting}", settings.Update).
+		Name("settings.update").
+		Where("setting", routing.UUID)
+	settingsManager.Delete("/settings/{setting}", settings.Destroy).
+		Name("settings.destroy").
+		Where("setting", routing.UUID)
 
 	panel.Get("/sites", sites.Index).Name("sites.index")
 	panel.Get("/sites/{site}", sites.Show).Name("sites.show").Where("site", routing.UUID)

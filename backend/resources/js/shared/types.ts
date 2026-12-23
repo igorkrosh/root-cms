@@ -22,6 +22,24 @@ export interface UserAccount {
     updated_at: string;
 }
 
+/** One workspace-wide setting. */
+export interface Setting {
+    id: string;
+    name: string;
+    key: string;
+    value: string;
+    category: string;
+    created_at: string;
+    updated_at: string;
+}
+
+/** A page of settings with the categories available for filtering. */
+export interface SettingList {
+    items: Setting[];
+    total: number;
+    categories: string[];
+}
+
 /** One host of a site. */
 export interface Domain {
     host: string;

@@ -109,7 +109,15 @@ uploads through the same endpoints. The public renderer expands array items
 (`Items` with ordered `Fields`) and resolves nested file ids to URLs. More kinds
 add their options to `settings`; blocks, preview links and the component
 renderer are not ported.
-Users are managed at `/users` by accounts with `users:manage`. Two roles are
+Workspace-wide settings live in `settings` (`name`, unique `key`, `value`,
+`category`) and are managed at `/settings` by accounts with `settings:manage`;
+the table searches `name` and `key`, filters by category and paginates. The
+settings are platform data without a site scope. Settings are overrides over
+defaults in code: delete a row and the code falls back to its default; secrets
+never live in settings. The seeded `preview.ttl` setting overrides the preview
+link lifetime (`15m` by default); `PREVIEW_SECRET` stays in env. Users are
+managed at `/users`
+by accounts with `users:manage`. Two roles are
 predefined: `admin` manages the panel and holds every permission; `user` is a
 public-site account for site features such as comments, has no admin
 permissions and cannot sign in to the panel. The table lists email, role,

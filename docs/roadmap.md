@@ -42,9 +42,9 @@ Parity with the pre-migration content model, ported to page types and themes.
   `templ` packages, and themes are now Laravel views.
 - Rich text sanitized on write and again before rendering; raw output only
   where the sanitizer ran (invariant 6).
-- Preview links: `/_preview/<token>` on the site host, `PREVIEW_TTL` and
-  `PREVIEW_SECRET`, `no-store`, `noindex` and `no-referrer`
-  ([ADR 0008](adr/0008-draft-preview.md)).
+- Preview links: `/_preview/<token>` on the site host, the `preview.ttl`
+  setting (15m default) and `PREVIEW_SECRET` in env, `no-store`, `noindex` and
+  `no-referrer` ([ADR 0008](adr/0008-draft-preview.md)).
 - Media in blocks is covered by the existing `image` and `file` variables and
   the shared files store; add nothing new unless blocks need it.
 

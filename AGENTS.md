@@ -20,8 +20,9 @@ Monorepo: backend, infrastructure, documentation.
 
 Status: `backend/` holds a Laravel Go application that
 serves the Inertia admin panel (sign-in, dashboard, users and their roles, sites
-with their domains and themes, pages and versions with explicit publishing,
-versioned page types and their typed variables, and live site-wide global
+with their domains and themes, workspace settings, pages and versions with
+explicit publishing, versioned page types and their typed variables, and live
+site-wide global
 variables) and the
 API under `/api/auth/*` and `/api/v1/*` with database-driven permissions.
 `caddy`, `db`, `redis` and `backend` run; sessions live in Postgres and the

@@ -91,7 +91,7 @@ export function SidebarContent({
             </nav>
 
             <div className="p-2">
-                <NavList basePath={basePath} items={[SETTINGS_ITEM]} onNavigate={onNavigate} />
+                <NavList items={[SETTINGS_ITEM]} onNavigate={onNavigate} />
                 <UserMenu />
             </div>
         </div>

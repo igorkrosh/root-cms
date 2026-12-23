@@ -270,6 +270,7 @@ must stay 80 and 443, otherwise ACME cannot validate the domain.
 | `APP_DEBUG` | `true` | Detailed error pages; `false` in prod |
 | `APP_KEY` | — | Required; encrypts cookies and sessions (`base64:` + `openssl rand -base64 32`) |
 | `INTERNAL_API_SECRET` | — | Required; shared secret for `/api/internal/tls/allow` |
+| `PREVIEW_SECRET` | — | Reserved for signing preview links; keep separate from `INTERNAL_API_SECRET` |
 | `DATABASE_USER` | `root_cms` | Schema owner and migration role (image superuser) |
 | `DATABASE_PASSWORD` | — | Required; password of `DATABASE_USER` |
 | `DATABASE_NAME` | `root_cms` | Database name |
