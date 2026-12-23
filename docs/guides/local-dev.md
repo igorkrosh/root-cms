@@ -21,15 +21,18 @@ From the repository root:
 cp .env.example .env
 # fill in the required values, the environment does not start without them:
 #   APP_KEY (base64: + openssl rand -base64 32), INTERNAL_API_SECRET,
-#   DATABASE_PASSWORD, DATABASE_APP_PASSWORD, ADMIN_EMAIL, ADMIN_PASSWORD
+#   PREVIEW_SECRET, DATABASE_PASSWORD, DATABASE_APP_PASSWORD, ADMIN_EMAIL,
+#   ADMIN_PASSWORD
 openssl rand -hex 32
 docker compose up -d
 # Migrations run as the schema owner; the admin bootstrap runs as the app role.
+# The dev overlay hides the image's ./app binary behind the source mount, so
+# these commands use `go run .`; a release image runs `./app` instead.
 set -a; . ./.env; set +a
 docker compose run --rm \
   -e DATABASE_URL="postgres://$DATABASE_USER:$DATABASE_PASSWORD@db:5432/$DATABASE_NAME?sslmode=disable" \
-  backend ./app migrate --force
-docker compose run --rm backend ./app admin:bootstrap
+  backend go run . migrate --force
+docker compose run --rm backend go run . admin:bootstrap
 docker compose logs -f caddy
 ```
 

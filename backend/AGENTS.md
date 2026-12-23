@@ -206,17 +206,19 @@ Run from `backend/`:
 | Build the binary | `npm run build && go build -o app .` (the panel assets are embedded) |
 | Tests | `npm run build && go test ./...` (the pages need the Vite manifest; needs `DATABASE_URL`, tests create `laravel_test_<n>`) |
 | Dev server, queue, Vite | `docker compose up -d` (the dev overlay in `.env`); `laravel dev` or `npm run dev` on a host with Go and Node |
-| Migrations | `./app migrate` (as the schema owner, outside the default container env) |
-| First admin | `./app admin:bootstrap` |
+| Migrations | `go run . migrate` in the dev container, `./app migrate` in a release image (as the schema owner) |
+| First admin | `go run . admin:bootstrap` in the dev container, `./app admin:bootstrap` in a release image |
 | List routes | `laravel route:list` |
 | Containers | `docker compose up -d --build backend` (from the repository root) |
 
-Migrations and the bootstrap run as the owner from the repository root:
+Migrations run as the schema owner and the bootstrap as the app role from the
+repository root. The dev overlay hides the image's `./app` behind the source
+mount, so these commands use `go run .`; a release image runs `./app` instead:
 
 ```bash
 set -a; . ./.env; set +a
-docker compose run --rm -e DATABASE_URL="postgres://$DATABASE_USER:$DATABASE_PASSWORD@db:5432/$DATABASE_NAME?sslmode=disable" backend ./app migrate --force
-docker compose run --rm backend ./app admin:bootstrap
+docker compose run --rm -e DATABASE_URL="postgres://$DATABASE_USER:$DATABASE_PASSWORD@db:5432/$DATABASE_NAME?sslmode=disable" backend go run . migrate --force
+docker compose run --rm backend go run . admin:bootstrap
 ```
 
 ## Authentication

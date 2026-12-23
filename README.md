@@ -24,9 +24,18 @@ admin panel, the public renderer and an inline queue.
 ## What works today
 
 - **Admin panel:** sign-in, dashboard, users and their roles, sites with their
-  domains and theme, site-wide global variables, and pages with mutable versions
-  — edit, fork, publish, hide and delete. A page pins a site-scoped page type
-  and may pin one of its versions.
+  domains and theme, workspace settings, site-wide global variables, and pages
+  with mutable versions — edit, fork, preview, publish, hide and delete. A page
+  pins a site-scoped page type and may pin one of its versions.
+- **Settings:** workspace-wide named key/value settings grouped by category,
+  managed at `/settings` with search, category filter and pagination
+  (`settings:manage`). The seeded `preview.ttl` setting overrides the preview
+  lifetime; code falls back to `15m` when it is missing or invalid.
+- **Preview links:** a saved version opens on its site host through a signed
+  `/_preview/<token>` link, regardless of the page status. The link is signed
+  with `PREVIEW_SECRET`, expires after `preview.ttl` (`15m` by default) and
+  answers with `no-store`, `noindex` and `no-referrer`; the public path keeps
+  rendering only the rolled-out version.
 - **Themes:** the built-in `default` theme and themes under
   `EXTENSIONS_DIR/themes/`. Each site selects its theme in site settings; a
   missing layout falls back to `base`, and an unavailable theme to `default`.
@@ -81,11 +90,13 @@ cp .env.example .env
 docker compose up -d
 
 # Migrations run as the schema owner; the first admin is created as the app role.
+# In the dev overlay the source mount hides the image's ./app binary, so use
+# `go run .`; a release image runs `./app` instead.
 set -a; . ./.env; set +a
 docker compose run --rm \
   -e DATABASE_URL="postgres://$DATABASE_USER:$DATABASE_PASSWORD@db:5432/$DATABASE_NAME?sslmode=disable" \
-  backend ./app migrate --force
-docker compose run --rm backend ./app admin:bootstrap
+  backend go run . migrate --force
+docker compose run --rm backend go run . admin:bootstrap
 ```
 
 The admin panel is `https://admin.<APP_DOMAIN>`; a site host renders its
@@ -103,10 +114,9 @@ published pages.
 - [Changelog](CHANGELOG.md) — release history.
 - [Local setup](docs/guides/local-dev.md) — env, CA and dev hosts.
 - [Architecture decisions](docs/adr/) — why the design is what it is.
-- Planned: the agent guide (`docs/agents.md`).
-
 - [Extending](docs/guides/extending.md) — client repositories and extensions.
 - [Deploy](docs/guides/deploy.md) — updating a deployment.
+- Planned: the agent guide (`docs/agents.md`).
 
 ## Design rules
 
