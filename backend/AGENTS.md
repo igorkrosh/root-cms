@@ -77,7 +77,8 @@ Page types are implemented and their structure is versioned: a type stores a
 name and an `active_version_id`, each version stores a name, an optional comment,
 a registered layout and
 `{key,label,type,default,group,settings}` variables (a non-empty `group` keeps
-adjacent top-level variables together and the panel moves them as one block), a page pins one type
+adjacent top-level variables together, and the panel shows each group as a side
+tab), a page pins one type
 (`pages.type_id`) and may pin one of its versions (`pages.type_version_id`), and
 a page version stores the values in `page_versions.variables`. The public
 renderer reads the effective version (the pin or the active one) and renders a

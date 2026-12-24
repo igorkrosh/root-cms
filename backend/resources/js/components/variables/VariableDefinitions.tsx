@@ -1,10 +1,8 @@
-import { Button, Input, Label, ListBox, Modal, Select, Table, TextField } from '@heroui/react';
+import { Button, Input, Label, ListBox, Modal, Select, Table, Tabs, TextField } from '@heroui/react';
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react';
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 
 import FormError from '@/components/FormError';
-import { groupColor } from '@/shared/groupColors';
-import type { GroupColor } from '@/shared/groupColors';
 import type { PageTypeVariable, StoredFile, VariableValue } from '@/shared/types';
 import VariableValueField from '@/components/variables/VariableValueField';
 
@@ -26,34 +24,14 @@ interface Draft {
     group: string;
 }
 
-interface VariableBlock {
+interface VariableCategory {
+    key: string;
+    label: string;
     group: string;
-    start: number;
-    length: number;
+    indices: number[];
 }
 
 const keyPattern = /^[a-z][a-z0-9_]*$/;
-
-function variableBlocks(variables: PageTypeVariable[]): VariableBlock[] {
-    const blocks: VariableBlock[] = [];
-    let index = 0;
-    while (index < variables.length) {
-        const group = variables[index].group;
-        if (group === '') {
-            blocks.push({ group, start: index, length: 1 });
-            index += 1;
-            continue;
-        }
-        let end = index + 1;
-        while (end < variables.length && variables[end].group === group) {
-            end += 1;
-        }
-        blocks.push({ group, start: index, length: end - index });
-        index = end;
-    }
-
-    return blocks;
-}
 
 function lastGroupIndex(variables: PageTypeVariable[], group: string): number {
     let last = -1;
@@ -157,37 +135,46 @@ export default function VariableDefinitions({
     const [renaming, setRenaming] = useState<string | null>(null);
     const [renameValue, setRenameValue] = useState('');
     const [renameError, setRenameError] = useState<string | null>(null);
+    const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
-    const blocks = variableBlocks(variables);
     const existingGroups = Array.from(
         new Set(variables.map((variable) => variable.group).filter((group) => group !== '')),
     );
-    const groupColors = new Map<string, GroupColor>();
-    for (const variable of variables) {
-        if (variable.group !== '' && !groupColors.has(variable.group)) {
-            groupColors.set(variable.group, groupColor(variable.group));
+    const categories: VariableCategory[] = [];
+    for (const [index, variable] of variables.entries()) {
+        const key = variable.group === '' ? '__uncategorized' : `group:${variable.group}`;
+        const category = categories.find((item) => item.key === key);
+        if (category) {
+            category.indices.push(index);
+        } else {
+            categories.push({
+                key,
+                label: variable.group === '' ? 'Uncategorized' : variable.group,
+                group: variable.group,
+                indices: [index],
+            });
         }
     }
 
-    function moveBlock(blockIndex: number, delta: number) {
-        const target = blockIndex + delta;
-        const current = blocks[blockIndex];
-        const other = blocks[target];
-        if (!current || !other) {
-            return;
-        }
-        const [first, second] = current.start < other.start ? [current, other] : [other, current];
-        onChange([
-            ...variables.slice(0, first.start),
-            ...variables.slice(second.start, second.start + second.length),
-            ...variables.slice(first.start, first.start + first.length),
-            ...variables.slice(second.start + second.length),
-        ]);
-    }
+    const selectedKey =
+        selectedCategory !== null && categories.some((category) => category.key === selectedCategory)
+            ? selectedCategory
+            : categories[0]?.key;
 
     function moveWithinGroup(index: number, delta: number) {
         const target = index + delta;
         if (target < 0 || target >= variables.length || variables[target].group !== variables[index].group) {
+            return;
+        }
+        const next = [...variables];
+        [next[index], next[target]] = [next[target], next[index]];
+        onChange(next);
+    }
+
+    function moveUngrouped(index: number, delta: number, indices: number[]) {
+        const position = indices.indexOf(index);
+        const target = indices[position + delta];
+        if (position < 0 || target === undefined) {
             return;
         }
         const next = [...variables];
@@ -573,25 +560,22 @@ export default function VariableDefinitions({
     function renderVariableRow(
         variable: PageTypeVariable,
         index: number,
-        grouped: boolean,
         upDisabled: boolean,
         downDisabled: boolean,
         onUp: () => void,
         onDown: () => void,
     ) {
-        const trailing = grouped ? ' border-b-0' : '';
-
         return (
-            <Table.Row key={`${variable.key}-${index}`} className={grouped ? 'border-b-0' : undefined}>
-                <Table.Cell className={grouped ? 'pl-8 border-b-0' : undefined}>
+            <Table.Row key={`${variable.key}-${index}`}>
+                <Table.Cell>
                     <div className="font-medium text-foreground">{variable.label}</div>
                     <FormError>{errors[`variables.${index}.label`]}</FormError>
                 </Table.Cell>
-                <Table.Cell className={`w-[180px]${trailing}`}>
+                <Table.Cell className="w-[180px]">
                     <code className="text-sm text-muted">{variable.key}</code>
                     <FormError>{errors[`variables.${index}.key`]}</FormError>
                 </Table.Cell>
-                <Table.Cell className={`w-[140px]${trailing}`}>
+                <Table.Cell className="w-[140px]">
                     <span className="text-sm text-muted">
                         {variable.type === 'array'
                             ? `Array · ${variable.settings?.fields?.length ?? 0} fields`
@@ -599,14 +583,14 @@ export default function VariableDefinitions({
                     </span>
                 </Table.Cell>
                 {values === undefined ? null : (
-                    <Table.Cell className={`${trailing}`}>
+                    <Table.Cell>
                         <div className="max-w-[260px] truncate text-sm text-foreground">
                             {valuePreview(variable, values[variable.key], files)}
                         </div>
                         <FormError>{valueError(errors, variable.key)}</FormError>
                     </Table.Cell>
                 )}
-                <Table.Cell className={`w-[200px]${trailing}`}>
+                <Table.Cell className="w-[200px]">
                     {canManage ? (
                         <div className="flex items-center justify-end gap-1">
                             <Button
@@ -662,6 +646,66 @@ export default function VariableDefinitions({
         );
     }
 
+    function renderVariableTable(category: VariableCategory) {
+        return (
+            <div className="flex flex-col gap-3">
+                {category.group === '' ? null : (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold text-foreground">{category.label}</h3>
+                        {canManage ? (
+                            <Button
+                                aria-label={`Edit group ${category.group}`}
+                                size="sm"
+                                type="button"
+                                variant="secondary"
+                                onPress={() => openRename(category.group)}
+                            >
+                                <Pencil aria-hidden className="size-4" />
+                                Edit
+                            </Button>
+                        ) : null}
+                    </div>
+                )}
+                <Table>
+                    <Table.ScrollContainer>
+                        <Table.Content
+                            aria-label={`${category.label} variables`}
+                            className={values === undefined ? 'min-w-[860px]' : 'min-w-[1100px]'}
+                        >
+                            <Table.Header>
+                                <Table.Column isRowHeader>Name</Table.Column>
+                                <Table.Column className="w-[180px]">Key</Table.Column>
+                                <Table.Column className="w-[140px]">Type</Table.Column>
+                                {values === undefined ? null : <Table.Column className="w-[240px]">Value</Table.Column>}
+                                <Table.Column className="w-[200px]">
+                                    <span className="sr-only">Actions</span>
+                                </Table.Column>
+                            </Table.Header>
+                            <Table.Body>
+                                {category.indices.map((index, offset) => {
+                                    const variable = variables[index];
+                                    const move =
+                                        category.group === ''
+                                            ? (delta: number) => moveUngrouped(index, delta, category.indices)
+                                            : (delta: number) => moveWithinGroup(index, delta);
+
+                                    return renderVariableRow(
+                                        variable,
+                                        index,
+                                        offset === 0,
+                                        offset === category.indices.length - 1,
+                                        () => move(-1),
+                                        () => move(1),
+                                    );
+                                })}
+                            </Table.Body>
+                        </Table.Content>
+                    </Table.ScrollContainer>
+                </Table>
+            </div>
+        );
+    }
+
     return (
         <>
             <section className="flex flex-col gap-3">
@@ -680,114 +724,34 @@ export default function VariableDefinitions({
 
                 {variables.length === 0 ? (
                     <p className="text-sm text-muted">No variables yet.</p>
+                ) : categories.length === 1 ? (
+                    renderVariableTable(categories[0])
                 ) : (
-                    <Table>
-                        <Table.ScrollContainer>
-                            <Table.Content
-                                aria-label="Variables"
-                                className={values === undefined ? 'min-w-[860px]' : 'min-w-[1100px]'}
-                            >
-                                <Table.Header>
-                                    <Table.Column isRowHeader>Name</Table.Column>
-                                    <Table.Column className="w-[180px]">Key</Table.Column>
-                                    <Table.Column className="w-[140px]">Type</Table.Column>
-                                    {values === undefined ? null : (
-                                        <Table.Column className="w-[240px]">Value</Table.Column>
-                                    )}
-                                    <Table.Column className="w-[200px]">
-                                        <span className="sr-only">Actions</span>
-                                    </Table.Column>
-                                </Table.Header>
-                                <Table.Body>
-                                    {blocks.map((block, blockIndex) => {
-                                        const color = block.group === '' ? undefined : groupColors.get(block.group);
-                                        if (block.group === '') {
-                                            const variable = variables[block.start];
-                                            return renderVariableRow(
-                                                variable,
-                                                block.start,
-                                                false,
-                                                blockIndex === 0,
-                                                blockIndex === blocks.length - 1,
-                                                () => moveBlock(blockIndex, -1),
-                                                () => moveBlock(blockIndex, 1),
-                                            );
-                                        }
-
-                                        return (
-                                            <Fragment key={`${block.group}-${block.start}`}>
-                                                <Table.Row className="border-b-0">
-                                                    <Table.Cell
-                                                        className={`border-b-0 ${color?.headerRow ?? ''}`}
-                                                        colSpan={values === undefined ? 4 : 5}
-                                                    >
-                                                        <div className="flex flex-wrap items-center justify-between gap-2">
-                                                            <span className="text-sm font-semibold text-foreground">
-                                                                {block.group}
-                                                            </span>
-                                                            {canManage ? (
-                                                                <div className="flex items-center gap-1">
-                                                                    <Button
-                                                                        isIconOnly
-                                                                        aria-label={`Rename group ${block.group}`}
-                                                                        className="text-muted"
-                                                                        size="sm"
-                                                                        type="button"
-                                                                        variant="ghost"
-                                                                        onPress={() => openRename(block.group)}
-                                                                    >
-                                                                        <Pencil aria-hidden className="size-4" />
-                                                                    </Button>
-                                                                    <Button
-                                                                        isIconOnly
-                                                                        aria-label={`Move group ${block.group} up`}
-                                                                        className="text-muted"
-                                                                        isDisabled={blockIndex === 0}
-                                                                        size="sm"
-                                                                        type="button"
-                                                                        variant="ghost"
-                                                                        onPress={() => moveBlock(blockIndex, -1)}
-                                                                    >
-                                                                        <ArrowUp aria-hidden className="size-4" />
-                                                                    </Button>
-                                                                    <Button
-                                                                        isIconOnly
-                                                                        aria-label={`Move group ${block.group} down`}
-                                                                        className="text-muted"
-                                                                        isDisabled={blockIndex === blocks.length - 1}
-                                                                        size="sm"
-                                                                        type="button"
-                                                                        variant="ghost"
-                                                                        onPress={() => moveBlock(blockIndex, 1)}
-                                                                    >
-                                                                        <ArrowDown aria-hidden className="size-4" />
-                                                                    </Button>
-                                                                </div>
-                                                            ) : null}
-                                                        </div>
-                                                    </Table.Cell>
-                                                </Table.Row>
-                                                {variables
-                                                    .slice(block.start, block.start + block.length)
-                                                    .map((variable, offset) => {
-                                                        const index = block.start + offset;
-                                                        return renderVariableRow(
-                                                            variable,
-                                                            index,
-                                                            true,
-                                                            offset === 0,
-                                                            offset === block.length - 1,
-                                                            () => moveWithinGroup(index, -1),
-                                                            () => moveWithinGroup(index, 1),
-                                                        );
-                                                    })}
-                                            </Fragment>
-                                        );
-                                    })}
-                                </Table.Body>
-                            </Table.Content>
-                        </Table.ScrollContainer>
-                    </Table>
+                    <Tabs
+                        align="start"
+                        className="w-full items-start"
+                        orientation="vertical"
+                        selectedKey={selectedKey}
+                        style={{ flexDirection: 'row-reverse' }}
+                        variant="secondary"
+                        onSelectionChange={(key) => setSelectedCategory(key == null ? null : String(key))}
+                    >
+                        <Tabs.ListContainer className="w-48 shrink-0">
+                            <Tabs.List aria-label="Variable groups">
+                                {categories.map((category) => (
+                                    <Tabs.Tab key={category.key} id={category.key}>
+                                        {category.label}
+                                        <Tabs.Indicator />
+                                    </Tabs.Tab>
+                                ))}
+                            </Tabs.List>
+                        </Tabs.ListContainer>
+                        {categories.map((category) => (
+                            <Tabs.Panel key={category.key} className="min-w-0 flex-1 ps-0 ms-0" id={category.key}>
+                                {renderVariableTable(category)}
+                            </Tabs.Panel>
+                        ))}
+                    </Tabs>
                 )}
 
                 <FormError>{errors.variables}</FormError>
