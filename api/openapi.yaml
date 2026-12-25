@@ -2736,11 +2736,12 @@ components:
           maxLength: 100
         type:
           type: string
-          enum: [text, number, image, file]
+          enum: [text, textarea, number, image, file]
           default: text
           description: >
-            The kind of field. An omitted or empty value means `text`; arrays
-            are rejected inside an array with 422.
+            The kind of field. An omitted or empty value means `text`; `textarea`
+            is multiline text validated like `text`; arrays are rejected inside
+            an array with 422.
         default:
           type: string
           maxLength: 10000
@@ -2766,10 +2767,11 @@ components:
           maxLength: 100
         type:
           type: string
-          enum: [text, number, image, file, array]
+          enum: [text, textarea, number, image, file, array]
           default: text
           description: >
-            The kind of field. `text` is free text; `number` is a decimal
+            The kind of field. `text` is free text; `textarea` is multiline
+            text validated and rendered like `text`; `number` is a decimal
             number stored and returned as a string; `image` stores the id of a
             `File` row and must be an image; `file` stores the id of a `File`
             row matching its allowed extensions; `array` stores an ordered list
@@ -2816,7 +2818,7 @@ components:
           maxLength: 100
         type:
           type: string
-          enum: [text, number, image, file, array]
+          enum: [text, textarea, number, image, file, array]
           default: text
         default:
           type: string
@@ -2833,7 +2835,7 @@ components:
           description: >
             The current value in the same shape as a page version variable:
             scalar kinds are strings and arrays are lists of objects. Required:
-            text and number values are non-empty strings, image and file
+            text, textarea and number values are non-empty strings, image and file
             values are file ids, and an array needs at least one item.
           nullable: true
     GlobalVariableList:

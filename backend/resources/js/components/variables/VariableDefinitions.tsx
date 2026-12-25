@@ -1,4 +1,4 @@
-import { Button, Input, Label, ListBox, Modal, Select, Table, Tabs, TextField } from '@heroui/react';
+import { Button, Input, Label, ListBox, Modal, Select, Table, Tabs, TextArea, TextField } from '@heroui/react';
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -6,7 +6,7 @@ import FormError from '@/components/FormError';
 import type { PageTypeVariable, StoredFile, VariableValue } from '@/shared/types';
 import VariableValueField from '@/components/variables/VariableValueField';
 
-type VariableType = 'text' | 'number' | 'image' | 'file' | 'array';
+type VariableType = 'text' | 'textarea' | 'number' | 'image' | 'file' | 'array';
 
 interface Draft {
     index: number | null;
@@ -46,6 +46,8 @@ function lastGroupIndex(variables: PageTypeVariable[], group: string): number {
 
 function typeLabel(type: VariableType): string {
     switch (type) {
+        case 'textarea':
+            return 'Textarea';
         case 'number':
             return 'Number';
         case 'image':
@@ -550,7 +552,15 @@ export default function VariableDefinitions({
                         onChange={(defaultValue) => update({ defaultValue })}
                     >
                         <Label>Default value</Label>
-                        <Input placeholder="Optional" step="any" type={target.type === 'number' ? 'number' : 'text'} />
+                        {target.type === 'textarea' ? (
+                            <TextArea rows={4} placeholder="Optional" />
+                        ) : (
+                            <Input
+                                placeholder="Optional"
+                                step="any"
+                                type={target.type === 'number' ? 'number' : 'text'}
+                            />
+                        )}
                     </TextField>
                 )}
             </>
@@ -788,13 +798,15 @@ export default function VariableDefinitions({
                                             onChange={(type) =>
                                                 updateFieldDraft({
                                                     type:
-                                                        type === 'number'
-                                                            ? 'number'
-                                                            : type === 'image'
-                                                              ? 'image'
-                                                              : type === 'file'
-                                                                ? 'file'
-                                                                : 'text',
+                                                        type === 'textarea'
+                                                            ? 'textarea'
+                                                            : type === 'number'
+                                                              ? 'number'
+                                                              : type === 'image'
+                                                                ? 'image'
+                                                                : type === 'file'
+                                                                  ? 'file'
+                                                                  : 'text',
                                                 })
                                             }
                                         >
@@ -807,6 +819,10 @@ export default function VariableDefinitions({
                                                 <ListBox>
                                                     <ListBox.Item id="text" textValue="Text">
                                                         Text
+                                                        <ListBox.ItemIndicator />
+                                                    </ListBox.Item>
+                                                    <ListBox.Item id="textarea" textValue="Textarea">
+                                                        Textarea
                                                         <ListBox.ItemIndicator />
                                                     </ListBox.Item>
                                                     <ListBox.Item id="number" textValue="Number">
@@ -888,15 +904,17 @@ export default function VariableDefinitions({
                                                 variant="secondary"
                                                 onChange={(type) => {
                                                     const nextType =
-                                                        type === 'number'
-                                                            ? 'number'
-                                                            : type === 'image'
-                                                              ? 'image'
-                                                              : type === 'file'
-                                                                ? 'file'
-                                                                : type === 'array'
-                                                                  ? 'array'
-                                                                  : 'text';
+                                                        type === 'textarea'
+                                                            ? 'textarea'
+                                                            : type === 'number'
+                                                              ? 'number'
+                                                              : type === 'image'
+                                                                ? 'image'
+                                                                : type === 'file'
+                                                                  ? 'file'
+                                                                  : type === 'array'
+                                                                    ? 'array'
+                                                                    : 'text';
                                                     updateDraft({ type: nextType });
                                                     if (nextType !== draft?.type) {
                                                         setDraftValue(nextType === 'array' ? [] : '');
@@ -912,6 +930,10 @@ export default function VariableDefinitions({
                                                     <ListBox>
                                                         <ListBox.Item id="text" textValue="Text">
                                                             Text
+                                                            <ListBox.ItemIndicator />
+                                                        </ListBox.Item>
+                                                        <ListBox.Item id="textarea" textValue="Textarea">
+                                                            Textarea
                                                             <ListBox.ItemIndicator />
                                                         </ListBox.Item>
                                                         <ListBox.Item id="number" textValue="Number">

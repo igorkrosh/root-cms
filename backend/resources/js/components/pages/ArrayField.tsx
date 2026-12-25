@@ -1,4 +1,4 @@
-import { Button, Input, Label, Modal, Table, TextField } from '@heroui/react';
+import { Button, Input, Label, Modal, Table, TextArea, TextField } from '@heroui/react';
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -239,6 +239,20 @@ export default function ArrayField({
                                                 onChange={(next) => updateEditing(field.key, next)}
                                                 onUploaded={addUploaded}
                                             />
+                                        );
+                                    }
+
+                                    if (field.type === 'textarea') {
+                                        return (
+                                            <TextField
+                                                key={field.key}
+                                                value={fieldValue}
+                                                variant="secondary"
+                                                onChange={(next) => updateEditing(field.key, next)}
+                                            >
+                                                <Label>{field.label}</Label>
+                                                <TextArea rows={4} placeholder={field.label} />
+                                            </TextField>
                                         );
                                     }
 

@@ -158,9 +158,11 @@ the variables belong to its versions:
 - `name` is unique within the site and is not versioned. `key` is unique within
   the version and matches `^[a-z][a-z0-9_]*$`; `label` is the editor-facing name.
   A version also carries an optional name and comment for editors.
-- Every variable carries a `type`; `text`, `number`, `image`, `file` and
-  `array` exist today and an omitted or empty value reads as `text`; an unknown
-  kind is rejected with `422`. More kinds add their options to `settings`.
+- Every variable carries a `type`; `text`, `textarea`, `number`, `image`,
+  `file` and `array` exist today and an omitted or empty value reads as `text`;
+  an unknown kind is rejected with `422`. `textarea` is multiline text stored
+  and validated exactly like `text`; the admin panel only renders it as a
+  textarea for convenience. More kinds add their options to `settings`.
 - A `number` variable is a decimal stored and returned as a string, never as a
   float. Its `settings` object holds optional inclusive `min` and `max` and a
   `step`; text variables' `settings` is null. The step is the allowed increment
@@ -182,8 +184,8 @@ the variables belong to its versions:
 - An `array` variable stores an ordered list of objects. Its `settings` holds
   `maxItems` (an optional cap from 1 to 1000; 100 when omitted) and `fields`,
   an ordered list of element fields `{key, label, type, default, settings}`.
-  Element fields may be `text`, `number`, `image` or `file`; nested arrays are
-  rejected with `422`. Field keys are unique within the array and defaults work
+  Element fields may be `text`, `textarea`, `number`, `image` or `file`;
+  nested arrays are rejected with `422`. Field keys are unique within the array and defaults work
   like top-level variables. A page version stores the list under the variable
   key; each item is an object keyed by field key, missing fields are filled
   from their defaults on save, unknown fields and values failing a field's
@@ -243,7 +245,7 @@ by every layout.
   ordered definitions), `values` (the current values keyed by variable key) and
   a `revision`. The definitions use the same shape and validation as page-type
   variables: `key`, `label`, `type`, `default`, `group` and `settings`, with the
-  same `text`, `number`, `image`, `file` and `array` kinds. Values are validated
+  same `text`, `textarea`, `number`, `image`, `file` and `array` kinds. Values are validated
   by the same code as page-version values; image and file ids must belong to the
   site and match the variable's kind and extensions.
 - Values are live. Saving takes effect on every public page immediately; there

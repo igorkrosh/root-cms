@@ -65,7 +65,7 @@ func NormalizeVariableDefinitions(items []PageTypeVariable, allowArray bool) ([]
 		defaultValue := item.Default
 		var settings *VariableSettings
 		switch kind {
-		case "text":
+		case "text", "textarea":
 		case "number":
 			var reason string
 			settings, reason = normalizeNumberSettings(item.Settings)
@@ -115,7 +115,7 @@ func NormalizeVariableDefinitions(items []PageTypeVariable, allowArray bool) ([]
 				Fields:   fields,
 			}
 		default:
-			return nil, "Only text, number, image, file and array variables exist."
+			return nil, "Only text, textarea, number, image, file and array variables exist."
 		}
 
 		variable := PageTypeVariable{

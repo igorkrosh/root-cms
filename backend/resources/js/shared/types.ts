@@ -90,7 +90,7 @@ export interface VariableSettings {
 export interface PageTypeVariable {
     key: string;
     label: string;
-    type: 'text' | 'number' | 'image' | 'file' | 'array';
+    type: 'text' | 'textarea' | 'number' | 'image' | 'file' | 'array';
     default: string;
     group: string;
     settings: VariableSettings | null;

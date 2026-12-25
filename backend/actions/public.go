@@ -10,7 +10,7 @@ import (
 )
 
 // PublicVariable is one value the page's layout renders. Type is "text",
-// "number", "image", "file" or "array"; an image or file carries its public
+// "textarea", "number", "image", "file" or "array"; an image or file carries its public
 // URL in Value and its editor-facing name in Alt; an array carries its ordered
 // Items.
 type PublicVariable struct {

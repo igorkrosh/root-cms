@@ -172,6 +172,43 @@ func TestNumberVariableSettingsAreValidated(t *testing.T) {
 	}
 }
 
+func TestATextareaVariableIsValidatedLikeText(t *testing.T) {
+	client := tests.New(t)
+	admin := newUser(t, client, "admin@example.com", true, models.RoleAdmin)
+	client = client.ActingAs(admin)
+	site := createSite(t, client, "Site A", "site-a.localhost")
+
+	created := client.PostJSON("/api/v1/sites/"+site+"/page-types", map[string]any{
+		"name": "News", "layout": "base",
+		"variables": []map[string]any{
+			{"key": "body", "label": "Body", "type": "textarea", "default": "First line\nSecond line"},
+			{
+				"key": "slider", "label": "Slider", "type": "array",
+				"settings": map[string]any{
+					"fields": []map[string]any{{"key": "note", "label": "Note", "type": "textarea"}},
+				},
+			},
+		},
+	}).AssertStatus(201).JSON[pageTypeJSON]()
+
+	body := created.Variables[0]
+	if body.Type != "textarea" || body.Default != "First line\nSecond line" || body.Settings != nil {
+		t.Fatalf("textarea variable = %+v, want multiline text without settings", body)
+	}
+	if created.Variables[1].Settings.Fields[0].Type != "textarea" {
+		t.Fatalf("array field = %+v, want a textarea", created.Variables[1].Settings.Fields[0])
+	}
+
+	page, version := createPage(t, client, site, "/news", "News")
+	client.PatchJSON("/api/v1/sites/"+site+"/pages/"+page, map[string]any{
+		"type_id": created.ID,
+	}).AssertOK()
+	client.PutJSON("/api/v1/sites/"+site+"/pages/"+page+"/versions/"+version, map[string]any{
+		"title": "News", "seo": map[string]string{}, "revision": 1,
+		"variables": map[string]any{"body": "Line one\nLine two"},
+	}).AssertOK().AssertJSONPath("variables.body", "Line one\nLine two")
+}
+
 func TestPageTypesArePaged(t *testing.T) {
 	client := tests.New(t)
 	admin := newUser(t, client, "admin@example.com", true, models.RoleAdmin)

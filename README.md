@@ -40,7 +40,7 @@ admin panel, the public renderer and an inline queue.
   `EXTENSIONS_DIR/themes/`. Each site selects its theme in site settings; a
   missing layout falls back to `base`, and an unavailable theme to `default`.
 - **Page types:** versions with an optional name and comment, a registered
-  layout, and typed variables (`text`, `number`, `image`, `file`, `array`) with
+  layout, and typed variables (`text`, `textarea`, `number`, `image`, `file`, `array`) with
   defaults, grouping and type-specific settings; explicit roll-out to every
   page that follows the active version, a forced roll-out that clears per-page
   pins, and guarded deletion.

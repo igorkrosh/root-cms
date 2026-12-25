@@ -28,7 +28,7 @@ const (
 )
 
 // PageTypeVariable is one field a page type asks the editor to fill. Type is
-// "text", "number", "image", "file" or "array"; Settings holds the kind's
+// "text", "textarea", "number", "image", "file" or "array"; Settings holds the kind's
 // options and is nil for text and image. Default is optional: a page version
 // without a value for the key renders it.
 type PageTypeVariable struct {

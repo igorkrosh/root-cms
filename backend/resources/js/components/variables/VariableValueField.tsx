@@ -1,4 +1,4 @@
-import { Input, Label, TextField } from '@heroui/react';
+import { Input, Label, TextArea, TextField } from '@heroui/react';
 
 import ArrayField from '@/components/pages/ArrayField';
 import FileField from '@/components/pages/FileField';
@@ -58,6 +58,22 @@ export default function VariableValueField({
                 value={typeof value === 'string' ? value : ''}
                 onChange={onChange}
             />
+        );
+    }
+
+    if (variable.type === 'textarea') {
+        return (
+            <TextField
+                isDisabled={isDisabled}
+                isRequired={isRequired}
+                value={typeof value === 'string' ? value : variable.default}
+                variant="secondary"
+                onChange={onChange}
+            >
+                <Label>{label}</Label>
+                <TextArea rows={4} placeholder={label} />
+                <FormError>{errors[path]}</FormError>
+            </TextField>
         );
     }
 
