@@ -24,7 +24,7 @@ import (
 
 // Variable is one field of a page type. Default is optional; null and an
 // empty string both mean the variable has none. Settings holds the options of
-// a number, file or array variable and is null for text and image.
+// a number, select, file or array variable and is null for text and image.
 type Variable struct {
 	Key      string                    `json:"key"`
 	Label    string                    `json:"label"`

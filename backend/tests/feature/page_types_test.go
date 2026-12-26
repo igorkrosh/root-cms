@@ -12,10 +12,16 @@ import (
 	"github.com/igorkrosh/root-cms/backend/tests"
 )
 
+type variableOptionJSON struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
+
 type variableSettingsJSON struct {
 	Min        *string                `json:"min"`
 	Max        *string                `json:"max"`
 	Step       *string                `json:"step"`
+	Options    []variableOptionJSON   `json:"options"`
 	Extensions []string               `json:"extensions"`
 	MaxItems   *int                   `json:"maxItems"`
 	Fields     []pageTypeVariableJSON `json:"fields"`

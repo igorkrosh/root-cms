@@ -72,6 +72,16 @@ func NormalizeVariableDefinitions(items []PageTypeVariable, allowArray bool) ([]
 			if reason != "" {
 				return nil, reason
 			}
+		case "select":
+			var optionsInput []VariableOption
+			if item.Settings != nil {
+				optionsInput = item.Settings.Options
+			}
+			options, reason := normalizeSelectOptions(optionsInput)
+			if reason != "" {
+				return nil, reason
+			}
+			settings = &VariableSettings{Options: options}
 		case "image":
 			if defaultValue != "" {
 				return nil, "An image variable has no default."
@@ -115,7 +125,7 @@ func NormalizeVariableDefinitions(items []PageTypeVariable, allowArray bool) ([]
 				Fields:   fields,
 			}
 		default:
-			return nil, "Only text, textarea, number, image, file and array variables exist."
+			return nil, "Only text, textarea, number, select, image, file and array variables exist."
 		}
 
 		variable := PageTypeVariable{
@@ -135,6 +145,41 @@ func NormalizeVariableDefinitions(items []PageTypeVariable, allowArray bool) ([]
 	}
 
 	return variables, ""
+}
+
+// normalizeSelectOptions trims and checks the choices of a select variable.
+func normalizeSelectOptions(options []VariableOption) ([]VariableOption, string) {
+	if len(options) == 0 {
+		return nil, "A select variable needs at least one option."
+	}
+	if len(options) > 100 {
+		return nil, "A select accepts at most 100 options."
+	}
+	normalized := make([]VariableOption, 0, len(options))
+	seen := make(map[string]struct{}, len(options))
+	for _, option := range options {
+		value := strings.TrimSpace(option.Value)
+		label := strings.TrimSpace(option.Label)
+		if value == "" {
+			return nil, "Select option values are required."
+		}
+		if utf8.RuneCountInString(value) > 100 {
+			return nil, "The select option value is too long."
+		}
+		if _, duplicate := seen[value]; duplicate {
+			return nil, "Select option values must be unique."
+		}
+		if label == "" {
+			return nil, "Select option labels are required."
+		}
+		if utf8.RuneCountInString(label) > 200 {
+			return nil, "The select option label is too long."
+		}
+		seen[value] = struct{}{}
+		normalized = append(normalized, VariableOption{Value: value, Label: label})
+	}
+
+	return normalized, ""
 }
 
 // normalizeNumberSettings checks the limits of a number variable and always

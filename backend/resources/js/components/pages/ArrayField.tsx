@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import FileField from '@/components/pages/FileField';
 import FormError from '@/components/FormError';
+import SelectField from '@/components/variables/SelectField';
 import type { ArrayItem, PageTypeVariable, StoredFile } from '@/shared/types';
 
 /** Shows an array variable as a table and edits one item in a modal. */
@@ -238,6 +239,18 @@ export default function ArrayField({
                                                 value={fieldValue}
                                                 onChange={(next) => updateEditing(field.key, next)}
                                                 onUploaded={addUploaded}
+                                            />
+                                        );
+                                    }
+
+                                    if (field.type === 'select') {
+                                        return (
+                                            <SelectField
+                                                key={field.key}
+                                                label={field.label}
+                                                options={field.settings?.options ?? []}
+                                                value={fieldValue}
+                                                onChange={(next) => updateEditing(field.key, next)}
                                             />
                                         );
                                     }

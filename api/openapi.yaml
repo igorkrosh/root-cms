@@ -2675,14 +2675,15 @@ components:
       nullable: true
       additionalProperties: false
       description: >
-        The options of a `number`, `file` or `array` variable; null for text and
-        image. For a number, min and max are inclusive bounds, step is the
-        allowed increment from zero and `"1"` means integers; an omitted or null
-        step on input means `"1"`. For a file, extensions lists the accepted
-        lower-case extensions without dots; an empty list accepts any safe file,
-        while active content types (HTML, XHTML, JavaScript, XML, SVG) are
-        always rejected. For an array, fields declares the element fields and
-        maxItems limits the number of items (default 100).
+        The options of a `number`, `select`, `file` or `array` variable; null
+        for text and image. For a number, min and max are inclusive bounds, step
+        is the allowed increment from zero and `"1"` means integers; an omitted
+        or null step on input means `"1"`. For a select, options lists the
+        accepted choices. For a file, extensions lists the accepted lower-case
+        extensions without dots; an empty list accepts any safe file, while
+        active content types (HTML, XHTML, JavaScript, XML, SVG) are always
+        rejected. For an array, fields declares the element fields and maxItems
+        limits the number of items (default 100).
       properties:
         min:
           type: string
@@ -2698,6 +2699,13 @@ components:
           description: >
             The allowed increment from zero; a value must be a whole number
             of steps away from zero. `"1"` means integers.
+        options:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: The choices of a `select` variable; values are unique.
+          items:
+            $ref: "#/components/schemas/VariableOption"
         extensions:
           type: array
           maxItems: 50
@@ -2717,6 +2725,22 @@ components:
           description: The ordered fields of every item of an `array` variable.
           items:
             $ref: "#/components/schemas/PageTypeField"
+    VariableOption:
+      type: object
+      additionalProperties: false
+      required: [value, label]
+      description: One choice of a `select` variable.
+      properties:
+        value:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The key stored in a version and compared by layouts; unique within the variable.
+        label:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The text editors and visitors see for this choice.
     PageTypeField:
       type: object
       additionalProperties: false
@@ -2736,12 +2760,13 @@ components:
           maxLength: 100
         type:
           type: string
-          enum: [text, textarea, number, image, file]
+          enum: [text, textarea, number, select, image, file]
           default: text
           description: >
             The kind of field. An omitted or empty value means `text`; `textarea`
-            is multiline text validated like `text`; arrays are rejected inside
-            an array with 422.
+            is multiline text validated like `text`; `select` stores one of its
+            `settings.options` values; arrays are rejected inside an array with
+            422.
         default:
           type: string
           maxLength: 10000
@@ -2767,17 +2792,19 @@ components:
           maxLength: 100
         type:
           type: string
-          enum: [text, textarea, number, image, file, array]
+          enum: [text, textarea, number, select, image, file, array]
           default: text
           description: >
             The kind of field. `text` is free text; `textarea` is multiline
             text validated and rendered like `text`; `number` is a decimal
-            number stored and returned as a string; `image` stores the id of a
-            `File` row and must be an image; `file` stores the id of a `File`
-            row matching its allowed extensions; `array` stores an ordered list
-            of objects whose fields are declared in `settings.fields`. Always
-            present in responses; an omitted or empty value on input means
-            `text`, and an unknown kind is rejected with 422.
+            number stored and returned as a string; `select` stores the `value`
+            of one of `settings.options`, exposes the option label as `alt`
+            on the public page; `image` stores the id of a `File` row and must
+            be an image; `file` stores the id of a `File` row matching its
+            allowed extensions; `array` stores an ordered list of objects whose
+            fields are declared in `settings.fields`. Always present in
+            responses; an omitted or empty value on input means `text`, and an
+            unknown kind is rejected with 422.
         default:
           type: string
           maxLength: 10000
@@ -2786,9 +2813,9 @@ components:
             The value a page version renders when it has no value for this key.
             An explicit empty value is kept as empty. Optional on input, where
             null and an empty string both mean no default; always present in
-            responses, where an empty string means no default. A number default
-            must satisfy the variable's settings; image, file and array
-            variables have no default.
+            responses, where an empty string means no default. A number or
+            select default must satisfy the variable's settings; image, file
+            and array variables have no default.
         group:
           type: string
           maxLength: 100
@@ -2818,7 +2845,7 @@ components:
           maxLength: 100
         type:
           type: string
-          enum: [text, textarea, number, image, file, array]
+          enum: [text, textarea, number, select, image, file, array]
           default: text
         default:
           type: string
@@ -2835,8 +2862,9 @@ components:
           description: >
             The current value in the same shape as a page version variable:
             scalar kinds are strings and arrays are lists of objects. Required:
-            text, textarea and number values are non-empty strings, image and file
-            values are file ids, and an array needs at least one item.
+            text, textarea, number and select values are non-empty strings,
+            image and file values are file ids, and an array needs at least one
+            item.
           nullable: true
     GlobalVariableList:
       type: object

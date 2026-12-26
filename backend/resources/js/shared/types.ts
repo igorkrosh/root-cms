@@ -76,11 +76,18 @@ export type ArrayItem = Record<string, string>;
 /** A stored variable value: scalar kinds are strings, arrays are item lists. */
 export type VariableValue = string | ArrayItem[];
 
-/** Options of a number, file or array variable. */
+/** One choice of a select variable. */
+export interface VariableOption {
+    value: string;
+    label: string;
+}
+
+/** Options of a number, select, file or array variable. */
 export interface VariableSettings {
     min: string | null;
     max: string | null;
     step: string | null;
+    options?: VariableOption[];
     extensions?: string[];
     maxItems?: number | null;
     fields?: PageTypeVariable[];
@@ -90,7 +97,7 @@ export interface VariableSettings {
 export interface PageTypeVariable {
     key: string;
     label: string;
-    type: 'text' | 'textarea' | 'number' | 'image' | 'file' | 'array';
+    type: 'text' | 'textarea' | 'number' | 'select' | 'image' | 'file' | 'array';
     default: string;
     group: string;
     settings: VariableSettings | null;

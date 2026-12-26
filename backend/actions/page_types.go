@@ -28,9 +28,9 @@ const (
 )
 
 // PageTypeVariable is one field a page type asks the editor to fill. Type is
-// "text", "textarea", "number", "image", "file" or "array"; Settings holds the kind's
-// options and is nil for text and image. Default is optional: a page version
-// without a value for the key renders it.
+// "text", "textarea", "number", "select", "image", "file" or "array"; Settings
+// holds the kind's options and is nil for text and image. Default is optional:
+// a page version without a value for the key renders it.
 type PageTypeVariable struct {
 	Key      string            `json:"key"`
 	Label    string            `json:"label"`
@@ -40,14 +40,22 @@ type PageTypeVariable struct {
 	Settings *VariableSettings `json:"settings"`
 }
 
-// VariableSettings are the options of a number, file or array variable:
-// numeric bounds and step for a number, allowed extensions for a file, the
-// item fields and item cap for an array. An empty extension list accepts any
-// safe file.
+// VariableOption is one choice of a select variable: Value is stored in the
+// version and compared by layouts, Label is what editors and visitors see.
+type VariableOption struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
+
+// VariableSettings are the options of a number, select, file or array
+// variable: numeric bounds and step for a number, choices for a select,
+// allowed extensions for a file, the item fields and item cap for an array. An
+// empty extension list accepts any safe file.
 type VariableSettings struct {
 	Min        *numeric.Decimal   `json:"min"`
 	Max        *numeric.Decimal   `json:"max"`
 	Step       *numeric.Decimal   `json:"step"`
+	Options    []VariableOption   `json:"options,omitempty"`
 	Extensions []string           `json:"extensions,omitempty"`
 	MaxItems   *int               `json:"maxItems,omitempty"`
 	Fields     []PageTypeVariable `json:"fields,omitempty"`
@@ -181,6 +189,20 @@ func (v PageTypeVariable) AcceptsFile(file File) bool {
 	return slices.Contains(v.Settings.Extensions, file.Extension())
 }
 
+// OptionLabel returns the label of the select option with the given value.
+func (v PageTypeVariable) OptionLabel(value string) string {
+	if v.Settings == nil {
+		return ""
+	}
+	for _, option := range v.Settings.Options {
+		if option.Value == value {
+			return option.Label
+		}
+	}
+
+	return ""
+}
+
 // NormalizeValue validates a value against the variable and returns its
 // canonical text, or a reason when the value is invalid. An empty value is
 // always valid.
@@ -188,6 +210,15 @@ func (v PageTypeVariable) NormalizeValue(value string) (string, string) {
 	switch v.Type {
 	case "number":
 		return normalizeNumberValue(v.Settings, value)
+	case "select":
+		if value == "" {
+			return "", ""
+		}
+		if v.OptionLabel(value) == "" {
+			return "", "Choose one of the options."
+		}
+
+		return value, ""
 	case "image":
 		if value == "" {
 			return "", ""

@@ -3,10 +3,11 @@ import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import FormError from '@/components/FormError';
-import type { PageTypeVariable, StoredFile, VariableValue } from '@/shared/types';
+import type { PageTypeVariable, StoredFile, VariableOption, VariableValue } from '@/shared/types';
+import SelectField from '@/components/variables/SelectField';
 import VariableValueField from '@/components/variables/VariableValueField';
 
-type VariableType = 'text' | 'textarea' | 'number' | 'image' | 'file' | 'array';
+type VariableType = 'text' | 'textarea' | 'number' | 'select' | 'image' | 'file' | 'array';
 
 interface Draft {
     index: number | null;
@@ -17,6 +18,7 @@ interface Draft {
     min: string;
     max: string;
     step: string;
+    options: VariableOption[];
     extensions: string;
     defaultValue: string;
     maxItems: string;
@@ -50,6 +52,8 @@ function typeLabel(type: VariableType): string {
             return 'Textarea';
         case 'number':
             return 'Number';
+        case 'select':
+            return 'Select';
         case 'image':
             return 'Image';
         case 'file':
@@ -98,6 +102,11 @@ function valuePreview(variable: PageTypeVariable, value: VariableValue | undefin
         const file = files.find((item) => item.id === text);
 
         return file ? file.name || file.url : text === '' ? '—' : 'File';
+    }
+    if (variable.type === 'select') {
+        const option = variable.settings?.options?.find((item) => item.value === text);
+
+        return option ? option.label : text === '' ? '—' : text;
     }
 
     return text === '' ? '—' : text;
@@ -235,6 +244,7 @@ export default function VariableDefinitions({
             min: settings?.min ?? '',
             max: settings?.max ?? '',
             step: step !== null && Number(step) !== 1 ? step : '0.1',
+            options: settings?.options ?? [],
             extensions: (settings?.extensions ?? []).join(', '),
             defaultValue: variable?.default ?? '',
             maxItems: settings?.maxItems != null ? String(settings.maxItems) : '',
@@ -261,6 +271,53 @@ export default function VariableDefinitions({
                     min: min === '' ? null : min,
                     max: max === '' ? null : max,
                     step: target.decimal ? target.step.trim() || '0.1' : '1',
+                },
+            };
+        }
+        if (target.type === 'select') {
+            const options: VariableOption[] = [];
+            const seen = new Set<string>();
+            for (const option of target.options) {
+                const value = option.value.trim();
+                const label = option.label.trim();
+                if (value === '' && label === '') {
+                    continue;
+                }
+                if (value === '') {
+                    return { settings: null, error: 'Select option values are required.' };
+                }
+                if (label === '') {
+                    return { settings: null, error: 'Select option labels are required.' };
+                }
+                if (value.length > 100) {
+                    return { settings: null, error: 'Select option values are at most 100 characters.' };
+                }
+                if (label.length > 200) {
+                    return { settings: null, error: 'Select option labels are at most 200 characters.' };
+                }
+                if (seen.has(value)) {
+                    return { settings: null, error: 'Select option values must be unique.' };
+                }
+                seen.add(value);
+                options.push({ value, label });
+            }
+            if (options.length === 0) {
+                return { settings: null, error: 'Add at least one option.' };
+            }
+            if (options.length > 100) {
+                return { settings: null, error: 'A select accepts at most 100 options.' };
+            }
+            const defaultValue = target.defaultValue.trim();
+            if (defaultValue !== '' && !seen.has(defaultValue)) {
+                return { settings: null, error: 'The default value must be one of the options.' };
+            }
+
+            return {
+                settings: {
+                    min: null,
+                    max: null,
+                    step: null,
+                    options,
                 },
             };
         }
@@ -418,6 +475,7 @@ export default function VariableDefinitions({
             defaultValue: field?.default ?? '',
             maxItems: '',
             fields: [],
+            options: settings?.options ?? [],
             group: '',
         });
     }
@@ -531,6 +589,76 @@ export default function VariableDefinitions({
                     </>
                 ) : null}
 
+                {target.type === 'select' ? (
+                    <div className="flex flex-col gap-2">
+                        <div className="flex items-center justify-between gap-2">
+                            <Label>Options</Label>
+                            <Button
+                                size="sm"
+                                type="button"
+                                variant="secondary"
+                                onPress={() => update({ options: [...target.options, { value: '', label: '' }] })}
+                            >
+                                <Plus aria-hidden className="size-4" />
+                                Add option
+                            </Button>
+                        </div>
+                        {target.options.length === 0 ? (
+                            <p className="text-sm text-muted">Add at least one option.</p>
+                        ) : (
+                            target.options.map((option, index) => (
+                                <div key={index} className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                                    <TextField
+                                        isRequired
+                                        value={option.value}
+                                        variant="secondary"
+                                        onChange={(value) =>
+                                            update({
+                                                options: target.options.map((item, position) =>
+                                                    position === index ? { ...item, value } : item,
+                                                ),
+                                            })
+                                        }
+                                    >
+                                        <Label>Value</Label>
+                                        <Input placeholder="dark" />
+                                    </TextField>
+                                    <TextField
+                                        isRequired
+                                        value={option.label}
+                                        variant="secondary"
+                                        onChange={(label) =>
+                                            update({
+                                                options: target.options.map((item, position) =>
+                                                    position === index ? { ...item, label } : item,
+                                                ),
+                                            })
+                                        }
+                                    >
+                                        <Label>Label</Label>
+                                        <Input placeholder="Dark" />
+                                    </TextField>
+                                    <Button
+                                        isIconOnly
+                                        aria-label={`Remove option ${index + 1}`}
+                                        className="text-danger"
+                                        size="sm"
+                                        type="button"
+                                        variant="ghost"
+                                        onPress={() =>
+                                            update({
+                                                options: target.options.filter((_, position) => position !== index),
+                                            })
+                                        }
+                                    >
+                                        <Trash2 aria-hidden className="size-4" />
+                                    </Button>
+                                </div>
+                            ))
+                        )}
+                    </div>
+                ) : null}
+
                 {target.type === 'file' ? (
                     <TextField
                         value={target.extensions}
@@ -545,7 +673,20 @@ export default function VariableDefinitions({
                     </TextField>
                 ) : null}
 
-                {!showDefault || target.type === 'image' || target.type === 'file' ? null : (
+                {!showDefault || target.type === 'image' || target.type === 'file' ? null : target.type === 'select' ? (
+                    <SelectField
+                        label="Default value"
+                        options={target.options
+                            .map((option) => ({ value: option.value.trim(), label: option.label.trim() }))
+                            .filter(
+                                (option, index, list) =>
+                                    option.value !== '' &&
+                                    list.findIndex((other) => other.value === option.value) === index,
+                            )}
+                        value={target.defaultValue}
+                        onChange={(defaultValue) => update({ defaultValue })}
+                    />
+                ) : (
                     <TextField
                         value={target.defaultValue}
                         variant="secondary"
@@ -802,11 +943,13 @@ export default function VariableDefinitions({
                                                             ? 'textarea'
                                                             : type === 'number'
                                                               ? 'number'
-                                                              : type === 'image'
-                                                                ? 'image'
-                                                                : type === 'file'
-                                                                  ? 'file'
-                                                                  : 'text',
+                                                              : type === 'select'
+                                                                ? 'select'
+                                                                : type === 'image'
+                                                                  ? 'image'
+                                                                  : type === 'file'
+                                                                    ? 'file'
+                                                                    : 'text',
                                                 })
                                             }
                                         >
@@ -827,6 +970,10 @@ export default function VariableDefinitions({
                                                     </ListBox.Item>
                                                     <ListBox.Item id="number" textValue="Number">
                                                         Number
+                                                        <ListBox.ItemIndicator />
+                                                    </ListBox.Item>
+                                                    <ListBox.Item id="select" textValue="Select">
+                                                        Select
                                                         <ListBox.ItemIndicator />
                                                     </ListBox.Item>
                                                     <ListBox.Item id="image" textValue="Image">
@@ -908,13 +1055,15 @@ export default function VariableDefinitions({
                                                             ? 'textarea'
                                                             : type === 'number'
                                                               ? 'number'
-                                                              : type === 'image'
-                                                                ? 'image'
-                                                                : type === 'file'
-                                                                  ? 'file'
-                                                                  : type === 'array'
-                                                                    ? 'array'
-                                                                    : 'text';
+                                                              : type === 'select'
+                                                                ? 'select'
+                                                                : type === 'image'
+                                                                  ? 'image'
+                                                                  : type === 'file'
+                                                                    ? 'file'
+                                                                    : type === 'array'
+                                                                      ? 'array'
+                                                                      : 'text';
                                                     updateDraft({ type: nextType });
                                                     if (nextType !== draft?.type) {
                                                         setDraftValue(nextType === 'array' ? [] : '');
@@ -938,6 +1087,10 @@ export default function VariableDefinitions({
                                                         </ListBox.Item>
                                                         <ListBox.Item id="number" textValue="Number">
                                                             Number
+                                                            <ListBox.ItemIndicator />
+                                                        </ListBox.Item>
+                                                        <ListBox.Item id="select" textValue="Select">
+                                                            Select
                                                             <ListBox.ItemIndicator />
                                                         </ListBox.Item>
                                                         <ListBox.Item id="image" textValue="Image">

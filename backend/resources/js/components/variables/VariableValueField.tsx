@@ -3,6 +3,7 @@ import { Input, Label, TextArea, TextField } from '@heroui/react';
 import ArrayField from '@/components/pages/ArrayField';
 import FileField from '@/components/pages/FileField';
 import FormError from '@/components/FormError';
+import SelectField from '@/components/variables/SelectField';
 import type { ArrayItem, PageTypeVariable, StoredFile, VariableValue } from '@/shared/types';
 
 /** Edits the current value of one variable, whatever its kind. */
@@ -56,6 +57,20 @@ export default function VariableValueField({
                 label={fieldLabel}
                 siteID={siteID}
                 value={typeof value === 'string' ? value : ''}
+                onChange={onChange}
+            />
+        );
+    }
+
+    if (variable.type === 'select') {
+        return (
+            <SelectField
+                error={errors[path]}
+                isDisabled={isDisabled}
+                isRequired={isRequired}
+                label={label}
+                options={variable.settings?.options ?? []}
+                value={typeof value === 'string' ? value : variable.default}
                 onChange={onChange}
             />
         );

@@ -10,9 +10,10 @@ import (
 )
 
 // PublicVariable is one value the page's layout renders. Type is "text",
-// "textarea", "number", "image", "file" or "array"; an image or file carries its public
-// URL in Value and its editor-facing name in Alt; an array carries its ordered
-// Items.
+// "textarea", "number", "select", "image", "file" or "array"; an image or file
+// carries its public URL in Value and its editor-facing name in Alt, a select
+// carries the chosen option value in Value and its label in Alt, and an array
+// carries its ordered Items.
 type PublicVariable struct {
 	Key   string       `json:"key"`
 	Label string       `json:"label"`
@@ -227,6 +228,9 @@ func publicVariable(defined PageTypeVariable, raw any, files map[uuid.UUID]File)
 		return out
 	}
 	out.Value = value
+	if defined.Type == "select" {
+		out.Alt = defined.OptionLabel(value)
+	}
 
 	return out
 }

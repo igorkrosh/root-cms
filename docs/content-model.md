@@ -158,11 +158,18 @@ the variables belong to its versions:
 - `name` is unique within the site and is not versioned. `key` is unique within
   the version and matches `^[a-z][a-z0-9_]*$`; `label` is the editor-facing name.
   A version also carries an optional name and comment for editors.
-- Every variable carries a `type`; `text`, `textarea`, `number`, `image`,
-  `file` and `array` exist today and an omitted or empty value reads as `text`;
-  an unknown kind is rejected with `422`. `textarea` is multiline text stored
-  and validated exactly like `text`; the admin panel only renders it as a
-  textarea for convenience. More kinds add their options to `settings`.
+- Every variable carries a `type`; `text`, `textarea`, `number`, `select`,
+  `image`, `file` and `array` exist today and an omitted or empty value reads as
+  `text`; an unknown kind is rejected with `422`. `textarea` is multiline text
+  stored and validated exactly like `text`; the admin panel only renders it as
+  a textarea for convenience. More kinds add their options to `settings`.
+- A `select` variable stores the `value` of one of its options. Its `settings`
+  holds `options`, an ordered list of 1 to 100 objects `{value, label}`: the
+  value is a trimmed unique key up to 100 characters, the label is the required
+  editor-facing text up to 200 characters. An empty value means no choice; any
+  other value or default must equal an option's value and is rejected with
+  `422` otherwise. The public renderer passes the chosen `value` in `.Value` and
+  its label in `.Alt` (for array fields, the same fields on the item field).
 - A `number` variable is a decimal stored and returned as a string, never as a
   float. Its `settings` object holds optional inclusive `min` and `max` and a
   `step`; text variables' `settings` is null. The step is the allowed increment
@@ -184,8 +191,8 @@ the variables belong to its versions:
 - An `array` variable stores an ordered list of objects. Its `settings` holds
   `maxItems` (an optional cap from 1 to 1000; 100 when omitted) and `fields`,
   an ordered list of element fields `{key, label, type, default, settings}`.
-  Element fields may be `text`, `textarea`, `number`, `image` or `file`;
-  nested arrays are rejected with `422`. Field keys are unique within the array and defaults work
+  Element fields may be `text`, `textarea`, `number`, `select`, `image` or
+  `file`; nested arrays are rejected with `422`. Field keys are unique within the array and defaults work
   like top-level variables. A page version stores the list under the variable
   key; each item is an object keyed by field key, missing fields are filled
   from their defaults on save, unknown fields and values failing a field's
@@ -196,8 +203,8 @@ the variables belong to its versions:
   the panel shows each group as a side tab, while the variables inside keep
   their own order. Nested array fields cannot be grouped.
   Grouping is purely organizational: page values and rendering are unchanged.
-- Text, number, image and file variables may carry a `default`; an empty string
-  means none. A page version that has no value for the key renders the default,
+- Text, number, select, image and file variables may carry a `default`; an
+  empty string means none. A page version that has no value for the key renders the default,
   while an explicit empty value stays empty. Saving a version no longer fills
   the missing keys, so absence and emptiness are different states.
 - Creating a type writes version 1, named `Initial version`, and makes it
@@ -245,7 +252,7 @@ by every layout.
   ordered definitions), `values` (the current values keyed by variable key) and
   a `revision`. The definitions use the same shape and validation as page-type
   variables: `key`, `label`, `type`, `default`, `group` and `settings`, with the
-  same `text`, `textarea`, `number`, `image`, `file` and `array` kinds. Values are validated
+  same `text`, `textarea`, `number`, `select`, `image`, `file` and `array` kinds. Values are validated
   by the same code as page-version values; image and file ids must belong to the
   site and match the variable's kind and extensions.
 - Values are live. Saving takes effect on every public page immediately; there
@@ -257,8 +264,8 @@ by every layout.
   names as `alt` or link text, arrays expose ordered `Items` and `Fields`, and a
   missing value renders the variable's default. A key that is not declared
   renders as an empty value. Page variables stay in `.Variables`.
-- Saving requires a value for every declared variable: non-empty text or
-  number, a file for image/file and at least one item for an array.
+- Saving requires a value for every declared variable: non-empty text, number
+  or select value, a file for image/file and at least one item for an array.
 - Deleting a variable drops its value; renaming its key does not rewrite
   layouts, so keys are stable identifiers referenced by template code.
 - The panel edits definitions and current values on `/sites/{site}/variables`.

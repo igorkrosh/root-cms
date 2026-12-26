@@ -94,14 +94,16 @@ page types against them. The public renderer uses the site's theme, falls back
 to the theme's `base` when a layout is missing and to the built-in `default`
 when the theme is unavailable, and serves theme assets under
 `/vendor/themes/<name>/`. Variables
-are `text`, `textarea`, `number`, `image`, `file` or `array` (a textarea is
-multiline text validated like `text`, shown as a textarea in the panel): a number is a decimal string
-with optional inclusive `min`/`max` and a `step` from zero (`1` means whole
-numbers); an image is a file with an image content type and no settings; a file
+are `text`, `textarea`, `number`, `select`, `image`, `file` or `array` (a
+textarea is multiline text validated like `text`, shown as a textarea in the
+panel): a number is a decimal string with optional inclusive `min`/`max` and a
+`step` from zero (`1` means whole numbers); a select stores one of
+`settings.options` (`{value, label}` pairs) and renders the chosen value in
+`Value` and its label in `Alt`; an image is a file with an image content type and no settings; a file
 stores a file id and `settings.extensions` lists its accepted extensions (empty
 accepts any safe file, active content like HTML/JS/SVG/XML is always rejected);
 an array stores a list of objects with `settings.maxItems` (default 100) and
-`settings.fields` (ordered scalar `text`/`textarea`/`number`/`image`/`file` fields, no
+`settings.fields` (ordered scalar `text`/`textarea`/`number`/`select`/`image`/`file` fields, no
 nested arrays). Page values are validated against the variable; files and
 nested array item files must belong to the site. Files:
 `POST /api/v1/sites/{site}/files` stores any safe file up to 8 MiB (SVG only
